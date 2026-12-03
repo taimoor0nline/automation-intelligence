@@ -132,8 +132,8 @@ function snippets(content, tokens) {
 async function buildSourceContext({ repositoryId, testCase, expected, actual, analysis }) {
   const repository = await getRepository(repositoryId);
   if (!repository || !repository.source_enabled) return null;
-  // Reading source files to explain failed tests is GitHub-only for now; GitLab repositories are used for code scans.
-  if (isGitLab(repository)) return null;
+  // Reading source files to explain failed tests is GitHub-only for now; GitLab and other Git repositories are used for code scans.
+  if (isGitLab(repository) || isGit(repository)) return null;
   const tokens = tokenizeFailure({ testCase, expected, actual, analysis });
   const tree = await listTree(repository);
   const pathCandidates = chooseCandidates(tree, tokens);
@@ -172,8 +172,11 @@ async function buildSourceContext({ repositoryId, testCase, expected, actual, an
 
 // Branch names of a linked repository (story form → Code branch). Private repositories need GITHUB_SOURCE_TOKEN.
 const isGitLab = (repository) => String(repository?.provider || '').toLowerCase() === 'gitlab';
+// Other Git server (provider 'git'): branches, commits and token check through the git tool (gitSource.js).
+const isGit = (repository) => String(repository?.provider || '').toLowerCase() === 'git';
 async function listBranches(repository) {
   if (isGitLab(repository)) return require('./gitlabSource').listBranches(repository);
+  if (isGit(repository)) return require('./gitSource').listBranches(repository);
   const { owner, repo } = repoParts(repository.repo_full_name);
   const names = [];
   for (let page = 1; page <= 5; page += 1) {
@@ -190,6 +193,7 @@ async function listBranches(repository) {
 // Pull requests of a linked repository (story → Scan by → Pull request): open ones first, then recently merged/closed.
 async function listPullRequests(repository) {
   if (isGitLab(repository)) return require('./gitlabSource').listPullRequests(repository);
+  if (isGit(repository)) return require('./gitSource').listPullRequests(repository);
   const { owner, repo } = repoParts(repository.repo_full_name);
   // Up to 200 pull requests (2 pages of 100), most recently updated first.
   const data = [];
@@ -210,6 +214,7 @@ async function listPullRequests(repository) {
 // Recent commits of a branch (story → Scan by → Commit).
 async function listCommits(repository, branch) {
   if (isGitLab(repository)) return require('./gitlabSource').listCommits(repository, branch);
+  if (isGit(repository)) return require('./gitSource').listCommits(repository, branch);
   const { owner, repo } = repoParts(repository.repo_full_name);
   const ref = encodeURIComponent(branch || repository.default_branch || 'main');
   const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits?sha=${ref}&per_page=50`, { headers: githubHeaders(repository) });
@@ -221,6 +226,7 @@ async function listCommits(repository, branch) {
 // Check that a token can read the repository before it is saved.
 async function checkToken(repository, token) {
   if (isGitLab(repository)) return require('./gitlabSource').checkToken(repository, token);
+  if (isGit(repository)) return require('./gitSource').checkToken(repository, token);
   const { owner, repo } = repoParts(repository.repo_full_name);
   const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, { headers: githubHeaders(repository, token) });
   if (res.status === 401) throw Object.assign(new Error('GitHub did not accept this token.'), { statusCode: 400 });
@@ -228,4 +234,4 @@ async function checkToken(repository, token) {
   if (!res.ok) throw Object.assign(new Error(`GitHub check failed (${res.status}).`), { statusCode: 502 });
 }
 
-module.exports = { buildSourceContext, getRepository, listBranches, listPullRequests, listCommits, checkToken, githubHeaders, repoParts };
+module.exports = { buildSourceContext, getRepository, listBranches, listPullRequests, listCommits, checkToken, githubHeaders, repoParts, tokenFor };

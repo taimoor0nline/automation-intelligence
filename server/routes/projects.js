@@ -22,6 +22,12 @@ router.get('/api/projects', requireAuth, async (req, res) => {
       (select u.display_name from users u where u.id=p.updated_by) as updated_by_name
       from projects p where p.id = any($1::uuid[])`, [ids]) : { rows: [] };
     const byId = new Map(summary.rows.map((row) => [row.id, row]));
+    // Pass / fail totals: the latest result of each test case per run (the same as Runs & reports), not every attempt.
+    const { latestRunTotals } = require('./projectWorkspace');
+    for (const id of ids) {
+      try { const t = await latestRunTotals(id); const row = byId.get(id); if (row) { row.passed_total = t.passed; row.failed_total = t.failed; } }
+      catch (e) { console.warn('[projects] latest totals failed for', id, e.message); }
+    }
     const projects = result.rows.map((p) => { const { id: _id, ...extra } = byId.get(p.id) || {}; return { ...p, ...extra }; });
     res.json({ ok: true, projects });
   } catch (err) { res.status(500).json({ reply: err.message }); }
@@ -58,8 +64,12 @@ router.get('/api/projects/:projectId/repositories', requireAuth, async (req, res
 router.post('/api/projects/:projectId/repositories', requireAuth, requireRole('QA','MANAGER'), async (req, res) => {
   try {
     // GitHub: owner/repository. GitLab: group/project (subgroups allowed) on gitlab.com or the company's own GitLab address.
-    const provider = String(req.body?.provider || 'github').toLowerCase() === 'gitlab' ? 'gitlab' : 'github';
-    const repo = String(req.body?.repoFullName || '').trim().replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '');
+    // Other Git server (provider 'git'): repoFullName is the https:// clone address; the name shown is host/path.
+    const asked = String(req.body?.provider || 'github').toLowerCase();
+    const provider = asked === 'gitlab' ? 'gitlab' : asked === 'git' ? 'git' : 'github';
+    let otherGit = null;
+    if (provider === 'git') { try { otherGit = require('../services/gitSource').parseCloneUrl(req.body?.repoFullName); } catch (e) { return res.status(400).json({ reply: e.message }); } }
+    const repo = otherGit ? otherGit.name : String(req.body?.repoFullName || '').trim().replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '');
     if (provider === 'github' && !/^[^/\s]+\/[^/\s]+$/.test(repo)) return res.status(400).json({ reply: 'GitHub repository must use owner/repository format.' });
     if (provider === 'gitlab' && !/^[^/\s]+(\/[^/\s]+)+$/.test(repo)) return res.status(400).json({ reply: 'GitLab repository must use group/project format.' });
     let apiBase = null;
@@ -71,7 +81,8 @@ router.post('/api/projects/:projectId/repositories', requireAuth, requireRole('Q
     }
     const branch = String(req.body?.defaultBranch || 'main').trim() || 'main';
     if (!/^[\w.\-\/]+$/.test(branch) || branch.includes('..')) return res.status(400).json({ reply: 'Default branch name is not valid.' });
-    const repositoryUrl = provider === 'gitlab' ? apiBase + '/' + repo : `https://github.com/${repo}`;
+    if (otherGit) apiBase = otherGit.origin;
+    const repositoryUrl = otherGit ? otherGit.url : provider === 'gitlab' ? apiBase + '/' + repo : `https://github.com/${repo}`;
     const result = await db.query(`insert into source_repositories(project_id,provider,api_base_url,repo_full_name,default_branch,repository_url,created_by) values($1,$2,$3,$4,$5,$6,$7) on conflict(project_id,repo_full_name) do update set provider=excluded.provider,api_base_url=excluded.api_base_url,default_branch=excluded.default_branch,repository_url=excluded.repository_url,source_enabled=true,updated_at=now() returning id,project_id,provider,api_base_url,repo_full_name,default_branch,repository_url,source_enabled,created_at,(access_token_encrypted is not null) as has_token`,[req.params.projectId, provider, apiBase, repo, branch, repositoryUrl, req.user.sub]);
     res.status(201).json({ ok: true, repository: result.rows[0] });
   } catch (err) { res.status(500).json({ reply: err.message }); }

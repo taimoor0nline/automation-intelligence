@@ -216,6 +216,9 @@ async function persistCompletedRun(sessionId, session, userId) {
     catch (evidenceError) { console.error('[evidence-retention] retention failed',evidenceError); }
     try { await applyProjectWorkflow({sessionId,projectId:session.projectId,runNumber:session.lastResults?.runNumber,executedBy:userId||session.createdBy||null}); }
     catch (workflowError) { console.error('[project-workflow] automation failed',workflowError); }
+    // Tasks of accepted passive security warnings: closed when this run no longer saw the problem, back to work when it did.
+    try { await require('../services/securityTests').afterRun(session.projectId); }
+    catch (securityTaskError) { console.error('[security-tasks] retest check failed', securityTaskError.message); }
   } catch (err) {
     console.error('[isolated-execution] persistence failed', err);
   }
@@ -363,6 +366,10 @@ router.post('/api/test-runs/start', qaManagerOnly, async (req, res) => {
         credentials: session.credentials,
         loginPath: loginRuntime.path,
         loginSelectors: loginRuntime.selectors,
+        securitySkip: await require('../services/securityPolicy').skipFor(session),
+        // Security scenario test cases check their environment's permission and limits (sir section 6).
+        projectId: session.projectId || null,
+        environmentName: session.environment || null,
       };
       validateGenerated = (generated, testCase) => validateGroundedScript(generated.script, {
         approvedTestCases: [testCase],
@@ -486,6 +493,12 @@ router.post('/api/test-runs/start', qaManagerOnly, async (req, res) => {
           finalCleanup: result.finalCleanup,
         };
 
+        // Manual tests: a failed version is remembered; a later pass with corrected lines becomes an AI learning.
+        // Never blocks the run.
+        try {
+          const learned = await require('../services/repairMemoryService').learnFromManualRuns({ session, summary, userId });
+          if (learned) console.log(`[manual-learning] ${learned} verified learning(s) from corrected manual tests.`);
+        } catch (e) { console.warn('[manual-learning] skipped:', e.message); }
         await persistCompletedRun(sessionId, session, userId);
         publishExecutionEvent(sessionId, 'RUN_COMPLETED', session.executionProgress);
         if (Number(summary.failed || 0) > 0) startFailureAnalysisForTasks(sessionId, session.projectId).catch((e) => console.warn('[analysis] automatic start failed:', e.message));

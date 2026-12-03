@@ -117,9 +117,14 @@ async function regenerateCanonical(session, original, mode, instruction, session
   if (!registry?.elements?.length) throw new Error('Canonical rendered discovery is unavailable. Run fresh page discovery before AI regeneration.');
 
   const originalObjective = baseObjective(original);
+  // A repair fixes the steps; the expected results are the business requirement and must stay (adding is allowed).
+  const keepExpected = (Array.isArray(original?.expectedResults) ? original.expectedResults : []).map((x) => clean(String(x), 300)).filter(Boolean);
+  const keepLine = keepExpected.length
+    ? `\nKeep every one of these expected results exactly (same element, same check, same value); do not remove or change them: ${keepExpected.join(' | ')}`
+    : '';
   const baseRepairObjective = mode === 'rewrite-ai'
-    ? `${originalObjective}\nHuman repair instruction: ${clean(instruction, 1200)}\nPreserve the business intent, but use only currently discovered evidence and supported deterministic browser operations/assertions.`
-    : originalObjective;
+    ? `${originalObjective}\nHuman repair instruction: ${clean(instruction, 1200)}\nPreserve the business intent, but use only currently discovered evidence and supported deterministic browser operations/assertions.${keepLine}`
+    : originalObjective + keepLine;
   let hints = [];
   try { hints = await memory.hintsForCase(session, original, { sessionId, objective: originalObjective }); }
   catch (error) { console.warn('[repair-learning] Memory retrieval unavailable:', error.message); }

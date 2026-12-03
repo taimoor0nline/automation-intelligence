@@ -103,13 +103,26 @@
     if (!r.ok) return null;
     return (await r.json()).progress || null;
   }
-  let wasRunning = false;
+  let wasRunning = false, finishedByPage = false;
+  const finish = (s) => {
+    const total = Number(s.total ?? (Array.isArray(s.tests) ? s.tests.length : 0)), failed = Number(s.failed || 0);
+    show({ total, completed: total, passed: Number(s.passed || 0), failed, finished: true, title: failed ? 'Completed with failures' : 'Completed', note: 'Results and the AI report are ready below.' });
+  };
+  // The final ring uses the same final result as the Execution & analytics panel (the run just started), so a
+  // re-run in the same session can never show the previous run's numbers or an empty 0 / 0.
+  window.addEventListener('testnexus:execution-starting', () => { finishedByPage = false; });
+  window.addEventListener('testnexus:execution-completed', (e) => {
+    const s = e.detail?.summary; if (!s) return;
+    finishedByPage = true; wasRunning = false; finish(s);
+  });
   setInterval(async () => {
     try {
-      if (isRunning()) { const p = await read(); if (p) show({ ...p, title: 'Running tests' }); wasRunning = true; }
+      if (finishedByPage) return;
+      if (isRunning()) { const p = await read(); if (p && !finishedByPage && !p.complete) show({ ...p, title: 'Running tests' }); wasRunning = true; }
       else if (wasRunning) {
         wasRunning = false; const p = await read();
-        if (p) show({ ...p, completed: p.completed || p.total, finished: true, title: Number(p.failed) ? 'Completed with failures' : 'Completed', note: 'Results and the AI report are ready below.' });
+        // Fallback only: draw the end from the server's progress when it really is a finished run.
+        if (p && !finishedByPage && (p.complete || String(p.status || '').toUpperCase() === 'DONE')) finish(p);
       }
     } catch { /* progress is optional; the run itself is unaffected */ }
   }, 2000);

@@ -72,7 +72,9 @@ NON-NEGOTIABLE CONTRACT:
 - Use only canonical action/assertion operations supplied in the catalogs.
 - English prose is display metadata only. actions/assertions are the execution truth.
 - If a field must be empty, use CLEAR rather than TYPE with an empty value.
-- When a login-negative case needs the configured valid username or password while testing the other credential, use TYPE_RUNTIME_CREDENTIAL with credential username|password. Never invent credential literals.
+- When a login-negative case needs the configured valid username or password while testing the other credential, use TYPE_RUNTIME_CREDENTIAL with credential username|password for that OTHER field only.
+- The credential under test (the wrong one) must be an obviously fake TYPE value, e.g. "wrong-password-123" or "unknown-user-123". Never use TYPE_RUNTIME_CREDENTIAL for the credential that must be wrong: typing both configured credentials is a valid login and can never show a login error.
+- Never write real-looking or guessed real credentials; only obviously fake values for the wrong credential.
 - LOGIN_VALID is for a complete valid-login precondition/workflow using the default runtime credentials, not for a negative login case that must leave or alter one credential.
 - actorCatalog is authoritative for role-based users. When the planned objective explicitly requires a configured role/user handoff, use LOGIN_AS_ACTOR with an actorRef from actorCatalog. Never invent actorRef values, usernames or passwords.
 - LOGIN_AS_ACTOR changes the authenticated runtime identity. Use it only when the business workflow genuinely requires that actor/role. Subsequent actions/assertions belong to that actor until another LOGIN_AS_ACTOR occurs.

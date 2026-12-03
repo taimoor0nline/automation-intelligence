@@ -139,6 +139,16 @@ router.post('/api/test-cases/repair-learning/validate', async (req, res) => {
       Object.assign(session, previous);
       throw error;
     }
+    // A repair that passed in the browser also appears in the project's AI learning tab.
+    // Never blocks the result: the repair itself is already saved above.
+    if (outcome.ok && db.isEnabled()) {
+      try {
+        await require('../services/repairMemoryService').recordVerifiedRepair({
+          projectId: session.projectId, original: attempt.originalSnapshot, candidate: caseNow,
+          failureSignature: attempt.failureSignature, userId: req.user?.sub,
+        });
+      } catch (error) { console.warn('[repair-learning] AI learning entry not added:', error.message); }
+    }
     return res.status(outcome.ok ? 200 : 422).json({
       ok: outcome.ok,
       code: outcome.ok ? 'REPAIR_REGRESSION_VERIFIED'

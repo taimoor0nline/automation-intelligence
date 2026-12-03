@@ -29,10 +29,12 @@ function requirementShape(tc) {
     return requirement;
   }).map((part) => JSON.stringify(part)).sort();
 }
+// Every original business assertion must still be there (same check, same value). Extra assertions only make the
+// test stricter, so they are allowed; removing or changing one would weaken it and is blocked.
 function unchangedRequirements(original, candidate) {
   const a = requirementShape(original);
   const b = requirementShape(candidate);
-  return a.length > 0 && JSON.stringify(a) === JSON.stringify(b);
+  return a.length > 0 && a.every((requirement) => b.includes(requirement));
 }
 function failureSignature(session, caseId) {
   const result = (session.lastResults?.summary?.tests || []).find((test) => id(test.testCaseId) === id(caseId));
@@ -154,10 +156,26 @@ function eligibleForValidation(session, caseId) {
   if (candidate.automationReadiness?.status !== 'READY')
     throw Object.assign(new Error('The candidate is not Automation Ready.'), { code: 'REPAIR_NOT_READY' });
   if (!unchangedRequirements(attempt.originalSnapshot, candidate))
-    throw Object.assign(new Error('The business assertions changed. Do not weaken or replace expected behavior through an automation repair.'), { code: 'BUSINESS_ASSERTION_CHANGED' });
+    throw Object.assign(new Error('The repair removed or changed an original expected result. Keep every original expected result (adding more is allowed).'), { code: 'BUSINESS_ASSERTION_CHANGED' });
   return { candidate, attempt };
 }
+// A repair changes only this test's own steps: it never edits the shared element list or the rules, and every test
+// runs in its own fresh browser. So a repair cannot break another test, and it is validated on its own: the repaired
+// test must really pass in the browser. (The other tests sharing the same fields are still listed for information.)
 function suiteToValidate(session, caseId) {
+  const { candidate, attempt } = eligibleForValidation(session, caseId);
+  const impact = impactedCases(session, caseId, attempt.originalSnapshot);
+  const key = id(caseId);
+  return {
+    candidate, attempt, cases: [candidate],
+    baselineRunNumber: session.lastResults?.runNumber || null,
+    identities: { [key]: contractIdentity(candidate) },
+    expectedIds: [key],
+    impact,
+  };
+}
+// Previous rule (kept for reference, not used): the full previous run had to be passing and re-run with the repair.
+function suiteToValidateFullScope(session, caseId) {
   const { candidate, attempt } = eligibleForValidation(session, caseId);
   const baseline = session.lastResults?.summary?.tests || [];
   if (!baseline.length && (session.testCases || []).length !== 1)
@@ -246,7 +264,8 @@ function gateCheck(session, testCase) {
     // the evidence instead of invalidating it. Any missing or failing case blocks.
     const last = session.lastResults?.summary?.tests || [];
     const byId = new Map(last.map((test) => [id(test.testCaseId), test]));
-    if (!Object.keys(attempt.verification?.identities || {}).every((key) => byId.get(key)?.pass === true))
+    // Only a verified case that was in the latest run and failed counts; a run of other tests does not block it.
+    if (!Object.keys(attempt.verification?.identities || {}).every((key) => !byId.has(key) || byId.get(key)?.pass === true))
       return { ok: false, code: 'REPAIR_REGRESSION_STALE', reason: 'The latest run did not pass every case in the verified scope.' };
   }
   for (const [key, approvedHash] of Object.entries(attempt.verification?.identities || {})) {

@@ -78,9 +78,87 @@ async function verifyApplied({projectId,memoryId,runId,userId}){
   return {verified:true};
  });
 }
+// A repair that passed its browser check → one VERIFIED learning in the AI learning tab (this project, Local).
+// It stores what changed in plain words: the steps/checks before and after. Never stores a real password
+// (saved credentials are written as "saved password"/"saved username", only typed fake values appear).
+function stepText(step){
+ const o=String(step?.operation||'').toUpperCase(),sel=clean(step?.selector||step?.elementRef||'',160),v=step?.value;
+ if(o==='NAVIGATE')return 'open '+clean(step.path||'/',120);
+ if(o==='TYPE_RUNTIME_CREDENTIAL')return 'type saved '+clean(step.credential||'credential',20)+' into '+sel;
+ if(o==='TYPE')return 'type "'+clean(v,60)+'" into '+sel;
+ if(o==='LOGIN_VALID')return 'sign in with the saved user';
+ return o.toLowerCase().replace(/_/g,' ')+(sel?' '+sel:'')+(v!=null&&v!==''?' "'+clean(v,60)+'"':'');
+}
+function planSteps(tc){
+ const plan=tc?.automationReadiness?.automationPlan||{};
+ const acts=(plan.actions||tc?.canonicalIr?.actions||[]).map(stepText);
+ const checks=(plan.assertions||tc?.canonicalIr?.assertions||[]).map(s=>'check: '+stepText(s));
+ return [...acts,...checks];
+}
+async function recordVerifiedRepair({projectId,original,candidate,failureSignature,userId}){
+ if(!db.isConfigured()||!uuid(projectId))return null;
+ const before=planSteps(original),after=planSteps(candidate);
+ const removed=before.filter(s=>!after.includes(s)),added=after.filter(s=>!before.includes(s));
+ if(!removed.length&&!added.length)return null;
+ const oldText=clean(removed.join('; ')||'(nothing removed)',400),newText=clean(added.join('; ')||'(nothing added)',400);
+ const nav=(candidate?.automationReadiness?.automationPlan?.actions||candidate?.canonicalIr?.actions||[]).find(a=>String(a?.operation||'').toUpperCase()==='NAVIGATE');
+ const pagePath=clean(nav?.path||'/',250).startsWith('/')?clean(nav?.path||'/',250):'/';
+ return insertLearning({projectId,oldText,newText,pagePath,signature:failureSignature,userId,source:'REPAIR_REGRESSION_PASSED'});
+}
+async function insertLearning({projectId,oldText,newText,pagePath,signature,userId,source}){
+ signature=clean(signature||'repair',300)||'repair';
+ const fingerprint=crypto.createHash('sha256').update(JSON.stringify([signature,oldText,newText,pagePath])).digest('hex');
+ const r=await db.query(`insert into ai_repair_memory(project_id,fingerprint,failure_signature,original_selector,replacement_selector,page_path,status,verification_source,verified_at,success_count,created_by,scope)
+  values($1,$2,$3,$4,$5,$6,'VERIFIED',$8,now(),1,$7,'PROJECT')
+  on conflict(project_id,fingerprint) do update set status='VERIFIED',verified_at=now(),success_count=ai_repair_memory.success_count+1,updated_at=now(),updated_by=excluded.created_by
+  returning id`,[projectId,fingerprint,signature,oldText,newText,pagePath,uuid(userId)?userId:null,source]);
+ return r.rows[0]?.id||null;
+}
+// Manual (human) test cases have no repair screen. Learning comes from the runs instead:
+// a run where a manual case FAILS remembers that exact version; a later run where the case PASSES with
+// changed lines → one verified learning (before → after). Passing without any change (flaky run, or the
+// website itself was fixed) teaches nothing and just clears the memory. Saved credentials are never stored.
+function manualLines(tc,secrets){
+ const show=x=>typeof x==='string'?x:[x?.action,x?.target,x?.value].filter(v=>v!=null&&v!=='').join(' ');
+ const steps=(Array.isArray(tc?.cypressSteps)&&tc.cypressSteps.length?tc.cypressSteps:tc?.steps||[]).map(show);
+ const checks=(Array.isArray(tc?.cypressAssertions)&&tc.cypressAssertions.length?tc.cypressAssertions:tc?.expectedResults||[]).map(x=>'check: '+show(x));
+ return [...steps,...checks].map(line=>{let t=clean(line,300);for(const [value,label] of secrets)if(value)t=t.split(value).join(label);return t;}).filter(Boolean);
+}
+async function learnFromManualRuns({session,summary,userId}){
+ if(!db.isConfigured()||!uuid(session?.projectId))return 0;
+ const secrets=[[session.credentials?.password,'<saved password>'],[session.credentials?.username,'<saved username>']].filter(([v])=>v&&String(v).length>=3).sort((a,b)=>String(b[0]).length-String(a[0]).length);
+ const watch=session.manualFixWatch&&typeof session.manualFixWatch==='object'?session.manualFixWatch:{};
+ const cases=new Map((session.testCases||[]).map(tc=>[String(tc.id||'').toUpperCase(),tc]));
+ let learned=0;
+ for(const test of summary?.tests||[]){
+  const key=String(test.testCaseId||'').toUpperCase(),tc=cases.get(key);
+  if(!tc||tc.canonicalIr||!/^human/i.test(String(tc.source||'')))continue; // AI cases learn through the repair screen
+  const lines=manualLines(tc,secrets);
+  if(test.pass!==true){watch[key]={lines,error:clean(test.err?.message||'failed',300).replace(/\d+/g,'#'),at:new Date().toISOString()};continue;}
+  const before=watch[key];delete watch[key];
+  if(!before)continue;
+  const removed=before.lines.filter(l=>!lines.includes(l)),added=lines.filter(l=>!before.lines.includes(l));
+  if(!removed.length&&!added.length)continue; // passed with the same lines: nothing was fixed in the test
+  const visit=lines.map(l=>l.match(/visit\(\s*['"]([^'"]+)['"]/)?.[1]||(/^navigate (\/\S*)/.exec(l)||[])[1]).find(Boolean)||'/';
+  try{
+   await insertLearning({projectId:session.projectId,oldText:clean(removed.join('; ')||'(nothing removed)',400),newText:clean(added.join('; ')||'(nothing added)',400),
+    pagePath:visit.startsWith('/')?clean(visit,250):'/',signature:crypto.createHash('sha256').update(key+'|'+before.error).digest('hex'),userId,source:'MANUAL_FIX_PASSED'});
+   learned++;
+  }catch(e){console.warn('[manual-learning] not saved:',e.message);}
+ }
+ session.manualFixWatch=watch;
+ return learned;
+}
+const LOCATOR=/^[\[#.a-z][^\s;]*$/i;
 function recommendation(row){
  const before=String(row.original_selector||'');
  const after=String(row.replacement_selector||'');
+ // A learning from a repaired test (steps/checks changed), not a plain element-locator swap.
+ if(!(LOCATOR.test(before)&&LOCATOR.test(after)))return {
+  title:'Verified test fix',
+  summary:'Before: '+before+' → After: '+after+'. The repaired test passed in the browser with this change.',
+  pagePath:row.page_path,previousSteps:before,fixedSteps:after,reviewRequired:true,
+ };
  return {
   title:'Use a verified element locator',
   summary:'An earlier execution confirmed an alternative element locator for this page. Review the proposed change before applying it.',
@@ -127,4 +205,4 @@ async function recordReuse({projectId,memoryId,sessionId,runId,eventType,userId}
   return {recorded:!!r.rowCount};
  });
 }
-module.exports={normalize,isVerified,captureVerified,propose,setScope,verifyApplied,suggestions,recommendation,recordReuse};
+module.exports={normalize,isVerified,captureVerified,propose,setScope,verifyApplied,suggestions,recommendation,recordReuse,recordVerifiedRepair,planSteps,learnFromManualRuns,manualLines};

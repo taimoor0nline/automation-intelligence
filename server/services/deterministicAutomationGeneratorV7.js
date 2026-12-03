@@ -73,11 +73,24 @@ function emitAssertion(assertion) {
   return v6.emitAssertion(assertion);
 }
 
+// A test must open a page before it touches one. The AI sometimes leaves out the first NAVIGATE step; then the
+// browser stays on a blank page and every step fails ("element never found"). If the first real step does not
+// open a page itself (NAVIGATE or a LOGIN helper, which visits the login page), open the target page ("/") first.
+// Settings that need no page (viewport) are skipped when looking for the first real step.
+const PAGELESS_SETUP = /^(SET_VIEWPORT)$/;
+const OPENS_PAGE = /^(NAVIGATE|LOGIN)/;
+function needsStartPage(plan) {
+  const first = (plan?.actions || []).map((a) => op(a?.operation)).find((o) => !PAGELESS_SETUP.test(o));
+  return !first || !OPENS_PAGE.test(first);
+}
+const START_PAGE_LINE = '    cy.visit("/"); // added by TestNexus: the test did not open a page first';
+
 function generateCypressPreviewFromPlan(plan, { id = 'TC', title = 'Canonical test' } = {}) {
   if (!plan) throw new Error('A compiled automation plan is required for automation preview.');
   const lines = [`it(${js(`${id} - ${title}`)}, () => {`];
   const setup = v4.observerSetup(plan);
   if (setup.length) lines.push(...setup.map((line) => String(line).replace(/^\s{4}/, '  ')), '');
+  if (needsStartPage(plan)) lines.push(START_PAGE_LINE.replace(/^\s{4}/, '  '));
   (plan.actions || []).forEach((action, index) => {
     const event = runtimeItem(id, 'ACTION', index, action.operation);
     lines.push(String(emitRuntimeContext(event)).replace(/^\s{4}/, '  '));
@@ -104,6 +117,7 @@ function generateDeterministicAutomation(approvedTestCases = []) {
     lines.push(`  it(${js(`${testCaseId} - ${testCase.title}`)}, () => {`);
     const setup = v4.observerSetup(plan);
     if (setup.length) lines.push(...setup, '');
+    if (needsStartPage(plan)) lines.push(START_PAGE_LINE);
 
     (plan.actions || []).forEach((action, index) => {
       const event = runtimeItem(testCaseId, 'ACTION', index, action.operation);

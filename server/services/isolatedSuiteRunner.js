@@ -30,6 +30,18 @@ async function executeIsolatedSuite({ testCases = [], executionContext = {}, val
   emit('RUN_STARTED',{status:'RUNNING',currentIndex:0,currentTestCaseId:null});
 
   for(let index=0;index<testCases.length;index+=1){
+    // Security scenario test cases (sir 3.1 / 7) run through the TestNexus security engine and its safety controls,
+    // not through Cypress: the result (with the proof per address) is a normal test result of this run.
+    if(testCases[index]?.securityScenario?.id){
+      const testCase=testCases[index],classification=classificationOf(testCase);
+      emit('TEST_STARTED',{status:'RUNNING',currentIndex:index+1,currentTestCaseId:testCase.id,...classification,title:testCase.title});
+      const sec=await require('./securityTests').runForTestCase({projectId:executionContext.projectId,environmentName:executionContext.environmentName,testCase,executionOptions});
+      if(sec.runId){ownedRunIds.push(sec.runId);cleanupResults.push({testCaseId:testCase.id,runId:sec.runId,...await cleanupAutomationBrowsers({runId:sec.runId,reason:`post-test verification ${testCase.id}`,log:true,attempts:4,verifyDelayMs:350})});}
+      const result={title:`${testCase.id} — ${testCase.title}`,testCaseId:testCase.id,...classification,pass:sec.pass,fail:!sec.pass,state:sec.pass?'passed':'failed',durationMs:sec.durationMs,
+        err:sec.pass?null:{message:sec.message},evidence:{screenshotAvailable:false,securityScenario:sec.scenario,securitySummary:sec.message,securityResults:sec.results,securityBlocked:Boolean(sec.blocked),securityFix:sec.remediation||null,securitySetup:!sec.pass&&!(sec.results||[]).some(x=>x.verdict==='VULNERABLE'),securityNotApplicable:Boolean(sec.notApplicable),securityEnvironment:sec.environment||null,securityRequests:sec.requests||0}};
+      tests.push(result);emit('TEST_COMPLETED',{status:'RUNNING',currentIndex:index+1,currentTestCaseId:testCase.id,result,screenshotAvailable:false});
+      continue;
+    }
     const testCase=testCases[index], testStartedAt=Date.now(), generated=generateOne(testCase,index), classification=classificationOf(testCase);
     if(typeof validateGenerated==='function'){
       const validation=validateGenerated(generated,testCase);

@@ -1,0 +1,54 @@
+# TestNexus code quality rules (sir 2.6: missing error handling, potential resource leaks).
+# Used only by the Code quality check, next to the installed non-security rules (correctness, best practice,
+# maintainability, performance). Basic rules: they cover the common cases, not every way to write the code.
+rules:
+  - id: empty-catch-block
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: This catch block is empty, so the error is silently ignored and nobody knows it happened. Log the error, handle it, or let it reach the caller.
+    pattern: |
+      try { ... } catch ($E) { }
+    metadata: { cwe: "CWE-390: Detection of Error Condition Without Action", confidence: HIGH, category: maintainability }
+
+  - id: empty-catch-block-java
+    languages: [java]
+    severity: WARNING
+    message: This catch block is empty, so the exception is silently ignored. Log it, handle it, or rethrow it.
+    pattern: |
+      try { ... } catch ($T $E) { }
+    metadata: { cwe: "CWE-390: Detection of Error Condition Without Action", confidence: HIGH, category: maintainability }
+
+  - id: except-pass
+    languages: [python]
+    severity: WARNING
+    message: The error is caught and then ignored (pass), so failures go unnoticed. Log the error, handle it, or let it reach the caller.
+    pattern-either:
+      - pattern: |
+          try:
+              ...
+          except:
+              pass
+      - pattern: |
+          try:
+              ...
+          except $E:
+              pass
+    metadata: { cwe: "CWE-390: Detection of Error Condition Without Action", confidence: HIGH, category: maintainability }
+
+  - id: stream-opened-without-try-with-resources
+    languages: [java]
+    severity: WARNING
+    message: This stream / connection is created outside try-with-resources and is not closed here, so it can stay open (resource leak). Use try (... = new ...) { }.
+    patterns:
+      - pattern-either:
+          - pattern: $T $V = new $C(...);
+      - metavariable-regex:
+          metavariable: $C
+          regex: ^(FileInputStream|FileOutputStream|FileReader|FileWriter|BufferedReader|BufferedWriter|RandomAccessFile|Scanner|Socket|ServerSocket)$
+      - pattern-not-inside: |
+          $T $V = new $C(...);
+          ...
+          $V.close();
+      - pattern-not-inside: |
+          try ($T $V = new $C(...)) { ... }
+    metadata: { cwe: "CWE-775: Missing Release of File Descriptor or Handle after Effective Lifetime", confidence: MEDIUM, category: correctness }

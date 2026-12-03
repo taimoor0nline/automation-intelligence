@@ -1,0 +1,59 @@
+# TestNexus code rules for C++ files (.cpp .cc .cxx .hpp .hh .hxx) (sir 2.2: C and C++).
+# The installed C rules only read .c / .h files, so C++ files were not checked. These cover the
+# classic dangerous functions and patterns in C / C++ code.
+rules:
+  - id: cpp-unsafe-string-copy
+    languages: [regex]
+    paths: { include: ["*.cpp", "*.cc", "*.cxx", "*.hpp", "*.hh", "*.hxx"] }
+    severity: ERROR
+    message: strcpy / strcat / wcscpy / wcscat do not check the size of the target, which can overflow memory (buffer overflow). Use std::string, or strncpy / strlcpy / snprintf with the buffer size.
+    pattern-regex: (?<![\w:.>])(strcpy|strcat|wcscpy|wcscat|lstrcpy|lstrcat|_mbscpy|_mbscat)\s*\(
+    metadata: { cwe: "CWE-120: Buffer Copy without Checking Size of Input", confidence: HIGH, category: security }
+
+  - id: cpp-gets
+    languages: [regex]
+    paths: { include: ["*.cpp", "*.cc", "*.cxx", "*.hpp", "*.hh", "*.hxx"] }
+    severity: ERROR
+    message: gets() cannot limit how much it reads, so it always risks a buffer overflow. Use fgets() or std::getline().
+    pattern-regex: (?<![\w:.>])gets\s*\(
+    metadata: { cwe: "CWE-242: Use of Inherently Dangerous Function", confidence: HIGH, category: security }
+
+  - id: cpp-unbounded-sprintf
+    languages: [regex]
+    paths: { include: ["*.cpp", "*.cc", "*.cxx", "*.hpp", "*.hh", "*.hxx"] }
+    severity: WARNING
+    message: sprintf / vsprintf / swprintf without a size can overflow the buffer. Use snprintf / vsnprintf with the buffer size, or std::format / std::ostringstream.
+    pattern-regex: (?<![\w:.>])(sprintf|vsprintf)\s*\(
+    metadata: { cwe: "CWE-120: Buffer Copy without Checking Size of Input", confidence: MEDIUM, category: security }
+
+  - id: cpp-format-string-variable
+    languages: [regex]
+    paths: { include: ["*.cpp", "*.cc", "*.cxx", "*.hpp", "*.hh", "*.hxx"] }
+    severity: WARNING
+    message: printf / fprintf / syslog is given a variable as its format. If it holds user input, this is a format-string vulnerability. Use a fixed format, e.g. printf("%s", text).
+    pattern-regex: (?<![\w:.>])(printf|syslog)\s*\(\s*[A-Za-z_]\w*\s*\)|(?<![\w:.>])fprintf\s*\(\s*\w+\s*,\s*[A-Za-z_]\w*\s*\)
+    metadata: { cwe: "CWE-134: Use of Externally-Controlled Format String", confidence: MEDIUM, category: security }
+
+  - id: cpp-command-execution
+    languages: [regex]
+    paths: { include: ["*.cpp", "*.cc", "*.cxx", "*.hpp", "*.hh", "*.hxx"] }
+    severity: WARNING
+    message: system() / popen() run a command through the shell. If any part of the command comes from input, this allows command injection. Avoid the shell, or use exec-style calls with fixed arguments.
+    pattern-regex: (?<![\w:.>])(system|popen|_popen|_wsystem)\s*\(
+    metadata: { cwe: "CWE-78: OS Command Injection", confidence: MEDIUM, category: security }
+
+  - id: cpp-weak-random
+    languages: [regex]
+    paths: { include: ["*.cpp", "*.cc", "*.cxx", "*.hpp", "*.hh", "*.hxx"] }
+    severity: INFO
+    message: rand() / srand() are not secure random numbers. Do not use them for passwords, tokens or keys; use std::random_device with a proper generator or the OS crypto API.
+    pattern-regex: (?<![\w:.>])(s?rand)\s*\(
+    metadata: { cwe: "CWE-338: Use of Cryptographically Weak PRNG", confidence: LOW, category: security }
+
+  - id: cpp-weak-hash
+    languages: [regex]
+    paths: { include: ["*.cpp", "*.cc", "*.cxx", "*.hpp", "*.hh", "*.hxx"] }
+    severity: WARNING
+    message: MD5 / SHA-1 are weak for security (passwords, signatures). Use SHA-256 or better; for passwords use bcrypt, scrypt or Argon2.
+    pattern-regex: (?<![\w])(MD5_Init|MD5\s*\(|SHA1_Init|SHA1\s*\(|EVP_md5\s*\(|EVP_sha1\s*\()
+    metadata: { cwe: "CWE-328: Use of Weak Hash", confidence: MEDIUM, category: security }

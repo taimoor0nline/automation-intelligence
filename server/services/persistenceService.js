@@ -91,6 +91,8 @@ function buildSafeSessionPayload(session = {}) {
     // Version snapshots contain only test contract data; never persist runtime credentials.
     repairLearning: session.repairLearning || {},
     validatedRepairMemory: (session.validatedRepairMemory || []).slice(-200),
+    // Last failing version of manual tests (saved credentials already replaced by placeholders).
+    manualFixWatch: session.manualFixWatch || {},
     lastResults: session.lastResults ? {
       summary: session.lastResults.summary || null,
       runNumber: session.lastResults.runNumber || null,

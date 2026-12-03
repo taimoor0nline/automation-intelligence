@@ -1,12 +1,14 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Environment | TestNexus</title><link rel="stylesheet" href="/management.css"><link rel="stylesheet" href="/forms-alignment.css">
 <style>
-.mg-env-users-head,.mg-env-user{display:grid;grid-template-columns:minmax(120px,.8fr) minmax(160px,1.2fr) minmax(160px,1.2fr) 38px;gap:8px;align-items:center}
+.mg-env-users-head,.mg-env-user{display:grid;grid-template-columns:minmax(110px,.8fr) minmax(140px,1.1fr) minmax(120px,1fr) minmax(130px,1fr) 38px;gap:8px;align-items:center}
 .mg-env-users-head{font-size:12px;font-weight:600;color:#52627a;margin:4px 0 6px}
 .mg-env-users{display:flex;flex-direction:column;gap:8px}
 .mg-env-user input{width:100%;min-width:0}
 .mg-env-user .mg-btn{height:38px;width:38px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:18px;line-height:1}
 .mg-env-users-actions{display:flex;align-items:center;gap:12px;margin:10px 0 4px}
+/* Same switch as AI learning "Local | Global" (workspace.css #view-learning .tn-segment). */.mg-seg{display:inline-flex;padding:3px;background:#e9edf5;border-radius:9px;gap:2px;margin:4px 0}.mg-seg label{margin:0;cursor:pointer}.mg-seg{position:relative}.mg-seg label{position:relative}.mg-field .mg-seg input[type=radio]{position:absolute;inset:0;opacity:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;cursor:pointer}.mg-seg span{display:flex;align-items:center;height:32px;padding:0 14px;border-radius:7px;color:#334155;font-size:13px;font-weight:500;white-space:nowrap}.mg-seg input:checked+span{background:#fff;color:#0f1f5c;font-weight:600;box-shadow:0 1px 3px rgba(15,23,42,.15)}.mg-seg input:focus-visible+span{outline:3px solid #93b0ff;outline-offset:1px}.mg-seg input:disabled+span{cursor:default;opacity:.7}.mg-sec-advanced summary{cursor:pointer;font-size:13px;color:#1d4ed8;margin:4px 0}.mg-sec-advanced{display:grid;gap:6px}.mg-sec-active{display:grid;gap:6px;border:1px solid #fecaca;border-left:4px solid #dc2626;border-radius:8px;padding:10px 12px;background:#fffafa;margin-top:6px}.mg-sec-active textarea,.mg-sec-active input:not([type=checkbox]){width:100%}.mg-sec-limits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.mg-sec-limits label{font-size:12px;color:#52627a}@media(max-width:700px){.mg-sec-limits{grid-template-columns:1fr 1fr}}
+.mg-env-security summary{cursor:pointer;font-size:13px;color:#1d4ed8;margin:6px 0}.mg-env-security-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 16px;margin-top:6px}
 @media(max-width:700px){.mg-env-users-head{display:none}.mg-env-user{grid-template-columns:1fr 38px}.mg-env-user input{grid-column:1}.mg-env-user .mg-btn{grid-column:2;grid-row:1}}
 </style></head>
 <body data-management-page="environment-form">
@@ -20,10 +22,25 @@
 <div class="mg-field mg-full"><label class="mg-checkbox"><input id="mgEnvDefault" name="isDefault" type="checkbox"> Default active environment</label></div>
 <div class="mg-field mg-full"><label class="mg-checkbox"><input id="mgEnvLoginRequired" name="loginRequired" type="checkbox"> Application login required for testing</label><span class="mg-note">The test login of the application at this URL (not your TestNexus account). It is filled in automatically when testing starts.</span></div>
 <div class="mg-field mg-full"><label>Test users</label>
-<div class="mg-env-users-head" aria-hidden="true"><span>Role</span><span>Username</span><span>Password</span><span></span></div>
+<div class="mg-env-users-head" aria-hidden="true"><span>Role</span><span>Username</span><span>Password</span><span>API token (optional)</span><span></span></div>
 <div id="mgEnvUsers" class="mg-env-users"></div>
 <div class="mg-env-users-actions"><button type="button" id="mgEnvAddUser" class="mg-btn">+ Add user</button><span id="mgEnvUsersCount" class="mg-note"></span></div>
 </div>
+<div class="mg-field mg-full"><label>Security testing</label>
+<div class="mg-seg" role="radiogroup" aria-label="Security testing"><label><input type="radio" name="securityMode" value="PASSIVE" checked><span>Passive (recommended)</span></label><label><input type="radio" name="securityMode" value="ACTIVE"><span>Active</span></label><label><input type="radio" name="securityMode" value="OFF"><span>Off</span></label></div>
+<span id="mgSecModeHint" class="mg-note"></span>
+<div id="mgSecActive" class="mg-sec-active" hidden>
+<div id="mgSecApproval" class="mg-note"></div>
+<label for="mgSecNote" id="mgSecNoteLabel">Who gave permission? *</label><textarea id="mgSecNote" rows="2" maxlength="1000" placeholder="Example: Email from Ali Khan (client), 30 Nov: active testing allowed on staging.client.com"></textarea>
+<label class="mg-checkbox" id="mgSecProdWrap" hidden><input type="checkbox" id="mgSecProd"> This is a Production (live) site: I confirm active testing of it is allowed</label>
+<details class="mg-sec-advanced"><summary>Advanced (optional) · safe defaults already set</summary>
+<label for="mgSecHosts">Allowed addresses</label><input id="mgSecHosts" placeholder="Leave empty = only this environment's address. Example: staging.client.com, *.client-test.com">
+<div class="mg-sec-limits"><label>Max requests per run <input id="mgSecMaxReq" type="number" min="1" max="20000"></label><label>Requests per second <input id="mgSecRps" type="number" min="1" max="50"></label><label>Tests at the same time <input id="mgSecConc" type="number" min="1" max="10"></label><label>Time limit (minutes) <input id="mgSecTime" type="number" min="1" max="240"></label></div>
+<label class="mg-checkbox"><input type="checkbox" id="mgSecDestructive"> Allow tests that change or delete data (only on a throwaway test copy)</label>
+</details>
+</div></div>
+<div class="mg-field mg-full"><label>Security checks to skip <span id="mgEnvSecuritySkipCount" class="mg-note"></span></label><span class="mg-note">Tick only checks that do not apply to this application (for example a page that partners are allowed to frame). Ticked checks are not reported for test runs in this environment.</span>
+<details class="mg-env-security"><summary>Show security checks</summary><div id="mgEnvSecuritySkip" class="mg-env-security-list"></div></details></div>
 </div>
 <div class="mg-actions"><a id="mgEnvCancel" class="mg-btn" href="/environment-config.html">Cancel</a><button type="button" id="mgEnvDisable" class="mg-btn" hidden>Disable for new transactions</button><button type="button" id="mgEnvDelete" class="mg-btn mg-btn-danger" hidden>Delete environment</button><button id="mgSubmit" class="mg-btn mg-btn-primary" type="submit">Save environment</button></div>
 </form></div></section></main>
