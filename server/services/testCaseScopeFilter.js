@@ -4,6 +4,8 @@ require('./enterpriseAutomationCapabilities').install();
 require('./strictPlannerGuard').install();
 require('./strictCypressIntegration').install();
 require('./frozenExecutionIntegration').install();
+// Outermost: security scenario test cases are Automation Ready through the security engine (securityScenarioCases.js).
+require('./securityScenarioCases').install();
 
 const configuredMax = Number(process.env.AI_TEST_CASE_COUNT || 5);
 const MAX_GENERATED_CASES = Math.max(1, Math.min(Number.isFinite(configuredMax) ? Math.trunc(configuredMax) : 5, 50));

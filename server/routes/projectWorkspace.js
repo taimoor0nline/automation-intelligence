@@ -52,7 +52,7 @@ router.get('/api/projects/:projectId/workspace',requireAuth,async(req,res)=>{
  try {
  const ctx=await access(req,req.params.projectId);
  const [envs,stories,docs,team,runs]=await Promise.all([
- db.query('select id,name,base_url,stage_type,is_default,is_active,disabled_at,created_at,updated_at,login_required,jsonb_array_length(test_users) as test_user_count from project_environments where project_id=$1 order by is_default desc,name',[req.params.projectId]),
+ db.query('select id,name,base_url,stage_type,is_default,is_active,disabled_at,created_at,updated_at,login_required,jsonb_array_length(test_users) as test_user_count,security_mode,security_allow_destructive from project_environments where project_id=$1 order by is_default desc,name',[req.params.projectId]),
  db.query('select s.*,u.display_name created_by_name,uu.display_name updated_by_name from project_stories s left join users u on u.id=s.created_by left join users uu on uu.id=s.updated_by where s.project_id=$1 order by s.updated_at desc limit 200',[req.params.projectId]),
  db.query('select d.id,d.filename,d.mime_type,d.category,d.file_size,d.version,d.uploaded_by,d.created_at,u.display_name uploaded_by_name from project_documents d left join users u on u.id=d.uploaded_by where d.project_id=$1 order by d.created_at desc limit 200',[req.params.projectId]),
  db.query('select pm.user_id,pm.project_role,pm.created_at,u.display_name,u.email,ab.display_name added_by_name from project_members pm join users u on u.id=pm.user_id left join users ab on ab.id=pm.added_by where pm.project_id=$1 and u.is_active=true order by u.display_name',[req.params.projectId]),
@@ -121,9 +121,12 @@ function testUsersFields(body={},previous=null){
   const role=s(user?.role,60),username=s(user?.username,200);
   const password=typeof user?.password==='string'&&user.password.length?String(user.password).slice(0,500):'';
   const passwordEncrypted=password?vault.encrypt(password):(before?.passwordEncrypted||null);
+  // Optional API token (apps whose APIs use Authorization: Bearer). Encrypted like the password; blank keeps the saved one.
+  const token=typeof user?.token==='string'&&user.token.trim()?user.token.trim().replace(/^Bearer\s+/i,'').slice(0,4000):'';
+  const tokenEncrypted=token?vault.encrypt(token):(before?.tokenEncrypted||null);
   if(!role||!username)throw fail(400,'Test user '+(index+1)+' needs a role and a username.');
-  if(!passwordEncrypted)throw fail(400,'Test user '+(index+1)+' ('+role+') needs a password.');
-  return {id:before?.id||crypto.randomUUID(),role,username,passwordEncrypted};
+  if(!passwordEncrypted&&!tokenEncrypted)throw fail(400,'Test user '+(index+1)+' ('+role+') needs a password or an API token.');
+  return {id:before?.id||crypto.randomUUID(),role,username,passwordEncrypted,...(tokenEncrypted?{tokenEncrypted}:{})};
  });
 }
 function loginFields(body={},previous=null){
@@ -134,7 +137,7 @@ function loginFields(body={},previous=null){
  return {loginRequired,username:users[0]?.username||null,passwordEncrypted:users[0]?.passwordEncrypted||null,users};
 }
 function publicTestUsers(users){
- return (Array.isArray(users)?users:[]).map(({id,role,username,passwordEncrypted})=>({id,role,username,hasPassword:Boolean(passwordEncrypted)}));
+ return (Array.isArray(users)?users:[]).map(({id,role,username,passwordEncrypted,tokenEncrypted})=>({id,role,username,hasPassword:Boolean(passwordEncrypted),hasToken:Boolean(tokenEncrypted)}));
 }
 function publicEnv(env){
  if(!env)return env;
@@ -151,8 +154,9 @@ router.get('/api/projects/:projectId/environments/:environmentId/test-login',req
   const env=found.rows[0];
   const unreadable=role=>fail(409,'The saved test password'+(role?' for '+role:'')+' cannot be read. Re-enter it in the environment settings.');
   let password='';
-  try{password=vault.decrypt(env.test_password_encrypted);}catch{throw unreadable('');}
-  const users=(Array.isArray(env.test_users)?env.test_users:[]).map(user=>{
+  try{password=env.test_password_encrypted?vault.decrypt(env.test_password_encrypted):'';}catch{throw unreadable('');}
+  // Token-only test users (API tests) have no password and are not offered for the browser login.
+  const users=(Array.isArray(env.test_users)?env.test_users:[]).filter(user=>user.passwordEncrypted).map(user=>{
    try{return {role:user.role,username:user.username,password:vault.decrypt(user.passwordEncrypted)};}catch{throw unreadable(user.role);}
   });
   res.json({ok:true,loginRequired:Boolean(env.login_required),username:env.test_username||'',password,users});
@@ -164,10 +168,118 @@ router.get('/api/projects/:projectId/environments',requireAuth,async(req,res)=>{
   const environments=await db.query('select e.*,cu.display_name created_by_name,uu.display_name updated_by_name from project_environments e left join users cu on cu.id=e.created_by left join users uu on uu.id=e.updated_by where e.project_id=$1 order by e.is_active desc,e.is_default desc,e.name',[req.params.projectId]);
   const list=await Promise.all(environments.rows.map(async env=>{
    const usage=await usageForEnvironment(db,req.params.projectId,env);
-   const {id,name,base_url,stage_type,is_default,is_active,created_at,updated_at,disabled_at,login_required,test_username,test_password_encrypted,test_users,created_by_name,updated_by_name}=env;
-   return {id,name,base_url,stage_type,is_default,is_active,created_at,updated_at,disabled_at,created_by_name,updated_by_name,login_required:Boolean(login_required),test_username:test_username||'',has_test_password:Boolean(test_password_encrypted),test_users:publicTestUsers(test_users),usage,canDelete:usage.total===0};
+   const {id,name,base_url,stage_type,is_default,is_active,created_at,updated_at,disabled_at,login_required,test_username,test_password_encrypted,test_users,created_by_name,updated_by_name,security_skip}=env;
+   return {id,name,base_url,stage_type,is_default,is_active,created_at,updated_at,disabled_at,created_by_name,updated_by_name,login_required:Boolean(login_required),test_username:test_username||'',has_test_password:Boolean(test_password_encrypted),test_users:publicTestUsers(test_users),security_skip:Array.isArray(security_skip)?security_skip:[],security_mode:env.security_mode||'PASSIVE',usage,canDelete:usage.total===0};
   }));
-  res.json({ok:true,environments:list,canManage:ctx.role==='PROJECT_MANAGER'});
+  const stop=(await db.query('select p.security_stopped_at at,u.display_name by_name from projects p left join users u on u.id=p.security_stopped_by where p.id=$1',[req.params.projectId]).catch(()=>({rows:[]}))).rows[0];
+  res.json({ok:true,environments:list,canManage:ctx.role==='PROJECT_MANAGER',securityChecks:require('../services/securityPolicy').SKIPPABLE,securityStop:stop?.at?{at:stop.at,by:stop.by_name}:null});
+ }catch(e){respond(res,e);}
+});
+// Active security tests (sir sections 3 / 4): scenario library, runs and their results. Run: QA / project manager.
+router.get('/api/projects/:projectId/security/scenarios',requireAuth,async(req,res)=>{
+ try{await access(req,req.params.projectId);res.json({ok:true,scenarios:await require('../services/securityTests').listScenarios(req.params.projectId,req.user.sub)});}catch(e){respond(res,e);}
+});
+// Custom scenarios (QA / project manager): add, edit (new version), remove.
+router.post('/api/projects/:projectId/security/scenarios',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);reviewer(ctx.role);
+  const st=require('../services/securityTests');
+  // Custom business rule (sir 3.9 + 4): own steps, saved for this project or all projects.
+  if(req.body?.baseCheck==='RULE'){const row=await st.saveRule({projectId:req.params.projectId,userId:req.user.sub,title:req.body?.title,scope:req.body?.scope,role:req.body?.role,steps:req.body?.steps,notes:req.body?.notes});return res.status(201).json({ok:true,scenario:row});}
+  const row=await st.saveCustom({projectId:req.params.projectId,userId:req.user.sub,title:req.body?.title,baseCheck:req.body?.baseCheck,targets:req.body?.targets,notes:req.body?.notes});
+  res.status(201).json({ok:true,scenario:row});}catch(e){respond(res,e);}
+});
+router.put('/api/projects/:projectId/security/scenarios/:scenarioId',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);reviewer(ctx.role);
+  const st=require('../services/securityTests');
+  if(/^RULE-/.test(String(req.params.scenarioId))){const row=await st.saveRule({projectId:req.params.projectId,userId:req.user.sub,id:s(req.params.scenarioId,40),title:req.body?.title,scope:req.body?.scope,role:req.body?.role,steps:req.body?.steps,notes:req.body?.notes});return res.json({ok:true,scenario:row});}
+  const row=await st.saveCustom({projectId:req.params.projectId,userId:req.user.sub,id:s(req.params.scenarioId,40),title:req.body?.title,baseCheck:req.body?.baseCheck,targets:req.body?.targets,notes:req.body?.notes});
+  res.json({ok:true,scenario:row});}catch(e){respond(res,e);}
+});
+router.delete('/api/projects/:projectId/security/scenarios/:scenarioId',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);reviewer(ctx.role);
+  const st=require('../services/securityTests'),sid=s(req.params.scenarioId,40);
+  await (/^RULE-/.test(sid)?st.removeRule:st.removeCustom)({projectId:req.params.projectId,userId:req.user.sub,id:sid});
+  res.json({ok:true});}catch(e){respond(res,e);}
+});
+// Security findings: vulnerabilities proven by security test cases (Runs & reports), with Open / Fixed / Reopened.
+router.get('/api/projects/:projectId/security/findings',requireAuth,async(req,res)=>{
+ try{await access(req,req.params.projectId);res.json({ok:true,findings:await require('../services/securityTests').findings(req.params.projectId)});}catch(e){respond(res,e);}
+});
+// M9 (sir 5 + 7): project security report, its AI summary, and AI suggestions of security tests for a story (AI only suggests).
+router.get('/api/projects/:projectId/security/report',requireAuth,async(req,res)=>{
+ try{await access(req,req.params.projectId);res.json({ok:true,report:await require('../services/securityReport').report(req.params.projectId)});}catch(e){respond(res,e);}
+});
+router.post('/api/projects/:projectId/security/report/ai',requireAuth,async(req,res)=>{
+ try{await access(req,req.params.projectId);res.json({ok:true,...await require('../services/securityReport').aiSummary(req.params.projectId)});}catch(e){respond(res,e);}
+});
+router.post('/api/projects/:projectId/security/explain',requireAuth,async(req,res)=>{
+ try{await access(req,req.params.projectId);res.json({ok:true,...await require('../services/securityReport').explainFailure(req.params.projectId,s(req.body?.runId,60),s(req.body?.caseId,40))});}catch(e){respond(res,e);}
+});
+router.post('/api/projects/:projectId/security/suggest',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);reviewer(ctx.role);
+  res.json({ok:true,...await require('../services/securityReport').suggestForStory(req.params.projectId,{title:req.body?.title,description:req.body?.description,environmentId:s(req.body?.environmentId,60)||null})});}catch(e){respond(res,e);}
+});
+// Accept / Reject a security finding (same as Code scans; reject needs a reason). QA / project manager.
+router.put('/api/projects/:projectId/security/findings/decision',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);reviewer(ctx.role);
+  const out=await require('../services/securityTests').decide({projectId:req.params.projectId,userId:req.user.sub,key:req.body?.key,decision:req.body?.decision,reason:req.body?.reason});
+  res.json({ok:true,...out});}catch(e){respond(res,e);}
+});
+// Security execution controls (sir section 6). Read: anyone in the project; change / emergency stop: project manager.
+router.get('/api/projects/:projectId/environments/:environmentId/security-controls',requireAuth,async(req,res)=>{
+ try{
+  await access(req,req.params.projectId);
+  if(!id(req.params.environmentId))throw fail(400,'Invalid environment ID.');
+  const c=await require('../services/securityPolicy').controlsOf(req.params.projectId,req.params.environmentId);
+  if(!c)throw fail(404,'Environment not found.');
+  res.json({ok:true,controls:c});
+ }catch(e){respond(res,e);}
+});
+router.put('/api/projects/:projectId/environments/:environmentId/security-controls',requireAuth,async(req,res)=>{
+ try{
+  const ctx=await access(req,req.params.projectId);manager(ctx.role);
+  if(!id(req.params.environmentId))throw fail(400,'Invalid environment ID.');
+  const P=require('../services/securityPolicy');
+  const before=await P.controlsOf(req.params.projectId,req.params.environmentId);
+  if(!before)throw fail(404,'Environment not found.');
+  const mode=String(req.body?.mode||before.mode).toUpperCase();
+  if(!P.MODES.includes(mode))throw fail(400,'Mode must be Off, Passive or Active.');
+  const note=s(req.body?.approvalNote,1000);
+  // Active testing sends attack-style requests: it needs a written approval, and Production an extra confirmation.
+  if(mode==='ACTIVE'&&before.mode!=='ACTIVE'&&note.length<10)throw fail(400,'Active security testing needs an approval note (who allowed it and on what basis, e.g. "written permission from the client, 30 Nov").');
+  if(mode==='ACTIVE'&&before.stage==='PRODUCTION'&&before.mode!=='ACTIVE'&&req.body?.confirmProduction!==true)throw fail(400,'This is a Production environment. Confirm that active testing of Production is allowed.');
+  const hosts=P.cleanHosts(req.body?.allowedHosts??before.allowedHosts),limits=P.cleanLimits(req.body?.limits??before.limits),destructive=mode==='ACTIVE'&&req.body?.allowDestructive===true;
+  const newApproval=mode==='ACTIVE'&&before.mode!=='ACTIVE';
+  await db.query(`update project_environments set security_mode=$1,security_allowed_hosts=$2::text[],security_limits=$3::jsonb,security_allow_destructive=$4,
+    security_approved_by=case when $1<>'ACTIVE' then null when $5 then $6::uuid else security_approved_by end,
+    security_approved_at=case when $1<>'ACTIVE' then null when $5 then now() else security_approved_at end,
+    security_approval_note=case when $1<>'ACTIVE' then null when $5 then $7 else security_approval_note end,updated_at=now(),updated_by=$6::uuid
+    where id=$8 and project_id=$9`,[mode,hosts,JSON.stringify(limits),destructive,newApproval,req.user.sub,note||null,req.params.environmentId,req.params.projectId]);
+  await db.query("insert into project_audit_events(project_id,actor_id,event_type,metadata) values($1,$2,'SECURITY_CONTROLS_CHANGED',$3::jsonb)",[req.params.projectId,req.user.sub,
+   JSON.stringify({environment:before.environment,from:before.mode,to:mode,allowedHosts:hosts,limits,allowDestructive:destructive,approvalNote:newApproval?note:undefined})]);
+  res.json({ok:true,controls:await P.controlsOf(req.params.projectId,req.params.environmentId)});
+ }catch(e){respond(res,e);}
+});
+// Emergency stop (sir section 6): blocks all security testing of the project at once, until a project manager lifts it.
+router.post('/api/projects/:projectId/security-stop',requireAuth,async(req,res)=>{
+ try{
+  const ctx=await access(req,req.params.projectId);manager(ctx.role);
+  const stop=req.body?.stop!==false;
+  await db.query('update projects set security_stopped_at=case when $1 then now() else null end,security_stopped_by=case when $1 then $2::uuid else null end where id=$3',[stop,req.user.sub,req.params.projectId]);
+  await db.query("insert into project_audit_events(project_id,actor_id,event_type,metadata) values($1,$2,$3,'{}'::jsonb)",[req.params.projectId,req.user.sub,stop?'SECURITY_EMERGENCY_STOP':'SECURITY_STOP_LIFTED']);
+  res.json({ok:true,stopped:stop});
+ }catch(e){respond(res,e);}
+});
+// Environment → "Security checks to skip" (sir 3.5 application-specific exceptions; project manager only).
+router.put('/api/projects/:projectId/environments/:environmentId/security-skip',requireAuth,async(req,res)=>{
+ try{
+  const ctx=await access(req,req.params.projectId);manager(ctx.role);
+  if(!id(req.params.environmentId))throw fail(400,'Invalid environment ID.');
+  const skip=require('../services/securityPolicy').clean(req.body?.skip);
+  const r=await db.query('update project_environments set security_skip=$1::text[],updated_at=now(),updated_by=$2 where id=$3 and project_id=$4 returning name',[skip,req.user.sub,req.params.environmentId,req.params.projectId]);
+  if(!r.rowCount)throw fail(404,'Environment not found.');
+  await db.query("insert into project_audit_events(project_id,actor_id,event_type,metadata) values($1,$2,'ENVIRONMENT_SECURITY_SKIP_CHANGED',$3::jsonb)",[req.params.projectId,req.user.sub,JSON.stringify({environment:r.rows[0].name,skip})]);
+  res.json({ok:true,skip});
  }catch(e){respond(res,e);}
 });
 router.post('/api/projects/:projectId/environments',requireAuth,async(req,res)=>{
@@ -240,10 +352,23 @@ router.delete('/api/projects/:projectId/environments/:environmentId',requireAuth
 // Page scope of a story: its Known pages and linked pages (default), or only the environment's starting page.
 function pageScope(v){return String(v||'').toUpperCase()==='STARTING_PAGE_ONLY'?'STARTING_PAGE_ONLY':'ALL_DISCOVERED_PAGES';}
 // Story type: Functional (website tests) OR Code Intelligence checks (code scan only), not both.
-const STORY_TYPES=['FUNCTIONAL','CODE_SAST','CODE_SECRETS','CODE_SCA','CODE_AI_REVIEW','CODE_QUALITY'];
+const STORY_TYPES=['FUNCTIONAL','SECURITY','CODE_SAST','CODE_SECRETS','CODE_SCA','CODE_AI_REVIEW','CODE_QUALITY'];
 function storyTypes(v){const list=(Array.isArray(v)?v:String(v||'').split(',')).map(x=>String(x).trim().toUpperCase()).filter(x=>STORY_TYPES.includes(x));
  if(list.includes('FUNCTIONAL')&&list.some(x=>x.startsWith('CODE_')))throw fail(400,'A story is either Functional or Code Intelligence, not both.');
+ if(list.includes('SECURITY')&&list.length>1)throw fail(400,'A Security story has only the Security type.');
  return list.length?[...new Set(list)]:['FUNCTIONAL'];}
+// Security story (sir 3.1 / 7): the library scenarios to run and the pages / APIs to check. Other stories have none.
+async function securityStoryFields(projectId,types,scenarios,targets,role=null){
+ if(!types.includes('SECURITY'))return {scenarios:[],targets:[],role:null};
+ const known=new Set((await require('../services/securityTests').listScenarios(projectId)).map(x=>x.id));
+ const ids=[...new Set((Array.isArray(scenarios)?scenarios:String(scenarios||'').split(',')).map(x=>s(x,40)).filter(x=>known.has(x)))];
+ if(!ids.length)throw fail(400,'Choose at least one security scenario for a Security story.');
+ const list=[...new Set((Array.isArray(targets)?targets:String(targets||'').split(/[\n,]+/)).map(x=>s(x,300)).filter(Boolean))].slice(0,50);
+ // Access-control tests (AUTHZ-…) log in as a test user of this role (Environments → test users).
+ const needsRole=ids.some(x=>/^AUTHZ-|^BIZ-|^(MASS-001|SESS-001|TOKEN-001|SESS-002|SESS-003)$/.test(x)),usesRole=needsRole||ids.some(x=>['API-001','XSS-001','CSRF-001','METHOD-001','UPLOAD-001','VALID-001','PAGE-001','PARAM-001','SCHEMA-001','XSS-002','XSS-003','CSRF-002'].includes(x)),who=usesRole?(s(role,60)||null):null;
+ if(needsRole&&!who)throw fail(400,'Choose the role to log in as (needed for access-control, business logic, mass assignment and logout tests).');
+ return {scenarios:ids,targets:list,role:who};
+}
 // Code branch of a story with any Code Intelligence check (empty = the project's default branch).
 function codeBranch(v,types){if(!types.some(t=>t.startsWith('CODE_')))return null;const b=s(v,250);if(!b)return null;if(!/^[\w.\-\/]+$/.test(b)||b.includes('..'))throw fail(400,'Code branch name is not valid.');return b;}
 // Story → Scan by: BRANCH (name), PULL_REQUEST (number) or COMMIT (SHA). Only for stories with code checks; empty = project default branch.
@@ -270,6 +395,8 @@ router.post('/api/projects/:projectId/stories',requireAuth,async(req,res)=>{
  const repoId=await codeRepository(req.params.projectId,req.body?.codeRepositoryId,types);
  const result=await db.query('insert into project_stories(project_id,environment_id,reference_no,title,story,acceptance_criteria,page_paths,priority,created_by,updated_by,story_points,page_scope,story_types,code_branch,code_target_type,code_target,code_repository_id) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11,$12,$13,$14,$15,$16) returning *',
  [req.params.projectId,eid,'ST-'+require('crypto').randomUUID().slice(0,8).toUpperCase(),title,story,s(req.body?.acceptanceCriteria,8000)||null,s(req.body?.pagePaths,1500)||null,s(req.body?.priority,20)||'MEDIUM',req.user.sub,points,scope,types,branch,target.type,target.value,repoId]);
+ const sec=await securityStoryFields(req.params.projectId,types,req.body?.securityScenarios,req.body?.securityTargets,req.body?.securityRole);
+ if(types.includes('SECURITY')){await db.query('update project_stories set security_scenarios=$1::text[],security_targets=$2::text[],security_role=$4 where id=$3',[sec.scenarios,sec.targets,result.rows[0].id,sec.role]);Object.assign(result.rows[0],{security_scenarios:sec.scenarios,security_targets:sec.targets,security_role:sec.role});}
  await db.query('insert into project_audit_events(project_id,story_id,actor_id,event_type,metadata) values($1,$2,$3,$4,$5::jsonb)',[req.params.projectId,result.rows[0].id,req.user.sub,'STORY_CREATED',JSON.stringify({referenceNo:result.rows[0].reference_no})]);
  res.status(201).json({ok:true,story:result.rows[0]});
  }catch(e){respond(res,e);}
@@ -293,7 +420,7 @@ router.get('/api/projects/:projectId/repository-branches',requireAuth,async(req,
  await access(req,req.params.projectId);
  // ?repoId=… picks one linked repository (Source code card); otherwise the newest one (story form).
  const repoId=id(req.query.repoId)?req.query.repoId:null;
- const repo=(await db.query('select id,provider,api_base_url,repo_full_name,default_branch,access_token_encrypted from source_repositories where project_id=$1 and source_enabled=true and ($2::uuid is null or id=$2) order by created_at desc limit 1',[req.params.projectId,repoId])).rows[0];
+ const repo=(await db.query('select id,provider,api_base_url,repo_full_name,default_branch,repository_url,access_token_encrypted from source_repositories where project_id=$1 and source_enabled=true and ($2::uuid is null or id=$2) order by created_at desc limit 1',[req.params.projectId,repoId])).rows[0];
  if(!repo)return res.json({ok:true,repository:null,branches:[]});
  const branches=await require('../services/sourceAwareService').listBranches(repo);
  const def=repo.default_branch||'main';
@@ -315,14 +442,14 @@ router.get('/api/projects/:projectId/repository-targets',requireAuth,async(req,r
  const type=String(req.query.type||'BRANCH').toUpperCase();
  if(!['BRANCH','PULL_REQUEST','COMMIT'].includes(type))throw fail(400,'Unknown scan target type.');
  const repoId=id(req.query.repoId)?req.query.repoId:null;
- const repo=(await db.query('select id,provider,api_base_url,repo_full_name,default_branch,access_token_encrypted from source_repositories where project_id=$1 and source_enabled=true and ($2::uuid is null or id=$2) order by created_at desc limit 1',[req.params.projectId,repoId])).rows[0];
+ const repo=(await db.query('select id,provider,api_base_url,repo_full_name,default_branch,repository_url,access_token_encrypted from source_repositories where project_id=$1 and source_enabled=true and ($2::uuid is null or id=$2) order by created_at desc limit 1',[req.params.projectId,repoId])).rows[0];
  if(!repo)return res.json({ok:true,repository:null,items:[]});
  const src=require('../services/sourceAwareService'),def=repo.default_branch||'main';
  // GitHub pull requests are "#45", GitLab merge requests are "!45".
- const provider=repo.provider==='gitlab'?'gitlab':'github',mark=provider==='gitlab'?'!':'#';
+ const provider=repo.provider==='gitlab'?'gitlab':repo.provider==='git'?'git':'github',mark=provider==='gitlab'?'!':'#';
  let items;
  if(type==='BRANCH'){const b=await src.listBranches(repo);items=[def,...b.filter(x=>x!==def).sort()].map(x=>({id:x,label:x}));}
- else if(type==='PULL_REQUEST')items=(await src.listPullRequests(repo)).map(p=>({id:p.id,label:mark+p.number+' · '+p.title+' · '+p.state}));
+ else if(type==='PULL_REQUEST'){if(repo.provider==='git')throw fail(400,'Pull requests are not available for repositories on other Git servers. Scan a branch or a commit instead.');items=(await src.listPullRequests(repo)).map(p=>({id:p.id,label:mark+p.number+' · '+p.title+' · '+p.state}));}
  else items=(await src.listCommits(repo,def)).map(c=>({id:c.sha,label:c.sha.slice(0,7)+' · '+c.message}));
  res.json({ok:true,repository:repo.repo_full_name,provider,defaultBranch:def,type,items});
  }catch(e){respond(res,e);}
@@ -357,11 +484,11 @@ router.put('/api/projects/:projectId/repositories/:repoId/token',requireAuth,asy
  try{
  const ctx=await access(req,req.params.projectId);reviewer(ctx.role);
  if(!id(req.params.repoId))throw fail(400,'Invalid repository ID.');
- const repo=(await db.query('select id,provider,api_base_url,repo_full_name,access_token_encrypted from source_repositories where id=$1 and project_id=$2',[req.params.repoId,req.params.projectId])).rows[0];
+ const repo=(await db.query('select id,provider,api_base_url,repo_full_name,repository_url,access_token_encrypted from source_repositories where id=$1 and project_id=$2',[req.params.repoId,req.params.projectId])).rows[0];
  if(!repo)throw fail(404,'Repository not found.');
  const token=String(req.body?.token||'').trim();
  if(token){
-  if(token.length>400||/\s/.test(token))throw fail(400,'This does not look like a GitHub token.');
+  if(token.length>400||/\s/.test(token))throw fail(400,'This does not look like an access token.');
   await require('../services/sourceAwareService').checkToken(repo,token);
  }
  await db.query('update source_repositories set access_token_encrypted=$1,token_updated_at=now(),token_updated_by=$2,updated_at=now(),updated_by=$2 where id=$3',[token?vault.encrypt(token):null,req.user.sub,repo.id]);
@@ -382,6 +509,10 @@ router.patch('/api/projects/:projectId/stories/:storyId',requireAuth,async(req,r
  const repoId='codeRepositoryId' in b?await codeRepository(req.params.projectId,b.codeRepositoryId,types):(types.some(t=>t.startsWith('CODE_'))?old.code_repository_id:null);
  const updated=await client.query('update project_stories set title=$1,story=$2,acceptance_criteria=$3,page_paths=$4,priority=$5,updated_by=$6,updated_at=now(),story_points=$9,page_scope=$10,story_types=$11,code_branch=$12,code_target_type=$13,code_target=$14,code_repository_id=$15 where id=$7 and project_id=$8 returning *',
  [s(b.title??old.title,250),s(b.story??old.story,12000),s(b.acceptanceCriteria??old.acceptance_criteria,8000),s(b.pagePaths??old.page_paths,1500),s(b.priority??old.priority,20),req.user.sub,req.params.storyId,req.params.projectId,points,scope,types,branch,target.type,target.value,repoId]);
+ // Security story: its scenarios and addresses (cleared when the story is no longer a Security story).
+ const sec=await securityStoryFields(req.params.projectId,types,'securityScenarios' in b?b.securityScenarios:old.security_scenarios,'securityTargets' in b?b.securityTargets:old.security_targets,'securityRole' in b?b.securityRole:old.security_role);
+ await client.query('update project_stories set security_scenarios=$1::text[],security_targets=$2::text[],security_role=$4 where id=$3',[sec.scenarios,sec.targets,req.params.storyId,sec.role]);
+ if(updated.rows[0])Object.assign(updated.rows[0],{security_scenarios:sec.scenarios,security_targets:sec.targets,security_role:sec.role});
  await client.query("insert into project_audit_events(project_id,story_id,actor_id,event_type,metadata) values($1,$2,$3,'STORY_UPDATED',$4::jsonb)",[req.params.projectId,req.params.storyId,req.user.sub,JSON.stringify({previousUpdatedAt:old.updated_at,newUpdatedAt:updated.rows[0].updated_at,fields:['title','story','acceptance_criteria','page_paths','priority','story_types','code_branch','code_target_type','code_target','code_repository_id'].filter(k=>String(old[k]??'')!==String(updated.rows[0][k]??''))})]);
  return updated.rows[0];
  });
@@ -590,7 +721,9 @@ async function aiAvailability(projectId,runs){
 }
 // Latest result of each test case across a group's attempts.
 async function groupCaseState(list){
- const rows=(await db.query('select run_id,external_case_id,title,passed,test_category,scenario_type,priority from test_results where run_id=any($1::uuid[])',[list.map(r=>r.id)])).rows;
+ // sensitive_count: passwords / API keys / tokens the website sent in request headers or addresses during the test.
+ const rows=(await db.query(`select run_id,external_case_id,title,passed,test_category,scenario_type,priority,(select count(*) from jsonb_array_elements((case when jsonb_typeof(evidence_json->'sensitiveData')='array' then evidence_json->'sensitiveData' else '[]'::jsonb end)) e where e->>'kind' in ('PASSWORD_HEADER','BASIC_AUTH','KEY_HEADER','URL_PARAM','NO_HTTPS'))::int sensitive_count,
+  (select count(*) from jsonb_array_elements((case when jsonb_typeof(evidence_json->'sensitiveData')='array' then evidence_json->'sensitiveData' else '[]'::jsonb end)) e where e->>'kind' not in ('PASSWORD_HEADER','BASIC_AUTH','KEY_HEADER','URL_PARAM','NO_HTTPS'))::int header_count,coalesce((evidence_json->>'securitySetup')='true',false) setup_needed from test_results where run_id=any($1::uuid[])`,[list.map(r=>r.id)])).rows;
  const state=new Map();
  list.forEach((a,i)=>{for(const x of rows.filter(y=>y.run_id===a.id)){const prev=state.get(x.external_case_id);state.set(x.external_case_id,{...(prev||{}),...x,first:prev?.first||x,latest_attempt:i+1,latest_run_id:a.id,latest_by_name:a.executed_by_name,latest_completed_at:a.completed_at,times_run:(prev?.times_run||0)+1});}});
  return state;
@@ -606,7 +739,8 @@ async function groupedRunRows(projectId){
    passed,failed:cases.length-passed,total:cases.length,rerun_count:list.length-1,last_by_name:latest.executed_by_name,last_at:latest.completed_at,
    latest_attempt_id:latest.id,latest_run_number:latest.run_number,has_ai_report:hasAi(latest)});
  }
- return out.sort((a,b)=>new Date(b.last_at)-new Date(a.last_at)).slice(0,100);
+ // Newest run first by its number; a re-run (new attempt) keeps the run in its own place instead of moving it to the top.
+ return out.sort((a,b)=>(Number(b.run_number)||0)-(Number(a.run_number)||0)||new Date(b.completed_at)-new Date(a.completed_at)).slice(0,100);
 }
 async function projectSession(sessionId,projectId){
  const session=getSession(sessionId);
@@ -809,6 +943,16 @@ router.post('/api/projects/:projectId/sessions/:sessionId/manual-test-cases',req
   source:/^(human|ai)/.test(String(raw.source||''))?s(raw.source,40):prev?.source||'human',createdBy:prev?.createdBy||req.user.sub};
  // An edited case must be validated again before it can run (same rule as the testing page's own editor).
  if(prev&&JSON.stringify([prev.steps,prev.expectedResults,prev.preconditions])!==JSON.stringify([tc.steps,tc.expectedResults,tc.preconditions]))delete tc.automationReadiness;
+ // A security scenario from the library (sir 3.1 / 7): only a real library scenario, with clean addresses; it is
+ // Automation Ready through the TestNexus security engine (runs only on an environment set to Active).
+ if(raw.securityScenario&&typeof raw.securityScenario==='object'){
+  const sc=(await require('../services/securityTests').listScenarios(req.params.projectId)).find(x=>x.id===s(raw.securityScenario.id,40));
+  if(!sc)throw fail(400,'This security scenario is not in the project library.');
+  tc.securityScenario={id:sc.id,version:sc.version,baseCheck:sc.base_check||sc.id,targets:(Array.isArray(raw.securityScenario.targets)?raw.securityScenario.targets:[]).map(x=>s(x,300)).filter(Boolean).slice(0,50)};
+  if(/^AUTHZ-|^BIZ-|^(API-001|XSS-001|CSRF-001|METHOD-001|MASS-001|UPLOAD-001|SESS-001|TOKEN-001|VALID-001|PAGE-001|PARAM-001|SCHEMA-001|XSS-002|XSS-003|CSRF-002|SESS-002|SESS-003)$/.test(tc.securityScenario.baseCheck)){tc.securityScenario.role=s(raw.securityScenario.role,60)||null;tc.securityScenario.loginPath=s(raw.securityScenario.loginPath,300)||'/';}
+  tc.testCategory='SECURITY';
+  tc.automationReadiness=require('../services/securityScenarioCases').securityReadiness(tc);
+ }else delete tc.securityScenario;
  session.testCases=prev?(session.testCases||[]).map(x=>String(x.id).toUpperCase()===caseId?tc:x):[tc,...(session.testCases||[])];
  await persistence.persistSession(req.params.sessionId,session,{projectId:req.params.projectId,userId:req.user.sub});
  await persistence.persistTestCases(req.params.sessionId,[tc],null,req.user.sub);
@@ -1024,7 +1168,7 @@ router.get('/api/projects/:projectId/runs/:runId/group',requireAuth,async(req,re
  const created=new Map((await db.query('select c.external_case_id,c.created_at,c.source,u.display_name created_by_name from test_cases c left join users u on u.id=c.created_by where c.session_id=$1',[root.session_id])).rows.map(c=>[c.external_case_id,c]));
  const cases=root.case_ids.map(c=>state.get(c)).filter(Boolean).sort((a,b)=>String(a.external_case_id).localeCompare(String(b.external_case_id),undefined,{numeric:true})).map(c=>({
   external_case_id:c.external_case_id,title:c.first.title,test_category:c.first.test_category,scenario_type:c.first.scenario_type,priority:c.first.priority,
-  passed:c.passed,times_run:c.times_run,latest_attempt:c.latest_attempt,latest_by_name:c.latest_by_name,latest_completed_at:c.latest_completed_at,
+  passed:c.passed,setup_needed:Boolean(c.setup_needed),sensitive_count:c.sensitive_count||0,header_count:c.header_count||0,times_run:c.times_run,latest_attempt:c.latest_attempt,latest_by_name:c.latest_by_name,latest_completed_at:c.latest_completed_at,
   case_created_at:created.get(c.external_case_id)?.created_at||null,case_created_by_name:created.get(c.external_case_id)?.created_by_name||null,source:created.get(c.external_case_id)?.source||null}));
  res.json({ok:true,run:{id:root.id,session_id:root.session_id,run_number:root.project_run_number??root.run_number,environment:root.environment,executed_by_name:root.executed_by_name,completed_at:root.completed_at},
   attempts:list.map((a,i)=>({id:a.id,attempt:i+1,run_number:a.run_number,passed:a.passed,failed:a.failed,total:a.total,completed_at:a.completed_at,executed_by_name:a.executed_by_name,has_ai_report:hasAi(a)})),cases});
@@ -1075,6 +1219,10 @@ router.get('/api/projects/:projectId/runs/:runId/cases/:caseId',requireAuth,asyn
    const url=ev[kind+'Url'];if(typeof url!=='string')continue;
    if(url.startsWith('/api/artifacts/')&&i===0){const file=(kind==='video'?legacy.videosByTestCase:legacy.screenshotsByTestCase)?.[String(caseId).toUpperCase()];if(file&&fs.existsSync(file))out[kind+'Url']=url;}
   }
+  // Header / cookie / sensitive-data warnings of that run (names only, never values) go to the popup too.
+  if(Array.isArray(ev.sensitiveData))out.sensitiveData=ev.sensitiveData.slice(0,80);
+  // Security scenario test cases: the per-address results with their proof.
+  if(Array.isArray(ev.securityResults)){out.securityResults=ev.securityResults.slice(0,50);out.securitySummary=ev.securitySummary||null;out.securityScenario=ev.securityScenario||null;out.securityBlocked=Boolean(ev.securityBlocked);}
   x.evidence_json=out;
  }
  const c=tc.rows[0]||null,j=c?.case_json||{};
@@ -1244,4 +1392,15 @@ router.patch('/api/work-items/:id/links',requireAuth,async(req,res)=>{
  }catch(e){respond(res,e);}
 });
 
+// Project statistics (Projects list, Home): the latest result of each test case in each run, the same as Runs & reports.
+// A test that failed and then passed in a re-run counts once, as passed; adding every attempt would keep fixed failures.
+async function latestRunTotals(projectId){
+ const {groups}=await runGroups(projectId);let passed=0,failed=0;
+ for(const list of groups.values()){
+  const state=await groupCaseState(list);
+  for(const c of list[0].case_ids){const x=state.get(c);if(!x)continue;if(x.passed)passed++;else failed++;}
+ }
+ return {passed,failed};
+}
 module.exports=router;
+module.exports.latestRunTotals=latestRunTotals;

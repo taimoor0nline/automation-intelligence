@@ -470,7 +470,9 @@ function compileExpected(expected, discovery) {
   const protocol = text.match(/protocol\s+(?:is|equals?|exactly)\s+["'`]([^"'`]+)["'`]/i)?.[1];
   if (protocol) return { assertions: [{ operation: "ASSERT_PROTOCOL_EQUALS", value: protocol.endsWith(":") ? protocol : `${protocol}:` }] };
 
-  const fullUrl = text.match(/https?:\/\/[^\s"'`]+/i)?.[0] || "";
+  // An address at the end of a sentence ("… remains http://localhost:4000/.") must not keep the sentence's full stop,
+  // comma or closing bracket, or the check looks for an address that never exists.
+  const fullUrl = (text.match(/https?:\/\/[^\s"'`]+/i)?.[0] || "").replace(/[.,;:!?)\]]+$/, "");
   if (fullUrl && /url/.test(lower)) {
     if (/not contain|not include|does not contain|does not include/.test(lower)) return { assertions: [{ operation: "ASSERT_URL_NOT_INCLUDES", fragment: fullUrl }] };
     if (/equal|exactly|is the url|url is/.test(lower)) return { assertions: [{ operation: "ASSERT_URL_EQUALS", url: fullUrl }] };

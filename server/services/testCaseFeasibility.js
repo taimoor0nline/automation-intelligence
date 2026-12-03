@@ -139,6 +139,19 @@ function requiredActorRefs(testCase) {
     .filter(Boolean))];
 }
 
+const WRONG_LOGIN_INTENT = /\b(invalid|wrong|incorrect|bad|unknown|non-?existent|unregistered)\b[^.]{0,40}\b(user\s?name|password|credentials?|login|sign[\s-]?in)\b|\b(user\s?name|password|credentials?|login|sign[\s-]?in)\b[^.]{0,40}\b(invalid|wrong|incorrect|rejected?|denied|fails?)\b/i;
+function negativeLoginWithValidCredentials(testCase, plan) {
+  const scenario = String(testCase?.type || testCase?.scenarioType || "").toLowerCase();
+  const intent = [testCase?.title, testCase?.coverageRationale].filter(Boolean).join(" ");
+  if (scenario !== "negative" || !WRONG_LOGIN_INTENT.test(intent)) return null;
+  const actions = Array.isArray(plan?.actions) ? plan.actions : [];
+  const op = (a) => String(a?.operation || "").toUpperCase();
+  const runtime = new Set(actions.filter((a) => op(a) === "TYPE_RUNTIME_CREDENTIAL").map((a) => String(a.credential || "").toLowerCase()));
+  const validLogin = actions.some((a) => op(a) === "LOGIN_VALID") || (runtime.has("username") && runtime.has("password"));
+  if (!validLogin) return null;
+  return "This negative login test types the saved (valid) username AND password, so the login succeeds and the expected error can never appear. Type an obviously fake value for the credential under test (for example wrong-password-123) and keep the saved value only for the other field.";
+}
+
 function classifyTestCase(testCase, context = {}) {
   const pageDiscoveries = context.pageDiscoveries || [];
   const hasCredentials = Boolean(context.hasCredentials);
@@ -236,6 +249,21 @@ function classifyTestCase(testCase, context = {}) {
       assertionSuggestions: suggestions,
       uncompiledExpectations: narratives,
       expectationCoverage: coverage,
+    });
+  }
+
+  // Sense check: a negative login test ("wrong password", "invalid username"…) that types BOTH saved credentials
+  // (or uses the valid-login helper) logs in successfully, so it can never show the login error it expects.
+  const contradiction = negativeLoginWithValidCredentials(testCase, compiled.plan);
+  if (contradiction) {
+    return result({
+      status: INVALID_TEST_CASE,
+      automatable: false,
+      reasonCode: "NEGATIVE_LOGIN_USES_VALID_CREDENTIALS",
+      reason: contradiction,
+      resolutionType: RESOLUTION_AI_REPAIRABLE,
+      evidence: normalizationNotes,
+      automationPlan: compiled.plan,
     });
   }
 

@@ -242,6 +242,11 @@
     try {
       const event = JSON.parse(dataLines.join('\n'));
       event.type = event.type || eventType;
+      // The stream opens before the new run starts, so its first SNAPSHOT can still be the previous run's final state
+      // (DONE / FAILED). That is not the new run finishing: ignore it and wait for the new run's own events.
+      if (event.type === 'SNAPSHOT' && ['DONE', 'FAILED'].includes(String(event.status || '').toUpperCase())) return;
+      // Once the new run is known, events of any other run (an earlier one in this session) are ignored.
+      if (state.runId && event.runId && String(event.runId) !== String(state.runId)) return;
       state.lastEvent = event;
       renderLiveProgress(event);
       const terminalStatus = String(event.status || '').toUpperCase();
@@ -295,10 +300,17 @@
     }
   }
 
-  async function loadFinalResult() {
-    const response = await fetch(`/api/test-runs/result/${encodeURIComponent(sessionId)}`, { cache: 'no-store' });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.reply || 'Final execution result is unavailable.');
+  // The final result of the run just started (runNumber from the start call). On a re-run in the same session the
+  // server can briefly still hold the previous run's result: ask again until it is this run (max ~10 s).
+  async function loadFinalResult(expectedRunNumber) {
+    let data = null;
+    for (let i = 0; i < 20; i += 1) {
+      const response = await fetch(`/api/test-runs/result/${encodeURIComponent(sessionId)}`, { cache: 'no-store' });
+      data = await response.json();
+      if (!response.ok) throw new Error(data.reply || 'Final execution result is unavailable.');
+      if (!expectedRunNumber || Number(data.runNumber) === Number(expectedRunNumber)) return data;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
     return data;
   }
 
@@ -351,13 +363,15 @@
       if (!startResponse.ok) throw new Error(startData.reply || 'Could not start execution.');
 
       executionStarted = true;
+      streamState.runId = startData.runId || null;
+      streamState.runNumber = startData.runNumber || null;
       setActivityStatus(`Running 0/${startData.total}`, true);
       window.dispatchEvent(new CustomEvent('testnexus:execution-started', { detail: { total: startData.total, approvedIds: approved, individual: Boolean(options.individual), testCaseId: singleId || null } }));
 
       await streamPromise;
       if (streamState.error) throw new Error(streamState.error);
 
-      const finalData = await loadFinalResult();
+      const finalData = await loadFinalResult(streamState.runNumber);
       if (typeof window.renderResults === 'function') window.renderResults(finalData.summary, []);
       else if (typeof renderResults === 'function') renderResults(finalData.summary, []);
       setTimeout(() => decorateFinalEvidence(finalData.summary), 0);

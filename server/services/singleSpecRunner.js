@@ -105,6 +105,8 @@ function summarizeReporterResult(raw, browser, forcedTeardown) {
       durationMs: Number.isFinite(Number(test.durationMs)) ? Math.round(Number(test.durationMs)) : null,
       err: test.err?.message ? { message: test.err.message } : null,
       evidence: {},
+      sensitiveData: Array.isArray(test.sensitiveData) ? test.sensitiveData.slice(0, 80) : [],
+      securityResults: Array.isArray(test.securityResults) ? test.securityResults.slice(0, 50) : null,
     };
   });
 
@@ -114,7 +116,12 @@ function summarizeReporterResult(raw, browser, forcedTeardown) {
       videoAvailable: Boolean(test.testCaseId && artifacts.videosByTestCase[test.testCaseId]),
       screenshotAvailable: Boolean(test.testCaseId && artifacts.screenshotsByTestCase[test.testCaseId]),
       videoScope: test.fail && artifacts.sharedVideo ? "full-run" : null,
+      // Passwords / API keys / tokens the website sent in request headers or addresses during this test (names only).
+      ...(test.sensitiveData.length ? { sensitiveData: test.sensitiveData } : {}),
+      // Access-control security results (role, address, verdict) of a security test run in the browser.
+      ...(test.securityResults ? { securityResults: test.securityResults } : {}),
     };
+    delete test.sensitiveData; delete test.securityResults;
   }
 
   return {
@@ -272,7 +279,12 @@ async function runAutomationCli({ prepared, executionContext, browser, headed, d
     AUTOMATION_TEST_COMPLETION_PAUSE_MS: String(completionPauseMs),
     TEST_USERNAME: executionContext.credentials?.username || "",
     TEST_PASSWORD: executionContext.credentials?.password || "",
-    TEST_ACTORS_JSON: JSON.stringify(executionContext.actorCredentials || {}),
+    // Security business rules: extra test users for "as <Role>:" steps (the spec finds the login form itself).
+    TEST_ACTORS_JSON: JSON.stringify(executionContext.actorCredentials || executionContext.securityActors || {}),
+    // Security header / cookie checks this environment skips (environment setting, sir 3.5 exceptions).
+    SECURITY_SKIP_CHECKS: (Array.isArray(executionContext.securitySkip) ? executionContext.securitySkip : []).join(","),
+    // API token of a security test user (Authorization: Bearer); empty for normal runs.
+    TEST_API_TOKEN: executionContext.apiToken || "",
     LOGIN_PATH: executionContext.loginPath || "/",
     LOGIN_USERNAME_SELECTOR: executionContext.loginSelectors?.username || "",
     LOGIN_PASSWORD_SELECTOR: executionContext.loginSelectors?.password || "",
@@ -417,6 +429,10 @@ async function executeSingleGeneratedSpec(generated, executionContext = {}, opti
       control,
     });
     const summarized = summarizeReporterResult(run.reporterResult, browser, run.forcedTeardown);
+    // The passive security checks really ran for these tests (not switched off / skipped / security testing paused):
+    // the Security tab uses it to mark a warning Fixed only when a later checked run no longer shows it.
+    const passiveChecked = process.env.CYPRESS_CHECK_SENSITIVE_REQUESTS !== "false" && !(Array.isArray(executionContext?.securitySkip) && executionContext.securitySkip.includes("ALL"));
+    if (passiveChecked) for (const t of summarized.summary.tests || []) if (t.evidence) t.evidence.passiveChecked = true;
     if (typeof options.onProgress === "function") {
       options.onProgress({
         ...summarized.summary,

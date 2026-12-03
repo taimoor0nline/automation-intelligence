@@ -23,7 +23,8 @@ const TABLE_CONFIG={
  usersBody:{search:'Search users'},
  ctMembersBody:{search:'Search members'},
  ctProjectsBody:{search:'Search projects'},
- scanFindingRows:{search:'Search findings'}
+ scanFindingRows:{search:'Search findings'},
+ secRptRows:{search:'Search findings'}
 };
 function initTable(table){
  if(table.dataset.paginationReady==='true')return;

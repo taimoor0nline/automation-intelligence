@@ -32,7 +32,13 @@ function workDir(runId) {
 // a command line or a log. In WSL they are forwarded with WSLENV.
 function runScript(dir, name, body, timeoutMs, secretEnv = null) {
   const file = path.join(dir, name + '.sh');
-  fs.writeFileSync(file, '#!/usr/bin/env bash\nexport PATH="$HOME/.local/bin:$PATH"\n' + body + '\n', { encoding: 'utf8' });
+  // Resource limits (sir 2.1): scanners run at a lower CPU priority so a scan never slows the TestNexus server.
+  // CI_SCANNER_MEMORY_MB (optional, off by default) caps the memory a scanner may reserve; leave it off unless needed —
+  // some scanners reserve much more than they use and would fail with a low cap.
+  const memMb = Math.floor(Number(process.env.CI_SCANNER_MEMORY_MB || 0));
+  const limits = 'renice -n ' + Math.max(0, Math.min(Number(process.env.CI_SCANNER_NICE ?? 10), 19)) + ' $$ >/dev/null 2>&1 || true\n'
+    + (memMb >= 256 ? 'ulimit -v ' + memMb * 1024 + ' 2>/dev/null || true\n' : '');
+  fs.writeFileSync(file, '#!/usr/bin/env bash\nexport PATH="$HOME/.local/bin:$PATH"\n' + limits + body + '\n', { encoding: 'utf8' });
   const cmd = MODE === 'wsl' ? 'wsl.exe' : 'bash';
   const args = MODE === 'wsl' ? ['-d', DISTRO, '--', 'bash', hostPath(file)] : [file];
   let env;

@@ -148,3 +148,7 @@ html,body{overscroll-behavior:none} /* no elastic "bounce" when scrolling fast p
 *::-webkit-scrollbar-track{background:transparent}
 *::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:99px}
 *::-webkit-scrollbar-thumb:hover{background:#94a3b8}
+/* Delete (trash) icons are red on every page, same red as the project pages. */
+.mg-icon.danger{background:#dc2626;color:#fff}
+.mg-icon.danger:hover,.mg-icon.danger:focus-visible{background:#b91c1c;color:#fff}
+.mg-icon.danger:disabled{background:#94a3b8;opacity:1}

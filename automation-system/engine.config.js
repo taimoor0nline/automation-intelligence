@@ -63,6 +63,8 @@ function runtimeEnv(existing = {}) {
     TEST_USERNAME: process.env.TEST_USERNAME || existing.TEST_USERNAME || "",
     TEST_PASSWORD: process.env.TEST_PASSWORD || existing.TEST_PASSWORD || "",
     TEST_ACTORS_JSON: process.env.TEST_ACTORS_JSON || existing.TEST_ACTORS_JSON || "{}",
+    SECURITY_SKIP_CHECKS: process.env.SECURITY_SKIP_CHECKS || existing.SECURITY_SKIP_CHECKS || "",
+    TEST_API_TOKEN: process.env.TEST_API_TOKEN || existing.TEST_API_TOKEN || "",
     LOGIN_PATH: process.env.LOGIN_PATH || existing.LOGIN_PATH || "/",
     LOGIN_USERNAME_SELECTOR: process.env.LOGIN_USERNAME_SELECTOR || existing.LOGIN_USERNAME_SELECTOR || "",
     LOGIN_PASSWORD_SELECTOR: process.env.LOGIN_PASSWORD_SELECTOR || existing.LOGIN_PASSWORD_SELECTOR || "",
@@ -134,8 +136,17 @@ function normalizeCypressTest(test) {
   };
 }
 
+// Sensitive data found in each test's requests (header / parameter names only, never values), by test title.
+const SENSITIVE_BY_TITLE = new Map();
+// Access-control security results of a test (role used, address, status, verdict), by test title.
+const SECURITY_BY_TITLE = new Map();
+
 function finalSpecPayload(results) {
-  const tests = (Array.isArray(results?.tests) ? results.tests : []).map(normalizeCypressTest);
+  const tests = (Array.isArray(results?.tests) ? results.tests : []).map(normalizeCypressTest).map((test) => {
+    const found = SENSITIVE_BY_TITLE.get(test.title), security = SECURITY_BY_TITLE.get(test.title);
+    const out = found && found.length ? { ...test, sensitiveData: found } : test;
+    return security ? { ...out, securityResults: security } : out;
+  });
   const stats = results?.stats || {};
   const passed = Number.isFinite(Number(stats.passes)) ? Number(stats.passes) : tests.filter((test) => test.state === "passed").length;
   const failed = Number.isFinite(Number(stats.failures)) ? Number(stats.failures) : tests.filter((test) => test.state === "failed").length;
@@ -181,6 +192,26 @@ module.exports = defineConfig({
             testTitle: String(details.testTitle || ""),
             testCaseId: String(details.testCaseId || ""),
           });
+          return null;
+        },
+        testNexusSecurityResults(details = {}) {
+          const results = (Array.isArray(details.results) ? details.results : []).slice(0, 50).map((x) => ({
+            target: String(x.target || "").slice(0, 300), verdict: String(x.verdict || "").slice(0, 20), message: String(x.message || "").slice(0, 300),
+            evidence: {
+              role: String(x.evidence?.role || "").slice(0, 60), status: Number(x.evidence?.status) || null, redirectTo: String(x.evidence?.redirectTo || "").slice(0, 300) || null,
+              title: String(x.evidence?.title || "").slice(0, 120) || null, size: Number(x.evidence?.size) || 0, loginForm: Boolean(x.evidence?.loginForm), denied: Boolean(x.evidence?.denied),
+              secretFields: (Array.isArray(x.evidence?.secretFields) ? x.evidence.secretFields : []).slice(0, 20).map((k) => String(k).slice(0, 40)),
+            },
+          }));
+          SECURITY_BY_TITLE.set(String(details.testTitle || ""), results);
+          return null;
+        },
+        testNexusSensitiveRequests(details = {}) {
+          const findings = (Array.isArray(details.findings) ? details.findings : []).slice(0, 80).map((x) => ({
+            kind: String(x.kind || "").slice(0, 30), severity: String(x.severity || "").slice(0, 10), name: String(x.name || "").slice(0, 80),
+            method: String(x.method || "").slice(0, 10), address: String(x.address || "").split("?")[0].slice(0, 300),
+          }));
+          SENSITIVE_BY_TITLE.set(String(details.testTitle || ""), findings);
           return null;
         },
         ...createAdvancedTasks(),

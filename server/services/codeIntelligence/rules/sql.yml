@@ -1,0 +1,59 @@
+# TestNexus code rules for .sql files (sir 2.2: SQL). The usual code rules cannot read SQL files,
+# so these simple, careful patterns cover the common risky things in SQL scripts and migrations.
+# Each rule has its CWE so TestNexus can show the OWASP group.
+rules:
+  - id: sql-hardcoded-password
+    languages: [regex]
+    paths: { include: ["*.sql"] }
+    severity: ERROR
+    message: A password is written in this SQL script (CREATE/ALTER USER ... IDENTIFIED BY / PASSWORD). Anyone who can read the repository can use it. Set the password outside the script (environment or a secret store) and change it.
+    pattern-regex: (?i)\b(create|alter)\s+(user|login|role)\b[^;]{0,200}\b(identified\s+by|password\s*=?)\s*['"][^'"]{3,}['"]
+    metadata: { cwe: "CWE-798: Use of Hard-coded Credentials", confidence: HIGH, category: security }
+
+  - id: sql-grant-all-privileges
+    languages: [regex]
+    paths: { include: ["*.sql"] }
+    severity: WARNING
+    message: GRANT ALL gives every right on the object. Grant only the rights the application needs (least privilege).
+    pattern-regex: (?i)\bgrant\s+all(\s+privileges)?\b
+    metadata: { cwe: "CWE-269: Improper Privilege Management", confidence: MEDIUM, category: security }
+
+  - id: sql-grant-to-everyone
+    languages: [regex]
+    paths: { include: ["*.sql"] }
+    severity: ERROR
+    message: Rights are given to everyone (PUBLIC or any host '%'). Give them only to the users or hosts that need them.
+    pattern-regex: (?i)\bgrant\b[^;]{0,200}\bto\s+(public\b|['"`][^'"`]*['"`]\s*@\s*['"`]%['"`])
+    metadata: { cwe: "CWE-732: Incorrect Permission Assignment for Critical Resource", confidence: HIGH, category: security }
+
+  - id: sql-with-grant-option
+    languages: [regex]
+    paths: { include: ["*.sql"] }
+    severity: WARNING
+    message: WITH GRANT OPTION lets this user give its rights to others. Remove it unless it is really needed.
+    pattern-regex: (?i)\bwith\s+grant\s+option\b
+    metadata: { cwe: "CWE-269: Improper Privilege Management", confidence: MEDIUM, category: security }
+
+  - id: sql-dynamic-sql-concatenation
+    languages: [regex]
+    paths: { include: ["*.sql"] }
+    severity: ERROR
+    message: SQL text is built by joining strings and then executed (EXEC / sp_executesql / EXECUTE IMMEDIATE / PREPARE). If any part comes from input, this allows SQL injection. Use parameters instead of joining text.
+    pattern-regex: (?i)\b(exec(ute)?\s*\(\s*@\w+\s*\+|exec(ute)?\s*\(\s*'[^']*'\s*\+|sp_executesql\s+@\w+\s*\+|execute\s+immediate\s+'[^']*'\s*\|\||prepare\s+\w+\s+from\s+concat\s*\()
+    metadata: { cwe: "CWE-89: SQL Injection", confidence: MEDIUM, category: security }
+
+  - id: sql-os-command-access
+    languages: [regex]
+    paths: { include: ["*.sql"] }
+    severity: ERROR
+    message: This runs operating-system commands from the database (xp_cmdshell / COPY ... PROGRAM). An attacker who reaches the database could run commands on the server. Keep it disabled.
+    pattern-regex: (?i)(\bxp_cmdshell\b|\bcopy\b[^;]{0,200}\b(from|to)\s+program\b)
+    metadata: { cwe: "CWE-78: OS Command Injection", confidence: HIGH, category: security }
+
+  - id: sql-file-export-import
+    languages: [regex]
+    paths: { include: ["*.sql"] }
+    severity: WARNING
+    message: The database reads or writes files on the server (INTO OUTFILE / LOAD DATA LOCAL INFILE / local_infile). This can leak data or load untrusted files. Avoid it in application scripts.
+    pattern-regex: (?i)(\binto\s+(out|dump)file\b|\bload\s+data\s+local\s+infile\b|\blocal_infile\s*=\s*(1|on)\b)
+    metadata: { cwe: "CWE-552: Files or Directories Accessible to External Parties", confidence: MEDIUM, category: security }

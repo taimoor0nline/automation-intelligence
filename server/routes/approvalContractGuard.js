@@ -10,6 +10,7 @@ const { validateGroundedScript } = require('../services/scriptValidator');
 const { isConfirmedCurrentReview } = require('../services/reviewContract');
 const { gateCheck } = require('../services/repairLearning');
 const { isRegressionBusy } = require('../services/isolatedRegressionRunner');
+const { resolveLoginRuntime } = require('../services/cypressContractValidator');
 
 function configuredActorRefs(session) {
   return Object.entries(session.actorCredentials || {})
@@ -71,7 +72,10 @@ function freezeExecutionSource(testCase, session) {
     approvedTestCases: [testCase],
     pageDiscoveries: session.pageDiscoveries || [],
     hasCredentials: Boolean(session.credentials?.username && session.credentials?.password),
-    loginSelectors: testCase?.automationReadiness?.cypressContract?.loginRuntime?.selectors || undefined,
+    // The case summary often has no login fields; fall back to the ones found on the page (same as the run uses).
+    // The validator still checks each selector really exists in the page discovery.
+    loginSelectors: testCase?.automationReadiness?.cypressContract?.loginRuntime?.selectors
+      || resolveLoginRuntime(session.pageDiscoveries || []).selectors,
     actorCredentialRefs,
     frameworkOwnedSelectors: ['body'],
   });

@@ -123,7 +123,7 @@
   // Story type + Code branch of the selected story, and its Code Intelligence checks above the review list.
   // The checks only run once a scanning engine is connected; until then they are listed as waiting.
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const STORY_TYPE_LABELS={FUNCTIONAL:'Functional',CODE_SAST:'SAST',CODE_SECRETS:'Secrets',CODE_SCA:'SCA',CODE_AI_REVIEW:'AI code review',CODE_QUALITY:'Code quality'};
+  const STORY_TYPE_LABELS={FUNCTIONAL:'Functional',SECURITY:'Security testing',CODE_SAST:'SAST',CODE_SECRETS:'Secrets',CODE_SCA:'SCA',CODE_AI_REVIEW:'AI code review',CODE_QUALITY:'Code quality'};
   const CODE_CHECK_HINTS={CODE_SAST:'unsafe code',CODE_SECRETS:'passwords/keys in code',CODE_SCA:'old/vulnerable packages',CODE_AI_REVIEW:'explain + suggest fixes',CODE_QUALITY:'messy/risky code'};
   // "Pull request #45", "Branch main", "Commit a1b2c3d" (empty = project default branch). Same wording as the story form.
   function targetText(x){const t=x.code_target_type||'BRANCH',v=x.code_target||x.code_branch||'';if(!v)return 'Project default branch';return t==='PULL_REQUEST'?'Pull request #'+v:t==='COMMIT'?'Commit '+v.slice(0,7):'Branch '+v;}
@@ -133,18 +133,35 @@
     const code=types.filter(t=>String(t).startsWith('CODE_'));
     if(box){
       box.hidden=!story;
-      box.innerHTML=story?'<div><span>Story type</span><b>'+esc([types.includes('FUNCTIONAL')?'Functional':'',code.length?'Code: '+code.map(t=>STORY_TYPE_LABELS[t]||t).join(' · '):''].filter(Boolean).join(' + '))+'</b></div>'
+      box.innerHTML=story?'<div><span>Story type</span><b>'+esc([types.includes('FUNCTIONAL')?'Functional':'',types.includes('SECURITY')?'Security testing':'',code.length?'Code: '+code.map(t=>STORY_TYPE_LABELS[t]||t).join(' · '):''].filter(Boolean).join(' + '))+'</b></div>'
         +(code.length?'<div><span>Scan by</span><b>'+esc(targetText(story))+'</b></div>':''):'';
     }
     let block=$('codeChecksBlock');
     const cases=$('cases');
     if(!block&&cases){block=document.createElement('div');block.id='codeChecksBlock';block.className='code-checks-block';cases.before(block);}
     if(!block)return;
+    // Security story: its security tests are listed here; Generate adds them as test cases (manual-cases.js).
+    const sec=types.includes('SECURITY')?(story.security_scenarios||[]):[];
+    window.testnexusSecurityStory=sec.length?{id:story.id,scenarios:sec,targets:story.security_targets||[],role:story.security_role||''}:null;
+    if(sec.length){block.hidden=false;block.innerHTML='<div class="code-checks-head"><b>Security tests</b><span>'+esc((story.security_targets||[]).join(', ')||'Whole website')+(story.security_role?' · log in as '+story.security_role:'')+'</span></div>'
+      +sec.map(id=>'<div class="code-check-row"><span class="code-check-id">'+esc(id)+'</span><span><b>From the security library</b></span><span class="code-check-state">Added on Generate</span></div>').join('')
+      +'<div class="code-checks-note">Generate adds these as security test cases (TC-S…). Approve and run them like other cases. They run only on an environment set to Active with recorded permission.</div>'
+      +securityModeWarning(story);return;}
     block.hidden=!code.length;
     if(!code.length){block.innerHTML='';return;}
     block.innerHTML='<div class="code-checks-head"><b>Code Intelligence checks</b><span>'+esc(targetText(story))+'</span></div>'
       +code.map((t,i)=>'<div class="code-check-row"><span class="code-check-id">SC'+String(i+1).padStart(3,'0')+'</span><span><b>'+esc(STORY_TYPE_LABELS[t]||t)+'</b> <span class="code-check-hint">· '+esc(CODE_CHECK_HINTS[t]||'')+'</span></span><span class="code-check-state">Waiting for scanning engine</span></div>').join('')
       +'<div class="code-checks-note">These checks come from the story. They will run on the chosen pull request, branch or commit once a scanning engine is connected.</div>';
+  }
+  // Security tests run only on an environment set to Active (and while security testing is not paused for the project).
+  // Warn before Generate / Run, instead of the cases being blocked at run time.
+  function securityModeWarning(story){
+    const env=selectedEnvironment(story),mode=String(env?.security_mode||'PASSIVE').toUpperCase(),name=esc(env?.name||'this environment');
+    const why=state.project?.security_stopped_at?'Security testing is <b>paused</b> for this project (Environments → toggle).'
+      :mode==='ACTIVE'?'':name+' is set to <b>'+(mode==='OFF'?'Off':'Passive')+'</b> for security testing.';
+    const changing=(story?.security_scenarios||[]).filter(id=>['METHOD-001','MASS-001','UPLOAD-001','RATE-001','VALID-001','XXE-001','XSS-003','CSRF-002'].includes(id)||/^BIZ-/.test(id));
+    const destr=changing.length&&!env?.security_allow_destructive?'<div class="code-checks-note" style="color:#b91c1c;font-weight:600">⚠ '+esc(changing.join(', '))+' change data or send many requests: they run only when '+name+' has "Allow tests that change or delete data" switched on (Environments → Security testing → Advanced). Otherwise they are blocked.</div>':'';
+    return (why?'<div class="code-checks-note" style="color:#b91c1c;font-weight:600">⚠ '+why+' These security tests will be blocked when run. Set the environment to Active (with recorded permission) in Environments first.</div>':'')+destr;
   }
   function renderSelection(){
     const mode=$('testContextMode').value,project=state.project;
@@ -324,6 +341,10 @@
         '.testing-context-card .testing-context-grid label{margin:0}'+
         '.testing-context-card .testing-context-fixed{min-height:0;padding:4px 10px;font-size:12px}'+
         '.testing-context-card{margin:10px 0 12px;padding:12px 14px}'+
+        '#story{width:100%;min-height:150px;padding:12px 14px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;color:#1e293b;font:400 13.5px/1.6 inherit;resize:vertical;box-shadow:0 1px 2px rgba(15,23,42,.04)}'+
+        '#story[readonly]{background:#f8faff;border-color:#dbe3f3;color:#1e293b;cursor:default}'+
+        '#story:focus{outline:0;border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.15)}'+
+        '#story::placeholder{color:#94a3b8}'+
         '.tn-advanced{margin-top:14px;border:1px solid #e2e8f0;border-radius:10px;background:#fff}'+
         '.tn-advanced>summary{cursor:pointer;list-style:none;padding:11px 14px;font-size:13px;font-weight:600;color:#0f172a}'+
         '.tn-advanced>summary::-webkit-details-marker{display:none}'+
@@ -350,6 +371,9 @@
     adv.innerHTML='<summary>Advanced options<span>Application login, fresh discovery, scenario types, test categories, security</span></summary><div class="tn-advanced-body"></div>';
     const body=adv.querySelector('.tn-advanced-body');
     for(const n of [scope,login,actors,freshWrap,types,cats])if(n)body.appendChild(n);
+    // Hidden for now (asked 23 Nov): the options inside keep their defaults (All types / all categories / username-password
+    // login / test users) and still apply. Remove the next line to show the box again.
+    adv.hidden=true;
     last.after(adv);last=adv;
     last.after(gen);last=gen;
     if(err)last.after(err);
@@ -506,7 +530,7 @@
       '.wrap{padding-top:12px!important}',
       '.wrap .testing-context-card{margin:0 0 10px!important;padding:10px 12px 10px 14px!important}',
       '.wrap aside.panel>.field{margin-top:10px!important}',
-      '.wrap aside.panel #story{min-height:80px!important;height:92px!important}',
+      '.wrap aside.panel #story{min-height:120px!important;height:180px!important}',
       '.wrap aside.panel .field input:not([type=checkbox]):not([type=radio]),.wrap aside.panel .field select{min-height:38px!important;height:38px!important}',
       '.wrap .panel .tn-advanced{margin-top:12px!important}',
       '.wrap .panel .tn-advanced>summary{padding-top:9px!important;padding-bottom:9px!important}',

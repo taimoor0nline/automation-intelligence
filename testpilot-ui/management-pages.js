@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),page=document.body.dataset.managementPag
 const qs=new URLSearchParams(location.search),tokenKey='aiTestPilotToken',token=()=>sessionStorage.getItem(tokenKey)||'';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const selectedProject=()=>qs.get('projectId')||localStorage.getItem('testnexus:currentProject')||'';
-let projectId='',environments=[],canManage=false,envPage=1,user=null;
+let projectId='',environments=[],canManage=false,envPage=1,user=null,securityChecks={};
 function feedback(msg,kind='error'){const b=$('mgFeedback');b.textContent=msg;b.className='mg-feedback '+kind;b.hidden=false;b.scrollIntoView({block:'nearest'});}
 function clearFeedback(){$('mgFeedback').hidden=true;}
 async function api(url,init={}){
@@ -29,6 +29,8 @@ function icon(name,description,urlOrFn,kind=''){
  edit:'<path d="m16 4 4 4M4 20l4-.7L20 7a2 2 0 0 0-3-3L5 16z"/>',
  trash:'<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7M10 11v5m4-5v5"/>',
  pause:'<circle cx="12" cy="12" r="9"/><path d="M9 8v8M15 8v8"/>',play:'<path d="m8 5 11 7-11 7z"/>'};
+ // The trash (delete) icon is always red, like everywhere else in TestNexus.
+ if(name==='trash'&&!/danger/.test(kind))kind=(kind+' danger').trim();
  const attrs='class="mg-icon '+kind+'" title="'+esc(description)+'" aria-label="'+esc(description)+'"';
  const svg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[name]+'</svg>';
  // Page addresses become links; anything else (an environment id) becomes an action button.
@@ -142,7 +144,7 @@ async function initTaskCreate(workspace){
 }
 async function loadEnvironments(){
  const data=await api('/api/projects/'+encodeURIComponent(projectId)+'/environments');
- environments=data.environments||[];canManage=!!data.canManage;
+ environments=data.environments||[];canManage=!!data.canManage;securityChecks=data.securityChecks||{};
  return data;
 }
 function envFilter(){const q=($('mgEnvSearch')?.value||'').trim().toLowerCase();return environments.filter(e=>(!q||(e.name+' '+e.base_url+' '+e.stage_type).toLowerCase().includes(q))&&(!$('mgStageFilter').value||e.stage_type===$('mgStageFilter').value)&&(!$('mgStatusFilter').value||(e.is_active?'active':'disabled')===$('mgStatusFilter').value));}
@@ -238,6 +240,22 @@ async function initEnvironmentForm(){
  }
  const users=env?.test_users||[];
  if(users.length)users.forEach(addEnvUserRow);else addEnvUserRow({role:'Default User'});
+ // Security checks to skip for this application (sir 3.5 exceptions): ticked = not reported for runs here.
+ const skipped=new Set(env?.security_skip||[]);
+ $('mgEnvSecuritySkip').innerHTML=Object.entries(securityChecks).map(([k,label])=>'<label class="mg-checkbox"><input type="checkbox" name="securitySkip" value="'+esc(k)+'"'+(skipped.has(k)?' checked':'')+'> '+esc(label)+'</label>').join('');
+ $('mgEnvSecuritySkipCount').textContent='· '+(skipped.size?skipped.size+' skipped':'All checks on');
+ // Security testing controls (sir section 6): mode, approval, approved hosts, limits, destructive switch.
+ let sec=null;
+ if(env){try{sec=(await api('/api/projects/'+encodeURIComponent(projectId)+'/environments/'+encodeURIComponent(env.id)+'/security-controls')).controls;}catch{}}
+ const L=sec?.limits||{maxRequests:500,requestsPerSecond:5,maxConcurrency:2,timeoutMinutes:30};
+ form.querySelectorAll('input[name="securityMode"]').forEach(r=>{r.checked=r.value===(sec?.mode||'PASSIVE');});
+ $('mgSecHosts').value=(sec?.allowedHosts||[]).join(', ');$('mgSecMaxReq').value=L.maxRequests;$('mgSecRps').value=L.requestsPerSecond;$('mgSecConc').value=L.maxConcurrency;$('mgSecTime').value=L.timeoutMinutes;
+ $('mgSecDestructive').checked=!!sec?.allowDestructive;
+ $('mgSecApproval').textContent=sec?.approval?'Approved by '+(sec.approval.by||'a project manager')+' on '+new Date(sec.approval.at).toLocaleString()+': '+sec.approval.note:'';
+ const SEC_HINT={PASSIVE:'Only watches the normal tests (headers, cookies, secrets sent). Safe for every site.',ACTIVE:'Allows attack-style tests. Only test or staging sites, with written permission.',OFF:'No security checks for this environment.'};
+ const syncSec=()=>{const m=form.querySelector('input[name="securityMode"]:checked')?.value,already=sec?.mode==='ACTIVE';$('mgSecModeHint').textContent=SEC_HINT[m]||'';$('mgSecActive').hidden=m!=='ACTIVE';$('mgSecNote').required=m==='ACTIVE'&&!already;$('mgSecNoteLabel').hidden=already;$('mgSecNote').hidden=already;$('mgSecProdWrap').hidden=!(m==='ACTIVE'&&!already&&form.elements.namedItem('stageType').value==='PRODUCTION');};
+ form.addEventListener('change',e=>{if(e.target.name==='securityMode'||e.target.name==='stageType')syncSec();});syncSec();
+ $('mgEnvSecuritySkip').onchange=()=>{const n=form.querySelectorAll('input[name="securitySkip"]:checked').length;$('mgEnvSecuritySkipCount').textContent='· '+(n?n+' skipped':'All checks on');};
  $('mgEnvAddUser').onclick=()=>{addEnvUserRow({});$('mgEnvUsers').lastElementChild?.querySelector('[data-role]')?.focus();};
  if(mode==='view'||mode==='delete'||!canManage){
   form.querySelectorAll('input,select').forEach(n=>n.disabled=true);
@@ -270,7 +288,13 @@ async function initEnvironmentForm(){
    const v=Object.fromEntries(new FormData(form).entries());
    const body={name:v.name,baseUrl:v.baseUrl,stageType:v.stageType,isDefault:$('mgEnvDefault').checked,
     loginRequired:$('mgEnvLoginRequired').checked,testUsers:collectEnvUsers()};
-   await api('/api/projects/'+encodeURIComponent(projectId)+'/environments'+(env?'/'+encodeURIComponent(env.id):''),{method:env?'PATCH':'POST',body:JSON.stringify(body)});
+   const saved=await api('/api/projects/'+encodeURIComponent(projectId)+'/environments'+(env?'/'+encodeURIComponent(env.id):''),{method:env?'PATCH':'POST',body:JSON.stringify(body)});
+   const envId=env?.id||saved?.environment?.id,skip=[...form.querySelectorAll('input[name="securitySkip"]:checked')].map(x=>x.value);
+   if(envId&&canManage)await api('/api/projects/'+encodeURIComponent(projectId)+'/environments/'+encodeURIComponent(envId)+'/security-controls',{method:'PUT',body:JSON.stringify({
+    mode:form.querySelector('input[name="securityMode"]:checked')?.value||'PASSIVE',approvalNote:$('mgSecNote').value,confirmProduction:$('mgSecProd').checked,
+    allowedHosts:$('mgSecHosts').value,allowDestructive:$('mgSecDestructive').checked,
+    limits:{maxRequests:$('mgSecMaxReq').value,requestsPerSecond:$('mgSecRps').value,maxConcurrency:$('mgSecConc').value,timeoutMinutes:$('mgSecTime').value}})});
+   if(envId&&(skip.length||(env?.security_skip||[]).length))await api('/api/projects/'+encodeURIComponent(projectId)+'/environments/'+encodeURIComponent(envId)+'/security-skip',{method:'PUT',body:JSON.stringify({skip})});
    doneEnvForm(true,env?'Environment saved.':'Environment created.');
   }catch(err){feedback(err.message);lock(null,false);}
  };
@@ -289,10 +313,12 @@ function addEnvUserRow(user={}){
  row.innerHTML='<input data-role maxlength="60" placeholder="Role, e.g. Admin" aria-label="Role">'
   +'<input data-username maxlength="200" autocomplete="off" placeholder="Username or email" aria-label="Username">'
   +'<input data-password type="password" maxlength="500" autocomplete="new-password" aria-label="Password">'
+  +'<input data-token type="password" maxlength="4000" autocomplete="off" aria-label="API token (optional)" title="For apps whose APIs use a token (Authorization: Bearer). Saved encrypted, never shown. Leave empty to keep the saved one.">'
   +'<button type="button" class="mg-btn" data-remove-user title="Remove user" aria-label="Remove user">×</button>';
  row.querySelector('[data-role]').value=user.role||'';
  row.querySelector('[data-username]').value=user.username||'';
  row.querySelector('[data-password]').placeholder=user.hasPassword?'••••••••':'Password';
+ row.querySelector('[data-token]').placeholder=user.hasToken?'•••• (saved)':'Bearer token';
  row.querySelector('[data-remove-user]').onclick=()=>{row.remove();updateEnvUserCount();};
  $('mgEnvUsers').append(row);
  updateEnvUserCount();
@@ -304,7 +330,8 @@ function collectEnvUsers(){
   role:row.querySelector('[data-role]').value.trim(),
   username:row.querySelector('[data-username]').value.trim(),
   password:row.querySelector('[data-password]').value,
- })).filter(user=>user.id||user.username||user.password||(user.role&&user.role!=='Default User'));
+  token:row.querySelector('[data-token]').value.trim(),
+ })).filter(user=>user.id||user.username||user.password||user.token||(user.role&&user.role!=='Default User'));
 }
 async function init(){
  $('mgSignOut').onclick=()=>{sessionStorage.removeItem(tokenKey);sessionStorage.removeItem('testnexus:runnerSelection');sessionStorage.removeItem('testnexus:runnerHandoff');location.replace('/login.html');};

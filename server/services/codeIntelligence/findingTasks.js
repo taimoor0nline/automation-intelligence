@@ -12,7 +12,7 @@ const { chooseAssignee, ROLE_LABELS, OPEN } = require('../failureAssignment');
 
 const RANK = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
 const SEV_WORD = { CRITICAL: 'Critical', HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low', INFO: 'Info' };
-const CAT_WORD = { SAST: 'Code problem', SCA: 'Risky library', SECRETS: 'Exposed secret', CONTAINER: 'Docker setting', IAC: 'Infrastructure setting', QUALITY: 'Code quality' };
+const CAT_WORD = { SAST: 'Code problem', SCA: 'Risky library', SECRETS: 'Exposed secret', CONTAINER: 'Docker setting', IAC: 'Infrastructure setting', QUALITY: 'Code quality', AI_REVIEW: 'AI review finding' };
 // Which scanner job checks which kind of problem (a fix is confirmed only when that check ran in the scan).
 const JOB_OF = { SAST: 'SAST', SECRETS: 'SECRETS', SCA: 'SCA', CONTAINER: 'SCA', IAC: 'SCA' };
 // The same grouping as the findings popup.
@@ -132,7 +132,9 @@ async function afterScan(runId) {
     });
   }
   // Fix check: tasks of this repository waiting for retest whose problem was not found by this scan (when its check ran).
-  const waiting = (await db.query(`select w.id,w.status,w.metadata from work_items w where w.project_id=$1 and w.origin='CODE_FINDING' and w.deleted_at is null
+  // A changed-files scan looks at some files only, so "not found" there does not mean fixed: no fix check.
+  if (run.options?.scope === 'CHANGED') return { fixed, back };
+  const waiting =(await db.query(`select w.id,w.status,w.metadata from work_items w where w.project_id=$1 and w.origin='CODE_FINDING' and w.deleted_at is null
       and w.status='READY_FOR_RETEST' and coalesce(w.metadata->>'repositoryId','')=coalesce($2::text,'')`, [run.project_id, run.repository_id])).rows;
   const inScan = new Set(rows.map((r) => r.id));
   for (const w of waiting) {

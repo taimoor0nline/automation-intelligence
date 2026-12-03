@@ -412,10 +412,9 @@
       if (currentCaseId !== String(tc.id).toUpperCase() || !response.ok || !data.attempt) { panel.hidden = true; return; }
       panel.hidden = false;
       document.getElementById('repairLearningState').textContent =
-        'Status: ' + data.attempt.status.replaceAll('_', ' ') + '. Impacted cases: ' +
-        data.impactedIds.join(', ') + '. Changed selectors/dependencies: ' +
-        [...(data.changedDependencies?.removed || []), ...(data.changedDependencies?.added || [])].slice(0, 5).join(', ') +
-        '. The regression gate checks the full previous execution scope. ' +
+        'Status: ' + data.attempt.status.replaceAll('_', ' ') + '. ' +
+        'The repair changes only this test, so it is validated on its own (it must pass in the browser). ' +
+        'Tests using the same fields (for information): ' + (data.impactedIds.filter((x) => x !== String(tc.id).toUpperCase()).join(', ') || 'none') + '. ' +
         (data.approvalGate?.ok ? 'Verified: execution requires explicit approval.' : 'Execution is blocked.');
       panel.querySelector('[data-repair-action="validate-regression"]').disabled =
         regressionBusy || tc.review?.status !== 'CONFIRMED' || data.attempt.status === 'VALIDATED';

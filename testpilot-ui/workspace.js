@@ -2,12 +2,19 @@
 'use strict';
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const state={user:null,projects:[],projectId:'',context:null,tasks:[],deletedTasks:[],evidence:[],taskId:null,view:'overview'};
+// Popups close on a click on their dark background. Selecting text inside a popup and letting go of the mouse outside
+// it also "clicks" the background, so a background click counts only when the mouse was pressed on the background too.
+// (Runs first, in the capture phase, for every popup on this page.)
+let pressedOn=null;
+document.addEventListener('mousedown',e=>{pressedOn=e.target;},true);
+document.addEventListener('click',e=>{const t=e.target;if(t instanceof HTMLDialogElement&&pressedOn&&pressedOn!==t&&t.contains(pressedOn))e.stopPropagation();},true);
 const token=()=>sessionStorage.getItem('aiTestPilotToken')||'';
 
 const iconPaths={
  scan:'<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 10V9a1 1 0 0 1 1-1h1M14 8h1a1 1 0 0 1 1 1v1M16 14v1a1 1 0 0 1-1 1h-1M10 16H9a1 1 0 0 1-1-1v-1"/>',
  folder:'<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3z"/><path d="M3 10h18"/>',
  play:'<path d="m8 5 11 7-11 7z"/>',
+ link:'<path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/>',
  eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
  edit:'<path d="m16 4 4 4M4 20l4-.7L20 7a2 2 0 0 0-3-3L5 16z"/>',
  restore:'<path d="M3 11a9 9 0 1 1 2 6"/><path d="M3 4v7h7"/>',
@@ -21,10 +28,13 @@ const iconPaths={
  report:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
  accept:'<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/>',
  reject:'<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
- ai:'<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'
+ ai:'<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+ globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+ home:'<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/>'
 };
+// The 🗑 delete icon is always red (tn-icon-danger), everywhere in TestNexus.
 function actionIcon(name,attributes,label){
- return '<button type="button" class="tn-icon-action" '+attributes+' aria-label="'+esc(label)+'" title="'+esc(label)+'"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+(iconPaths[name]||iconPaths.eye)+'</svg></button>';
+ return '<button type="button" class="tn-icon-action'+(name==='remove'?' tn-icon-danger':'')+'" '+attributes+' aria-label="'+esc(label)+'" title="'+esc(label)+'"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+(iconPaths[name]||iconPaths.eye)+'</svg></button>';
 }
 
 
@@ -235,7 +245,7 @@ async function loadRepos(){
    // ⛶ Scan the repository's default branch (the whole repository). Other branches, pull requests or commits are chosen per story (Scan by).
    +(canEdit?actionIcon('scan','data-repo-scan="'+esc(r.id)+'"'+(ciEnabled?'':' data-blocked="Code scanning is not enabled on this server."'),'Scan '+name+' (default branch '+(r.default_branch||'main')+')'+(ciEnabled?'':' · code scanning is not enabled on this server')):'')
    +(isPm?actionIcon('remove','data-repo-remove="'+esc(r.id)+'" data-repo-name="'+esc(name)+'"','Delete repository '+name):'');
-  return '<tr><td><div class="tn-repo">'+repoIcon+'<a href="'+esc(r.repository_url||'#')+'" target="_blank" rel="noopener"><strong>'+esc(name)+'</strong></a></div><div><span class="tn-provider '+(r.provider==='gitlab'?'gl':'gh')+'">'+providerName(r)+'</span>'+(r.provider==='gitlab'&&r.api_base_url&&r.api_base_url!=='https://gitlab.com'?' <span class="tn-muted small">'+esc(r.api_base_url.replace(/^https:\/\//,''))+'</span>':'')+'</div></td>'
+  return '<tr><td><div class="tn-repo">'+repoIcon+'<a href="'+esc(r.repository_url||'#')+'" target="_blank" rel="noopener"><strong>'+esc(name)+'</strong></a></div><div><span class="tn-provider '+(r.provider==='gitlab'?'gl':r.provider==='git'?'git':'gh')+'">'+providerName(r)+'</span>'+(r.provider==='gitlab'&&r.api_base_url&&r.api_base_url!=='https://gitlab.com'?' <span class="tn-muted small">'+esc(r.api_base_url.replace(/^https:\/\//,''))+'</span>':'')+'</div></td>'
    +'<td>'+esc(r.default_branch||'main')+'</td><td>'+repoAccess(r)+'</td>'
    +'<td>'+lastScanCell(r)+'</td>'
    +createdCell(r.created_by_name,r.created_at)+updatedCell(r.updated_by_name,r.updated_at,r.created_by_name,r.created_at)
@@ -244,15 +254,18 @@ async function loadRepos(){
 }
 function repoFormError(m){const el=$('repoFormError');el.textContent=m||'';el.classList.toggle('d-none',!m);}
 // One popup: Create (+ Create), Edit (✏) or View (👁). The repository name is fixed once linked.
-const providerName=r=>r?.provider==='gitlab'?'GitLab':'GitHub';
+const providerName=r=>r?.provider==='gitlab'?'GitLab':r?.provider==='git'?'Other Git':'GitHub';
 // The popup's hints and placeholders follow the chosen provider.
 function syncRepoProvider(r){
- const gl=(document.querySelector('input[name="repoProvider"]:checked')?.value||'github')==='gitlab';
+ const prov=document.querySelector('input[name="repoProvider"]:checked')?.value||'github',gl=prov==='gitlab',git=prov==='git';
  $('repoBaseUrlField').hidden=!gl;
- $('repoFullName').placeholder=gl?'group/project':'owner/repository';
- $('repoNameHint').textContent=r?'The repository cannot be changed. Delete it and link another one instead.':gl?'As on GitLab, e.g. gitlab-examples/nodejs (subgroups allowed: group/subgroup/project)':'As on GitHub, e.g. testsmith-io/practice-software-testing';
- $('repoToken').placeholder=r?.has_token?'Leave empty to keep the saved token':gl?'Read-only GitLab token (read_repository) · only for private projects':'Read-only GitHub token (only for private repositories)';
- $('repoTokenHint').textContent='Public '+(gl?'project':'repository')+': leave empty. The token is checked with '+(gl?'GitLab':'GitHub')+' and saved encrypted; it is never shown again.';
+ // Other Git server: the field takes the https:// clone address instead of owner/repository.
+ document.querySelector('label[for="repoFullName"]').textContent=git&&!r?'Clone address (HTTPS) *':'Repository *';
+ if(git)$('repoFullName').removeAttribute('pattern');else $('repoFullName').setAttribute('pattern','[^/\\s]+(/[^/\\s]+)+');
+ $('repoFullName').placeholder=git?'https://git.yourcompany.com/team/app.git':gl?'group/project':'owner/repository';
+ $('repoNameHint').textContent=r?'The repository cannot be changed. Delete it and link another one instead.':git?'Any Git server over HTTPS (company Git, Gitea, Bitbucket Server, Azure DevOps …). Pull requests are not available for these: scan a branch or a commit.':gl?'As on GitLab, e.g. gitlab-examples/nodejs (subgroups allowed: group/subgroup/project)':'As on GitHub, e.g. testsmith-io/practice-software-testing';
+ $('repoToken').placeholder=r?.has_token?'Leave empty to keep the saved token':git?'Read-only token, or user:token · only for private repositories':gl?'Read-only GitLab token (read_repository) · only for private projects':'Read-only GitHub token (only for private repositories)';
+ $('repoTokenHint').textContent='Public '+(gl?'project':'repository')+': leave empty. The token is checked with '+(gl?'GitLab':git?'the Git server':'GitHub')+' and saved encrypted; it is never shown again.'+(git?' Use user:token when the server needs a user name (e.g. Bitbucket).':'');
 }
 document.addEventListener('change',e=>{if(e.target.name==='repoProvider')syncRepoProvider(null);});
 function openRepoModal(mode,r){
@@ -260,9 +273,9 @@ function openRepoModal(mode,r){
  $('repoEditForm').reset();repoFormError('');
  $('repoId').value=r?.id||'';
  $('repoModalTitle').textContent=view?'Repository':edit?'Edit repository':'Add repository';
- $('repoModalSub').textContent=r?r.repo_full_name+' · '+providerName(r):'A GitHub or GitLab repository of this project';
+ $('repoModalSub').textContent=r?r.repo_full_name+' · '+providerName(r):'A GitHub, GitLab or other Git repository of this project';
  // Provider (GitHub / GitLab) and GitLab address: chosen when adding; fixed afterwards.
- const prov=r?.provider==='gitlab'?'gitlab':'github';
+ const prov=r?.provider==='gitlab'?'gitlab':r?.provider==='git'?'git':'github';
  for(const x of document.querySelectorAll('input[name="repoProvider"]')){x.checked=x.value===prov;x.disabled=!!r;}
  $('repoBaseUrl').value=r?.api_base_url||'';$('repoBaseUrl').readOnly=!!r;
  $('repoFullName').value=r?.repo_full_name||'';$('repoFullName').readOnly=!!r;
@@ -271,7 +284,7 @@ function openRepoModal(mode,r){
  syncRepoProvider(r);
  $('repoRemoveTokenWrap').hidden=!(edit&&r?.has_token);
  $('repoViewInfo').hidden=!view;
- $('repoViewInfo').innerHTML=view?'<div class="tn-kv"><span>Provider</span><span>'+providerName(r)+(r.provider==='gitlab'?' · '+esc(r.api_base_url||'https://gitlab.com'):'')+'</span></div><div class="tn-kv"><span>Access</span><span>'+repoAccess(r)+'</span></div><div class="tn-kv"><span>Last scan</span><span>'+lastScanCell(r)+'</span></div>'
+ $('repoViewInfo').innerHTML=view?'<div class="tn-kv"><span>Provider</span><span>'+providerName(r)+(r.provider==='gitlab'?' · '+esc(r.api_base_url||'https://gitlab.com'):r.provider==='git'?' · '+esc(r.repository_url||''):'')+'</span></div><div class="tn-kv"><span>Access</span><span>'+repoAccess(r)+'</span></div><div class="tn-kv"><span>Last scan</span><span>'+lastScanCell(r)+'</span></div>'
   +'<div class="tn-kv"><span>Created</span><span>'+esc(r.created_by_name||'—')+' · '+dateTime(r.created_at)+'</span></div><div class="tn-kv"><span>Last updated</span><span>'+esc(r.updated_by_name||r.created_by_name||'—')+' · '+dateTime(r.updated_at||r.created_at)+'</span></div>':'';
  $('repoSave').hidden=view;
  bootstrap.Modal.getOrCreateInstance($('repoModal')).show();
@@ -302,7 +315,7 @@ document.addEventListener('submit',async e=>{
   if(token||drop)await api('/api/projects/'+encodeURIComponent(project)+'/repositories/'+encodeURIComponent(id)+'/token',{method:'PUT',body:JSON.stringify({token:token||''})});
   clearTargetCache();await loadRepos();
   bootstrap.Modal.getOrCreateInstance($('repoModal')).hide();
-  notice(token?'Repository saved; token checked with GitHub and saved.':'Repository saved.','success');
+  notice(token?'Repository saved; token checked and saved.':'Repository saved.','success');
  }catch(err){
   // A new repository stays linked even when its token is refused: the popup stays open to correct the token.
   if(id)await loadRepos().catch(()=>{});
@@ -318,13 +331,20 @@ const CAT_LABELS={SAST:'SAST',SCA:'SCA',SECRETS:'Secrets',CONTAINER:'Docker',IAC
 async function loadCodeStatus(){try{const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/status');ciEnabled=!!d.enabled;ciAiEnabled=!!d.aiEnabled;}catch{ciEnabled=false;ciAiEnabled=false;}syncStoryScanButton();return ciEnabled;}
 async function fetchScans(){try{scanList=(await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/scans')).scans||[];}catch{scanList=[];}renderScans();}
 function scanStatusBadge(s){const k=SCAN_ACTIVE.includes(s.status)?'run':s.status==='COMPLETED'?'ok':s.status==='PARTIAL'?'warn':'bad';return '<span class="tn-scan-status '+k+'"'+(s.error?' title="'+esc(hideToolNames(s.error))+'"':'')+'>'+(SCAN_ACTIVE.includes(s.status)?'<span class="tn-scan-spin" aria-hidden="true"></span>':'')+esc(SCAN_STATUS[s.status]||s.status)+'</span>';}
-function sevChips(sum){const b=sum?.bySeverity;if(!b)return '<span class="tn-muted">—</span>';const parts=SEV_ORDER.filter(k=>b[k]).map(k=>'<span class="tn-sev tn-sev-'+k.toLowerCase()+'" title="'+k+'">'+b[k]+'</span>');return '<div class="tn-sev-row"><b>'+Number(sum.total||0)+'</b>'+parts.join('')+'</div>';}
+// Findings on the scans list: the total, and one thin bar split by severity (hover shows the numbers).
+function sevChips(sum){const b=sum?.bySeverity;if(!b)return '<span class="tn-muted">—</span>';const total=Number(sum.total||0);
+ const word=k=>k.charAt(0)+k.slice(1).toLowerCase(),tip=SEV_ORDER.filter(k=>b[k]).map(k=>word(k)+': '+b[k]).join(' · ')||'No findings';
+ const sumAll=SEV_ORDER.reduce((n,k)=>n+Number(b[k]||0),0);
+ const parts=sumAll?SEV_ORDER.filter(k=>b[k]).map(k=>'<i class="tn-sev-seg tn-sev-'+k.toLowerCase()+'" style="width:'+(Number(b[k])/sumAll*100).toFixed(2)+'%"></i>').join(''):'';
+ return '<div class="tn-sev-bar-cell" title="'+esc(tip)+'"><b>'+total+'</b><div class="tn-sev-bar" role="img" aria-label="'+esc(tip)+'">'+parts+'</div></div>';}
+// Scan options in plain words: " · only changed files vs main", " · with git history (200 commits)", " · scheduled".
+function scanOptionsText(o){o=o||{};return (o.scope==='CHANGED'?' · only changed files'+(o.base?' vs '+o.base:' vs its base'):'')+(o.history?' · with git history ('+(o.historyDepth||200)+' commits)':'')+(o.trigger==='PUSH'?' · started by push':o.scheduleId?' · scheduled':'');}
 function scanTargetText(s){const v=s.target||'';return (s.target_type==='PULL_REQUEST'?(s.provider==='gitlab'?'Merge request !':'Pull request #')+v:s.target_type==='COMMIT'?'Commit '+v.slice(0,7):'Branch '+v)+(s.commit_sha?' · '+s.commit_sha.slice(0,7):'');}
 function lastScanCell(r){const s=scanList.find(x=>String(x.repository_id)===String(r.id));if(!s)return '<span class="tn-muted">None yet</span>';return '<div><b>#'+esc(s.scan_number)+'</b> '+scanStatusBadge(s)+'</div>'+(s.summary?.total!=null?'<div class="tn-muted small">'+Number(s.summary.total)+' findings · '+dateTime(s.completed_at||s.created_at)+'</div>':'');}
 function renderScans(){
  if(!$('scanRows'))return;
  $('scanCount').textContent=scanList.length;
- $('scanRows').innerHTML=scanList.map(s=>'<tr><td><strong>#'+esc(s.scan_number)+'</strong></td><td>'+esc(s.repo_full_name)+'</td><td>'+esc(scanTargetText(s))+'</td>'
+ $('scanRows').innerHTML=scanList.map(s=>'<tr><td><strong>#'+esc(s.scan_number)+'</strong></td><td>'+esc(s.repo_full_name)+'</td><td>'+esc(scanTargetText(s)+scanOptionsText(s.options))+'</td>'
   +'<td>'+(s.story_ref?'<span title="'+esc(s.story_title||'')+'">'+esc(s.story_ref)+'</span>':'<span class="tn-muted">—</span>')+'</td>'
   +'<td>'+scanStatusBadge(s)+'</td><td>'+sevChips(s.summary)+'</td>'
   // Times scanned: attempts of this scan (the same thing scanned again), like "Times run" of a test run.
@@ -345,7 +365,7 @@ async function startScan(body,label){
  notice('Scan #'+d.scan.scanNumber+(d.scan.attempt>1?' (attempt '+d.scan.attempt+')':'')+' started for '+label+'. Results appear in the Code scans tab.','success');
  return d.scan;
 }
-// Story popup ⛶: scans the saved story (its Scan by and ticked checks). Needs the story to be saved first.
+// Story popup ⛶: removed from the form (scan from the Stories list Actions instead); kept harmless if the button returns.
 function syncStoryScanButton(){
  const b=$('storyScanCode');if(!b)return;
  const saved=!!$('storyId')?.value;
@@ -355,27 +375,95 @@ function syncStoryScanButton(){
  b.title=b.dataset.blocked||'Scan this story (its saved Scan by and ticked code checks)';
 }
 // A scan opens as its own page (like a test run): Projects › project › Code scans › Scan #N, with "Back to scans".
-async function openScan(id){state.scanId=id;show('scan');}
+async function openScan(id,attempt){state.scanId=id;state.scanAttempt=attempt||null;show('scan');}
+// Checks of the shown attempt as summary cards (same style as the Home page cards): what was checked, how many
+// problems it found, and its status. Tool names and technical notes stay internal.
+const CHECK_INFO={SAST:['Unsafe code patterns','<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="m9 12 2 2 4-4"/>'],
+ SCA:['Outdated or vulnerable packages','<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>'],
+ SECRETS:['Passwords and keys in code','<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/>'],
+ AI_REVIEW:['Security review by AI (unverified)','<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/>'],
+ QUALITY:['Complex, duplicate or risky code','<path d="M4 19h16M7 15l3-4 3 3 4-6"/>']};
+// OWASP Top 10 summary of the shown attempt: open problems per category (one per problem; fixed ones not counted),
+// and how far the code scan can check each category (A01 / A04 / A09 only partly: they need the running website too).
+// A tile is a filter: click → the findings table shows only that category; click it again (or "Show all") → everything.
+const OWASP_TOP10=[['A01','Broken Access Control','Partly checked'],['A02','Cryptographic Failures','Checked'],['A03','Injection','Checked'],
+ ['A04','Insecure Design','Partly checked'],['A05','Security Misconfiguration','Checked'],['A06','Vulnerable and Outdated Components','Checked'],
+ ['A07','Identification and Authentication Failures','Checked'],['A08','Software and Data Integrity Failures','Checked'],
+ ['A09','Security Logging and Monitoring Failures','Partly checked'],['A10','Server-Side Request Forgery','Checked']];
+const owaspText=v=>String(v||'').replace(/:2021/,'');
+let owaspFilter=null;
+// One tile per category: code, number of open problems and name. Severity and details stay in the table below.
+// "Partly checked" categories (A01, A04, A09: they need the running website too) are named once in the header.
+function owaspSummary(findings){
+ const count={};
+ for(const g of groupFindings(findings)){if(g.scan_status==='FIXED')continue;const k=String(g.owasp||'').slice(0,3);if(k)count[k]=(count[k]||0)+1;}
+ const total=Object.values(count).reduce((a,b)=>a+b,0),active=OWASP_TOP10.find(x=>x[0]===owaspFilter);
+ const partly=OWASP_TOP10.filter(x=>x[2]!=='Checked').map(x=>x[0]).join(', ');
+ return '<section class="tn-owasp" id="owaspBox" aria-label="OWASP Top 10"><div class="tn-owasp-head"><div><strong>OWASP Top 10</strong>'
+  +'<span class="tn-owasp-sub">'+total+' open problem'+(total===1?'':'s')+' · '+esc(partly)+' partly checked (need website testing too)</span></div>'
+  +(active?'<div class="tn-owasp-active">Showing only <b>'+esc(active[0]+' · '+active[1])+'</b><button type="button" class="tn-owasp-clear" data-owasp-clear>Show all</button></div>'
+   :'<span class="tn-owasp-hint">Click a category to filter the problems</span>')+'</div><div class="tn-owasp-grid">'
+  +OWASP_TOP10.map(([k,name,cov])=>{const n=count[k]||0,on=owaspFilter===k;
+   return '<button type="button" class="tn-owasp-tile'+(n?' has':'')+(on?' on':'')+'" data-owasp="'+k+'" aria-pressed="'+on+'" title="'+esc(k+' '+name+' · '+n+' open problem(s)'+(cov==='Checked'?'':' · partly checked'))+'"'+(n?'':' disabled')+'>'
+    +'<span class="tn-owasp-code">'+k+'</span><span class="tn-owasp-count">'+n+'</span><span class="tn-owasp-name">'+esc(name)+'</span></button>';}).join('')
+  +'</div></section>';
+}
+function refreshOwasp(){const box=$('owaspBox');if(box)box.outerHTML=owaspSummary(scanFindings);renderFindings();}
+document.addEventListener('click',e=>{
+ const t=e.target.closest('[data-owasp]');
+ if(t&&!t.disabled){owaspFilter=owaspFilter===t.dataset.owasp?null:t.dataset.owasp;refreshOwasp();if(owaspFilter)$('scanFindingRows')?.closest('.tn-card')?.scrollIntoView({behavior:'smooth',block:'start'});return;}
+ if(e.target.closest('[data-owasp-clear]')){owaspFilter=null;refreshOwasp();}
+});
+function scanCheckCards(jobs,s){
+ const cards=jobs.map(j=>{
+  const info=CHECK_INFO[j.category]||[j.category,'<circle cx="12" cy="12" r="8"/>'],n=Number(j.findings_count||0);
+  const st=j.status==='COMPLETED'?(n?'found':'clean'):j.status==='FAILED'?'failed':j.status==='SKIPPED'?'skipped':'running';
+  const word={found:'Problems found',clean:'No problems',failed:'Check failed',skipped:'Coming soon',running:'Checking…'}[st];
+  return '<div class="tn-kpi tn-check-card is-'+st+'"><div class="tn-kpi-label"><span class="tn-kpi-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+info[1]+'</svg></span><span><strong>'+esc(CAT_LABELS[j.category]||j.category)+'</strong><span class="tn-check-what">'+esc(info[0])+'</span></span></div>'
+   +'<b>'+(j.status==='COMPLETED'?n:'—')+'</b><div class="tn-check-state">'+esc(word)+'</div>'
+   // The check's note, for every state: why it failed or was skipped, and what it covered
+   // (e.g. "Rules: php, javascript · Limited coverage (…): SQL", "Not covered: …", "used the saved database…").
+   +(j.error?'<div class="tn-kpi-sub tn-check-note-line'+(st==='failed'?' is-failed':'')+'" title="'+esc(hideToolNames(j.error))+'">'+esc(hideToolNames(j.error))+'</div>':'')
+   // Scanner and rule versions used (sir 2.5: kept so a scan can be repeated the same way). Numbers only, no tool names.
+   +(j.scanner_version?'<div class="tn-kpi-sub tn-check-note-line tn-check-version" title="'+esc('Versions used: '+hideToolNames(j.scanner_version))+'">Version '+esc(hideToolNames(j.scanner_version))+'</div>':'')+'</div>';
+ }).join('');
+ return '<div class="tn-check-cards">'+cards+'</div>'+(s.error?'<div class="tn-check-note">'+esc(hideToolNames(s.error))+'</div>':'');
+}
 async function loadScanPage(){
  if(!state.scanId){show('scans','replace');return;}
  $('scanFindingRows').innerHTML='<tr><td colspan="11" class="tn-empty">Loading scan…</td></tr>';
- const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/scans/'+encodeURIComponent(state.scanId));
- const s=d.scan,atts=d.attempts||[];scanFindings=d.findings||[];currentScanId=s.id;scanAttemptList=atts;scanAttemptBase={target_type:s.target_type,target:s.target,provider:s.provider};
+ const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/scans/'+encodeURIComponent(state.scanId)+(state.scanAttempt?'?attempt='+encodeURIComponent(state.scanAttempt):''));
+ const s=d.scan,atts=d.attempts||[];scanPage={data:d};scanFindings=d.findings||[];currentScanId=s.id;scanAttemptList=atts;scanAttemptBase={target_type:s.target_type,target:s.target,provider:s.provider};
+ // Which attempt is shown: the latest completed one unless another was chosen in History.
+ const latest=atts[atts.length-1],isLatest=d.shownAttempt===d.latestAttempt;
  $('scanPageTitle').textContent='Scan #'+s.scan_number;
- $('scanPageMeta').innerHTML=esc(s.repo_full_name)+' · '+esc(scanTargetText(s))+(s.story_ref?' · story '+esc(s.story_ref):'')+' · '+scanStatusBadge(s)+' · Times scanned: '+atts.length
-  +' · last by '+esc(s.created_by_name||'')+' · '+esc(dateTime(s.created_at))+(s.summary?.files?' · '+Number(s.summary.files)+' files':'');
+ // Short: repository · what was scanned · story · status · date (Times scanned is on the History button).
+ $('scanPageMeta').innerHTML=esc(s.repo_full_name)+' · '+esc(scanTargetText({...s,commit_sha:null})+scanOptionsText(s.options))+(s.story_ref?' · story '+esc(s.story_ref):'')+' · '+scanStatusBadge(s)+' · '+esc(dateTime(s.created_at))
+  +(!isLatest&&latest?' · newest: '+esc(attemptLabel(latest.attempt))+' '+scanStatusBadge(latest):'');
+ $('scanHistoryCount').textContent=atts.length;
+ $('scanProblemsNote').textContent=isLatest?'Latest':attemptLabel(d.shownAttempt);
  const project=state.context?.project||{};
  $('breadcrumb').innerHTML='<a href="/workspace.html#projects">Projects</a><span aria-hidden="true">›</span><a href="'+esc(projectRoute(state.projectId,'details'))+'">'+esc(project.name||'Project')+'</a><span aria-hidden="true">›</span><a href="'+esc(projectRoute(state.projectId,'scans'))+'">Code scans</a><span aria-hidden="true">›</span><span aria-current="page">Scan #'+esc(s.scan_number)+'</span>';
  // One chip per check of the latest attempt: what was checked and how many found. Tool names are not shown.
- $('scanJobs').innerHTML=(d.jobs||[]).map(j=>'<div class="tn-scan-job '+j.status.toLowerCase()+(j.status==='COMPLETED'&&Number(j.findings_count)>0?' has-findings':'')+'"><b>'+esc(CAT_LABELS[j.category]||j.category)+'</b> · '+esc(j.status==='COMPLETED'?j.findings_count+' found':j.status.toLowerCase())+(j.error?'<div class="tn-muted small">'+esc(hideToolNames(j.error))+'</div>':'')+'</div>').join('')
-  +(s.error?'<div class="tn-scan-job failed"><b>Note</b> '+esc(hideToolNames(s.error))+'</div>':'');
+ owaspFilter=null;
+ $('scanJobs').innerHTML=scanCheckCards(d.jobs||[],s)+owaspSummary(d.findings||[]);
  const q=document.querySelector('#view-scan .tn-table-query');if(q)q.value='';
  closeAiDialog();
  renderFindings();
 }
 // All findings go into the table; its standard search bar (column ▾ + 🔍) and paging filter them, like every other list.
 // Scanner names stay internal: any message that mentions them is shown with a neutral word instead.
-function hideToolNames(text){return String(text||'').replace(/\b(OpenGrep|Opengrep|opengrep|Trivy|trivy|Gitleaks|gitleaks|Betterleaks)\b/g,'The scanner');}
+// Related website security tests (sir 2.7): the project's security test cases for the same kind of problem
+// (same security area as the finding, from its CWE), with their latest result. Code quality findings have none.
+const SECURITY_AREA_LABELS={XSS:'Cross-site scripting (XSS)',SQL_COMMAND_INJECTION:'SQL / command injection',CSRF:'CSRF',AUTHENTICATION:'Authentication',ACCESS_CONTROL:'Access control',SESSION_MANAGEMENT:'Session management',COOKIES:'Cookies',FILE_UPLOAD:'File upload',INPUT_VALIDATION:'Input validation',SENSITIVE_DATA_EXPOSURE:'Sensitive data exposure',ERROR_INFORMATION_LEAKAGE:'Error information leakage',LOGGING_AUDIT:'Logging and audit',TLS_TRANSPORT:'TLS / transport',CORS:'CORS',SECURITY_HEADERS:'Security headers',RATE_LIMITING:'Rate limiting',DEPENDENCY_VULNERABILITY_SCAN:'Dependency vulnerabilities'};
+function relatedSecurityTests(g){
+ if(!g.security_area)return '';
+ const area=SECURITY_AREA_LABELS[g.security_area]||g.security_area,tests=(scanPage?.data?.securityTests||[]).filter(t=>t.area===g.security_area);
+ return '<h4 class="tn-code-todo-k">Related website security tests · '+esc(area)+'</h4>'
+  +(tests.length?'<ul class="tn-problem-places">'+tests.map(t=>'<li><span class="tn-case-id">'+esc(t.case_id)+'</span> '+esc(t.title)+' · '+(t.passed==null?'<span class="tn-muted">not run yet</span>':resultTag(t.passed)+' <span class="tn-muted small">Run #'+esc(t.run_number)+'</span>')+'</li>').join('')+'</ul>'
+   :'<p class="tn-muted small">No website security test for '+esc(area)+' in this project yet. Add one (Start testing → Security → '+esc(area)+') to check this problem on the running website too.</p>');
+}
+function hideToolNames(text){return String(text||'').replace(/\b(OpenGrep|Opengrep|opengrep|Trivy|trivy|Gitleaks|gitleaks|Betterleaks|Lizard|lizard)\b/g,'The scanner');}
 // Priority (how soon to fix): starts equal to severity; QA / project manager can change it.
 // The options carry their text in "label" so the cell's text stays the chosen priority only (the table search reads it).
 const PRIORITIES=['CRITICAL','HIGH','MEDIUM','LOW'];
@@ -443,12 +531,14 @@ function findingDecision(g){
  if(g.members.length&&g.members.every(m=>m.status==='FALSE_POSITIVE'))return 'REJECTED';
  return '';
 }
+// Decision tag: Accepted (real, task) · Rejected (not real).
+function decisionTag(d,attrs){return d==='ACCEPTED'?'<span class="tn-tag success"'+(attrs||'')+'>ACCEPTED</span>':d==='REJECTED'?'<span class="tn-tag danger"'+(attrs||'')+'>REJECTED</span>':'';}
 function decisionTitle(m){return m&&m.decided_by_name?' title="'+esc('By '+m.decided_by_name+(m.decided_at?' · '+dateTime(m.decided_at):''))+'"':'';}
 function findingActionCell(g,i){
  const d=findingDecision(g),canEdit=['PROJECT_MANAGER','QA'].includes(state.context?.projectRole);
  const ids=esc(g.ids.join(',')),name=g.title;
  const m=g.members.find(x=>x.decided_by_name)||g.members[0];
- const tag=d==='ACCEPTED'?'<span class="tn-tag success"'+decisionTitle(m)+'>ACCEPTED</span>':d==='REJECTED'?'<span class="tn-tag danger"'+decisionTitle(m)+'>REJECTED</span>':'';
+ const tag=decisionTag(d,decisionTitle(m));
  const reason=d==='REJECTED'&&m.decision_reason?'<div class="tn-muted small tn-reject-reason">'+esc(m.decision_reason)+'</div>':'';
  const icons=!canEdit?'':(d!=='ACCEPTED'?actionIcon('accept','data-accept-finding="'+ids+'"','Accept: '+name):'')+(d!=='REJECTED'?actionIcon('reject','data-reject-finding="'+ids+'"','Reject: '+name):'');
  const eye=i==null?'':actionIcon('eye','data-open-problem="'+i+'"','Details and scan history of '+name);
@@ -464,7 +554,10 @@ async function sendFindingDecision(ids,decision,reason){
  renderFindings();
  try{state.tasks=(await api('/api/projects/'+encodeURIComponent(requireProject())+'/work-items')).workItems||state.tasks;renderTasks();}catch{}
 }
-function closeRejectDialog(){const d=$('rejectDialog');if(d.open)d.close();}
+// The Reject popup is used by Code scans AND the Security tab: it is moved to the page body so it can open from either
+// (inside the hidden Code scans section it could not be shown on the Security tab).
+{const rd=document.getElementById('rejectDialog');if(rd&&rd.parentElement!==document.body)document.body.appendChild(rd);}
+function closeRejectDialog(){const d=$('rejectDialog');delete d.dataset.secKey;if(d.open)d.close();}
 document.addEventListener('click',async e=>{
  const acc=e.target.closest('[data-accept-finding]');
  if(acc&&!acc.disabled){
@@ -486,7 +579,7 @@ document.addEventListener('click',async e=>{
   const reason=$('rejectReason').value.trim();
   if(reason.length<3){notice('Please write the reason.');$('rejectReason').focus();return;}
   ok.disabled=true;
-  try{await sendFindingDecision($('rejectDialog').dataset.ids.split(','),'REJECT',reason);closeRejectDialog();}catch(err){notice(err.message);}
+  try{const secKey=$('rejectDialog').dataset.secKey;if(secKey){delete $('rejectDialog').dataset.secKey;await sendSecDecision(secKey,'REJECTED',reason);}else await sendFindingDecision($('rejectDialog').dataset.ids.split(','),'REJECT',reason);closeRejectDialog();}catch(err){notice(err.message);}
   finally{ok.disabled=false;}
  }
 });
@@ -505,7 +598,7 @@ function problemDates(g){
 function placesShort(g){return g.members.length>1?'Found in '+g.members.length+' places':(g.file_path||'—')+(g.line?' : '+Number(g.line):'');}
 let scanGroups=[];
 function renderFindings(){
- const groups=groupFindings(scanFindings);scanGroups=groups;
+ const all=groupFindings(scanFindings),groups=owaspFilter?all.filter(g=>String(g.owasp||'').startsWith(owaspFilter)):all;scanGroups=groups;
  $('scanFindingRows').innerHTML=groups.map((g,i)=>{
   const rowCls=[findingDecision(g)==='REJECTED'?'tn-finding-rejected':'',g.scan_status==='FIXED'?'tn-finding-fixed':''].filter(Boolean).join(' ');
   const dt=problemDates(g);
@@ -522,7 +615,7 @@ function renderFindings(){
  }).join('')
   ||'<tr><td colspan="10" class="tn-empty">No findings in this scan.</td></tr>';
  if($('scanProblemsCount'))$('scanProblemsCount').textContent=groups.length;
- $('scanPlacesNote').textContent=groups.length?groups.length+' problem'+(groups.length===1?'':'s')+' in '+scanFindings.length+' place'+(scanFindings.length===1?'':'s')+'. The same problem in several places is shown once: 👁 shows where, and its scan history.':'';
+ $('scanPlacesNote').textContent='';
  const pv=$('problemViewer');if(pv?.open&&pv.dataset.key){const j=scanGroups.findIndex(x=>x.ids.join(',')===pv.dataset.key);if(j>=0)openProblem(j,true);}
 }
 // ---- Problem view (👁): like a test case's view — Details tab and Scan history tab ----
@@ -538,15 +631,15 @@ function openProblem(i,keepTab){
  $('problemPanelDetails').innerHTML='<div class="tn-case-status">'
   +'<span>Status</span><div>'+scanResultTag(g.scan_status)+'</div>'
   +'<span>Times found</span><div>'+Number(g.times_found||1)+' of '+Number(g.times_checked||1)+'</div>'
-  +'<span>Decision</span><div>'+(d==='ACCEPTED'?'<span class="tn-tag success">ACCEPTED</span>':d==='REJECTED'?'<span class="tn-tag danger">REJECTED</span>':'<span class="tn-muted">Not decided</span>')+(d&&m.decided_by_name?' <span class="tn-muted">'+esc(m.decided_by_name)+(m.decided_at?' · '+esc(dateTime(m.decided_at)):'')+'</span>':'')+(d==='REJECTED'&&m.decision_reason?'<div class="tn-muted small">'+esc(m.decision_reason)+'</div>':'')+'</div>'
+  +'<span>Decision</span><div>'+(d?decisionTag(d):'<span class="tn-muted">Not decided</span>')+(d&&m.decided_by_name?' <span class="tn-muted">'+esc(m.decided_by_name)+(m.decided_at?' · '+esc(dateTime(m.decided_at)):'')+'</span>':'')+(d==='REJECTED'&&m.decision_reason?'<div class="tn-muted small">'+esc(m.decision_reason)+'</div>':'')+'</div>'
   +'</div>'
   +'<div class="tn-task-grid tn-problem-grid">'
   +'<span>Category</span><span>Code Intelligence</span><span>Type</span><span>'+esc(CAT_LABELS[g.category]||g.category)+'</span>'
   +'<span>Severity</span><span>'+esc(titleCaseWord(g.severity))+'</span><span>Priority</span><span>'+priorityTag(g.priority)+'</span>'
   +'<span>Package / fix</span><span>'+(g.package_name?esc(g.package_name+(versions.length?' '+versions.join(', '):''))+(g.fixed_version?' · fix: '+esc(g.fixed_version):''):'—')+'</span>'
   +'<span>CWE / CVE</span><span>'+esc([g.cwe,g.cve].filter(Boolean).join(' · ')||'—')+'</span>'
-  +'<span>AI</span><span>'+(ciAiEnabled?aiButton(g):'<span class="tn-muted">AI is not enabled</span>')+'</span>'
-  +'</div>'
+  +'<span>OWASP</span><span>'+esc(owaspText(g.owasp)||'—')+'</span><span>Confidence</span><span>'+esc(g.confidence?titleCaseWord(g.confidence)+(g.category==='SECRETS'?' · suspected secret, not verified':''):'—')+'</span>'
+  +'</div>'+relatedSecurityTests(g)
   +'<h4 class="tn-code-todo-k">Where ('+g.members.length+' place'+(g.members.length===1?'':'s')+')</h4><ul class="tn-problem-places">'+places+'</ul>'
   +(g.message?'<details class="tn-task-steps"><summary>Scanner details</summary><p class="tn-code-scanner-text">'+esc(g.message)+'</p></details>':'');
  const hist=[...(g.history||[])].reverse();
@@ -554,8 +647,10 @@ function openProblem(i,keepTab){
  $('problemHistoryCount').textContent=hist.length;
  const scan=scanAttemptList.length?scanAttemptList:[];
  $('problemHistoryBody').innerHTML=hist.map(h=>{const a=scan.find(x=>x.attempt===h.attempt)||{};const w=word[h.result];
-  return '<tr><td><strong>'+esc(attemptLabel(h.attempt))+'</strong></td><td>'+esc(scanTargetText({...scanAttemptBase,commit_sha:h.commit_sha||a.commit_sha}))+'</td><td>'+(w[1]?'<span class="tn-result '+w[1]+'">'+w[0]+'</span>':'<span class="tn-muted">'+w[0]+'</span>')+'</td>'+createdCell(h.by||a.created_by_name,h.created_at)+'</tr>';}).join('')
-  ||'<tr><td colspan="4" class="tn-empty">No scan history.</td></tr>';
+  return '<tr><td><strong>'+esc(attemptLabel(h.attempt))+'</strong></td><td>'+esc(scanTargetText({...scanAttemptBase,commit_sha:h.commit_sha||a.commit_sha}))+'</td><td>'+(w[1]?'<span class="tn-result '+w[1]+'">'+w[0]+'</span>':'<span class="tn-muted">'+w[0]+'</span>')+'</td>'+createdCell(h.by||a.created_by_name,h.created_at)
+   // AI: like a test case's Reports column — on attempts that found the problem (one AI answer for the problem).
+   +'<td>'+(h.result==='FOUND'&&ciAiEnabled?aiButton(g):'<span class="tn-muted">—</span>')+'</td></tr>';}).join('')
+  ||'<tr><td colspan="5" class="tn-empty">No scan history.</td></tr>';
  if(!keepTab)showProblemTab('Details');
  if(!v.open)v.showModal();
 }
@@ -568,13 +663,13 @@ document.addEventListener('click',e=>{
 // ---- Download report: the scan's summary and every problem with its latest result (an HTML file, like the AI report) ----
 function scanReportHtml(d){
  const sc=d.scan,groups=groupFindings(d.findings||[]),project=state.context?.project||{};
- const title='Scan #'+sc.scan_number,meta=[sc.repo_full_name,scanTargetText(sc),sc.story_ref?'story '+sc.story_ref:'',titleCaseWord(sc.status),'Times scanned: '+(d.attempts||[]).length,'last by '+(sc.created_by_name||'')+' · '+dateTime(sc.created_at)].filter(Boolean).join(' · ');
+ const title='Scan #'+sc.scan_number+(d.shownAttempt?' · '+attemptLabel(d.shownAttempt):''),meta=[sc.repo_full_name,scanTargetText(sc),sc.story_ref?'story '+sc.story_ref:'',titleCaseWord(sc.status),'Times scanned: '+(d.attempts||[]).length,'last by '+(sc.created_by_name||'')+' · '+dateTime(sc.created_at)].filter(Boolean).join(' · ');
  const count=k=>groups.filter(g=>g.scan_status===k).length,sev=k=>groups.filter(g=>g.severity===k).length;
- const rows=groups.map(g=>{const d=findingDecision(g);return '<tr><td>'+esc(titleCaseWord(g.severity))+'</td><td>'+esc(CAT_LABELS[g.category]||g.category)+'</td><td><b>'+esc(g.title)+'</b><div class="m">'+esc(placesShort(g))+'</div></td><td>'+esc(SCAN_RESULT[g.scan_status]?.[0]||'Found')+'</td><td>'+Number(g.times_found||1)+' of '+Number(g.times_checked||1)+'</td><td>'+(g.package_name?esc(g.package_name)+(g.fixed_version?'<div class="m">fix: '+esc(g.fixed_version)+'</div>':''):'—')+'</td><td>'+esc([g.cwe,g.cve].filter(Boolean).join(' · ')||'—')+'</td><td>'+(d?esc(titleCaseWord(d)):'—')+'</td></tr>';}).join('');
+ const rows=groups.map(g=>{const d=findingDecision(g);return '<tr><td>'+esc(titleCaseWord(g.severity))+'</td><td>'+esc(CAT_LABELS[g.category]||g.category)+'</td><td><b>'+esc(g.title)+'</b><div class="m">'+esc(placesShort(g))+'</div></td><td>'+esc(SCAN_RESULT[g.scan_status]?.[0]||'Found')+'</td><td>'+Number(g.times_found||1)+' of '+Number(g.times_checked||1)+'</td><td>'+(g.package_name?esc(g.package_name)+(g.fixed_version?'<div class="m">fix: '+esc(g.fixed_version)+'</div>':''):'—')+'</td><td>'+esc([g.cwe,g.cve].filter(Boolean).join(' · ')||'—')+'</td><td>'+esc(owaspText(g.owasp)||'—')+'</td><td>'+(d?esc(titleCaseWord(d)):'—')+'</td></tr>';}).join('');
  return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' report</title><style>body{font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;margin:24px;padding-top:28px}h1{font-size:20px;margin:0 0 4px}.m{color:#64748b;font-size:12px}table{border-collapse:collapse;width:100%;margin-top:14px;font-size:13px}th,td{border-bottom:1px solid #e2e8f0;padding:7px 8px;text-align:left;vertical-align:top}th{background:#f8fafc;font-size:12px;color:#475569}.sum{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.sum div{border:1px solid #e2e8f0;border-radius:8px;padding:8px 12px}</style></head><body>'
   +'<h1>'+esc(title)+' · '+esc(project.name||'')+'</h1><div class="m">'+esc(meta)+'</div><div class="m">Report created '+esc(dateTime(new Date().toISOString()))+'</div>'
   +'<div class="sum"><div><b>'+groups.length+'</b> problems</div><div><b>'+count('FOUND')+'</b> found</div><div><b>'+count('NEW')+'</b> new</div><div><b>'+count('FIXED')+'</b> fixed</div><div>Critical '+sev('CRITICAL')+' · High '+sev('HIGH')+' · Medium '+sev('MEDIUM')+' · Low '+sev('LOW')+'</div></div>'
-  +'<table><thead><tr><th>Severity</th><th>Type</th><th>Problem</th><th>Status</th><th>Times found</th><th>Package / fix</th><th>CWE / CVE</th><th>Decision</th></tr></thead><tbody>'+rows+'</tbody></table></body></html>';
+  +'<table><thead><tr><th>Severity</th><th>Type</th><th>Problem</th><th>Status</th><th>Times found</th><th>Package / fix</th><th>CWE / CVE</th><th>OWASP</th><th>Decision</th></tr></thead><tbody>'+rows+'</tbody></table></body></html>';
 }
 // Code scans list → 📄: the report opens in a new tab with Download at the top right (same as the run reports).
 // If the browser blocks new tabs, the file is downloaded instead.
@@ -670,6 +765,33 @@ function closeAiDialog(){const d=$('aiDialog');if(d.open)d.close();$('scanAiPane
 // Esc closes only the AI popup, not the findings popup under it.
 $('aiDialog').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeAiDialog();}});
 $('aiDialog').addEventListener('click',e=>{if(e.target===$('aiDialog'))closeAiDialog();});
+// ---- History (next to "Back to scans"): every attempt of this scan; 👁 shows that attempt's findings on this page,
+// 📄 opens that attempt's report in a new tab. Same columns as a run's history. ----
+let scanPage={data:null};
+function openScanHistory(){
+ const d=scanPage.data;if(!d)return;
+ const atts=[...(d.attempts||[])].reverse(),s=d.scan,done=a=>['COMPLETED','PARTIAL'].includes(a.status);
+ $('scanHistoryTitle').textContent='Scan #'+s.scan_number+' · Scan history';
+ $('scanHistoryMeta').textContent=[s.repo_full_name,scanTargetText(s),s.story_ref?'story '+s.story_ref:'','Times scanned: '+atts.length].filter(Boolean).join(' · ');
+ const diff=(v,a,cls)=>a.compared_with?'<span class="tn-diff '+cls+'">'+(cls==='new'?'+':'−')+Number(v||0)+'</span>':'<span class="tn-muted">—</span>';
+ $('scanHistoryBody').innerHTML=atts.map(a=>{const cur=a.attempt===d.shownAttempt;
+  return '<tr'+(cur?' class="is-current"':'')+'><td><strong>'+esc(attemptLabel(a.attempt))+'</strong>'+(cur?'<div class="tn-muted small">showing</div>':'')+'</td>'
+   +'<td>'+esc(scanTargetText({...s,commit_sha:a.commit_sha}))+'</td><td>'+esc([...(a.ran||[])].sort((x,y)=>['SAST','SCA','SECRETS','QUALITY','AI_REVIEW'].indexOf(x)-['SAST','SCA','SECRETS','QUALITY','AI_REVIEW'].indexOf(y)).map(c=>CAT_LABELS[c]||c).join(' · ')||'—')+'</td><td>'+scanStatusBadge(a)+'</td>'
+   +'<td>'+(done(a)?Number(a.problems||0):'<span class="tn-muted">—</span>')+'</td><td>'+diff(a.new_count,a,'new')+'</td><td>'+diff(a.fixed_count,a,'fixed')+'</td>'
+   +createdCell(a.created_by_name,a.created_at)
+   +'<td><span class="tn-icon-actions">'+(done(a)?actionIcon('eye','data-scan-attempt-open="'+a.attempt+'"','Findings of '+attemptLabel(a.attempt))+actionIcon('report','data-scan-attempt-report="'+a.attempt+'"','Report of '+attemptLabel(a.attempt)):'<span class="tn-muted">—</span>')+'</span></td></tr>';}).join('')
+  ||'<tr><td colspan="9" class="tn-empty">No attempts yet.</td></tr>';
+ if(!$('scanHistoryDialog').open)$('scanHistoryDialog').showModal();
+}
+document.addEventListener('click',async e=>{
+ if(e.target.closest('#scanHistoryOpen')){openScanHistory();return;}
+ const dlg=$('scanHistoryDialog');
+ const o=e.target.closest('[data-scan-attempt-open]');
+ if(o){dlg.close();await openScan(state.scanId,Number(o.dataset.scanAttemptOpen));return;}
+ const rp=e.target.closest('[data-scan-attempt-report]');
+ if(rp&&!rp.disabled){rp.disabled=true;const tab=reportTab();try{showScanReport(await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/scans/'+encodeURIComponent(state.scanId)+'?attempt='+encodeURIComponent(rp.dataset.scanAttemptReport)),tab);}catch(err){if(tab&&!tab.closed)tab.close();notice(err.message);}finally{rp.disabled=false;}return;}
+ if(dlg?.open&&(e.target.closest('[data-close-scan-history]')||e.target===dlg))dlg.close();
+});
 // "Back to scans" on the scan page. Opened from a task ("Scan results ↗"): goes back to that task in Tasks.
 let scanReturnTask=null;
 $('scanPageBack').addEventListener('click',async()=>{
@@ -747,7 +869,130 @@ async function loadScansTab(){
  const b=$('scanCreate');b.hidden=!canEdit;b.disabled=false;
  b.dataset.blocked=!ciEnabled?'Code scanning is not enabled on this server.':!repoList.length?'Add a repository in the Source code tab first.':'';
  b.title=b.dataset.blocked||'Start a scan';
+ $('allowlistAdd').hidden=!canEdit;
+ loadSchedules().catch(()=>{});loadAllowlist().catch(()=>{});
 }
+// ---- Scheduled scans (Code scans tab): repeat daily / weekly; pause ⏸ / resume ▶ and remove 🗑 ----
+const WEEKDAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+let scheduleList=[];
+async function loadSchedules(){
+ let d;try{d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/schedules');}catch(err){$('scheduleRows').innerHTML='<tr><td colspan="8" class="tn-empty">'+esc(err.message)+'</td></tr>';return;}
+ scheduleList=d.schedules||[];
+ const canEdit=['PROJECT_MANAGER','QA'].includes(state.context?.projectRole);
+ $('scheduleCount').textContent=scheduleList.length;
+ $('scheduleRows').innerHTML=scheduleList.map(x=>{
+  const push=x.frequency==='ON_PUSH';
+  const repeat=push?'On every push':(x.frequency==='WEEKLY'?'Weekly, '+WEEKDAYS[x.weekday]:'Daily')+' at '+String(x.hour).padStart(2,'0')+':00';
+  const last=x.last_scan_number?'<a href="'+esc('/workspace.html?projectId='+encodeURIComponent(state.projectId)+'&scanId='+encodeURIComponent(x.last_scan_id)+'#scan')+'">Scan #'+esc(x.last_scan_number)+'</a> '+scanStatusBadge({status:x.last_scan_status}):'<span class="tn-muted">Not yet</span>';
+  const err=x.last_error?'<div class="tn-muted small text-danger">'+esc(hideToolNames(x.last_error))+'</div>':'';
+  const next=!x.enabled?'<span class="tn-tag warn">PAUSED</span>':push?'On the next commit'+'<div class="tn-muted small">'+(x.last_push_at?'Last webhook call '+esc(dateTime(x.last_push_at)):'No webhook call yet')+'</div>':esc(dateTime(x.next_run_at));
+  const acts=canEdit?(push?actionIcon('link','data-schedule-webhook="'+esc(x.id)+'"','Webhook: address and secret for GitHub / GitLab'):'')+actionIcon('edit','data-schedule-edit="'+esc(x.id)+'"','Edit this schedule')+(x.enabled?actionIcon('pause','data-schedule-pause="'+esc(x.id)+'"','Pause this schedule'):actionIcon('play','data-schedule-resume="'+esc(x.id)+'"','Resume this schedule'))+actionIcon('remove','data-schedule-remove="'+esc(x.id)+'"','Remove this schedule'):'';
+  return '<tr><td>'+esc(x.repo_full_name||'—')+'</td><td>'+esc(scanTargetText({...x,commit_sha:null})+scanOptionsText(x.options))+'</td><td>'+esc((x.checks||[]).map(c=>c.replace('CODE_','')).join(', '))+'</td><td>'+esc(repeat)+'</td><td>'+next+'</td><td>'+last+err+'</td>'+createdCell(x.created_by_name,x.created_at)+'<td><span class="tn-icon-actions">'+(acts||'<span class="tn-muted">—</span>')+'</span></td></tr>';
+ }).join('')||'<tr><td colspan="8" class="tn-empty">No scheduled scans. Choose Repeat: Daily, Weekly or On every push in + New scan.</td></tr>';
+}
+// One popup at a time: a form opened from a list popup (+ Add, ✏ Edit) hides the list; closing the form
+// (×, Cancel, Esc or after saving) shows the list again, with its latest rows.
+function openChildDialog(childId,parentId){
+ const child=$(childId),parent=$(parentId);
+ if(parent?.open){child.dataset.returnTo=parentId;parent.close();}else delete child.dataset.returnTo;
+ child.showModal();
+}
+for(const id of ['allowlistDialog','scheduleEditDialog','webhookDialog','secResultDialog','secCustomDialog']){
+ $(id)?.addEventListener('close',()=>{const d=$(id),back=d.dataset.returnTo;delete d.dataset.returnTo;
+  if(back&&$(back)&&!$(back).open){$(back).showModal();if(back==='secretAllowlistDialog')loadAllowlist().catch(()=>{});else loadSchedules().catch(()=>{});}});
+}
+// Schedules and Secret allowlist open as popups from the buttons next to "+ New scan" (like a scan's History).
+document.addEventListener('click',e=>{
+ if(e.target.closest('#schedulesOpen')){loadSchedules().catch(()=>{});const d=$('schedulesDialog');if(!d.open)d.showModal();return;}
+ if(e.target.closest('#allowlistOpen')){loadAllowlist().catch(()=>{});const d=$('secretAllowlistDialog');if(!d.open)d.showModal();return;}
+ const sd=$('schedulesDialog');if(sd?.open&&!$('scheduleEditDialog').open&&!$('webhookDialog').open&&(e.target.closest('[data-close-schedules]')||e.target===sd)){sd.close();return;}
+ const ad=$('secretAllowlistDialog');if(ad?.open&&!$('allowlistDialog').open&&(e.target.closest('[data-close-secret-allowlist]')||e.target===ad)){ad.close();return;}
+});
+document.addEventListener('click',async e=>{
+ const p=e.target.closest('[data-schedule-pause],[data-schedule-resume]');
+ if(p){const id=p.dataset.schedulePause||p.dataset.scheduleResume;p.disabled=true;
+  try{await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/schedules/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({enabled:!p.dataset.schedulePause})});notice(p.dataset.schedulePause?'Schedule paused.':'Schedule resumed.','success');await loadSchedules();}catch(err){notice(err.message);p.disabled=false;}return;}
+ const del=e.target.closest('[data-schedule-remove]');
+ if(del){if(!confirm('Remove this scheduled scan? Scans already done are kept.'))return;del.disabled=true;
+  try{await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/schedules/'+encodeURIComponent(del.dataset.scheduleRemove),{method:'DELETE'});notice('Schedule removed.','success');await loadSchedules();}catch(err){notice(err.message);del.disabled=false;}}
+});
+// ✏ Edit a schedule: checks, daily / weekly, day and hour.
+function syncScheduleEdit(){const f=$('schedEditFrequency').value;$('schedEditWeekday').hidden=f!=='WEEKLY';$('schedEditHour').hidden=f==='ON_PUSH';$('schedEditPushHint').hidden=f!=='ON_PUSH';}
+document.addEventListener('change',e=>{if(e.target.id==='schedEditFrequency')syncScheduleEdit();});
+document.addEventListener('click',async e=>{
+ const ed=e.target.closest('[data-schedule-edit]');
+ if(ed){const x=scheduleList.find(i=>String(i.id)===ed.dataset.scheduleEdit);if(!x)return;const d=$('scheduleEditDialog');d.dataset.id=x.id;
+  $('scheduleEditWhat').textContent=(x.repo_full_name||'')+' · '+scanTargetText({...x,commit_sha:null})+scanOptionsText(x.options);
+  for(const c of document.querySelectorAll('input[name="schedEditCheck"]'))c.checked=(x.checks||[]).includes(c.value);
+  $('schedEditFrequency').querySelector('[value=ON_PUSH]').disabled=x.target_type!=='BRANCH';
+  $('schedEditFrequency').value=x.frequency;$('schedEditWeekday').value=String(x.weekday??1);$('schedEditHour').value=String(x.hour??2);syncScheduleEdit();
+  $('scheduleEditError').hidden=true;openChildDialog('scheduleEditDialog','schedulesDialog');return;}
+ const d=$('scheduleEditDialog');if(!d?.open)return;
+ if(e.target.closest('[data-schedule-edit-cancel]')||e.target===d){d.close();return;}
+ const save=e.target.closest('[data-schedule-edit-save]');
+ if(save&&!save.disabled){save.disabled=true;$('scheduleEditError').hidden=true;
+  const checks=[...document.querySelectorAll('input[name="schedEditCheck"]:checked')].map(c=>c.value);
+  try{await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/schedules/'+encodeURIComponent(d.dataset.id),{method:'PUT',body:JSON.stringify({checks,frequency:$('schedEditFrequency').value,weekday:Number($('schedEditWeekday').value),hour:Number($('schedEditHour').value)})});
+   const toPush=$('schedEditFrequency').value==='ON_PUSH'&&scheduleList.find(i=>String(i.id)===d.dataset.id)?.frequency!=='ON_PUSH';
+   d.close();notice('Schedule changed.','success');await loadSchedules();if(toPush)openWebhook(d.dataset.id);}
+  catch(err){$('scheduleEditError').textContent=err.message;$('scheduleEditError').hidden=false;}finally{save.disabled=false;}}
+});
+// 🔗 Webhook of an "On every push" schedule: the address and secret to paste in GitHub / GitLab, with the steps.
+async function openWebhook(id){
+ const d=$('webhookDialog');$('webhookBody').innerHTML='<div class="tn-muted">Loading…</div>';openChildDialog('webhookDialog','schedulesDialog');
+ let w;try{w=await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/schedules/'+encodeURIComponent(id)+'/webhook');}catch(err){$('webhookBody').innerHTML='<div class="text-danger small">'+esc(err.message)+'</div>';return;}
+ const gl=String(w.provider).toLowerCase()==='gitlab';
+ const steps=String(w.provider).toLowerCase()==='git'?['If your Git server supports push webhooks, add one that calls the webhook address above on every push (GitHub-style signature with the secret above).','If it does not, nothing is needed: TestNexus checks the branch for new commits every '+w.checkMinutes+' minutes.']
+  :gl?['Open '+w.repo+' in GitLab → Settings → Webhooks → Add new webhook.','URL: paste the webhook address above.','Secret token: paste the secret above.','Trigger: tick Push events (branch filter: '+w.branch+', optional).','Click Add webhook, then Test → Push events.']
+  :['Open '+w.repo+' in GitHub → Settings → Webhooks → Add webhook.','Payload URL: paste the webhook address above.','Content type: application/json.','Secret: paste the secret above.','Which events: Just the push event. Keep Active ticked, then Add webhook.'];
+ $('webhookBody').innerHTML='<p class="tn-muted small mb-2">'+esc(w.repo+' · branch '+w.branch)+': every new commit pushed to this branch starts a scan.</p>'
+  +'<label class="form-label" for="webhookUrl">Webhook address</label><div class="tn-copy-row"><input id="webhookUrl" class="form-control form-control-sm" readonly value="'+esc(w.url)+'"><button type="button" class="btn btn-sm btn-outline-secondary" data-copy="webhookUrl">Copy</button></div>'
+  +'<label class="form-label mt-2" for="webhookSecret">Secret</label><div class="tn-copy-row"><input id="webhookSecret" class="form-control form-control-sm" type="password" readonly value="'+esc(w.secret)+'"><button type="button" class="btn btn-sm btn-outline-secondary" data-webhook-show>Show</button><button type="button" class="btn btn-sm btn-outline-secondary" data-copy="webhookSecret">Copy</button></div>'
+  +'<div class="tn-muted small">Keep the secret private: only GitHub / GitLab and TestNexus need it.</div>'
+  +'<span class="form-label d-block mt-2">Steps in '+(gl?'GitLab':String(w.provider).toLowerCase()==='git'?'your Git server':'GitHub')+'</span><ol class="tn-webhook-steps">'+steps.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol>'
+  +(w.relay?'<div class="tn-muted small mt-1">Sent through the smee.io relay (this server is local). '+(w.relay.connected?'<span class="tn-tag success">Relay connected</span>':'<span class="tn-tag warn">Relay not connected</span> '+esc(w.relay.error||''))+' If a webhook call is missed, TestNexus also checks the branch every '+esc(w.checkMinutes)+' minutes.</div>'
+   :w.local?'<div class="tn-webhook-note">This server address is local ('+esc(w.url.split('/api/')[0])+'), so '+(gl?'GitLab':'GitHub')+' cannot reach it. Until it runs on a public address, TestNexus checks the branch every '+esc(w.checkMinutes)+' minutes instead and scans each new commit.</div>'
+   :'<div class="tn-muted small mt-1">If a webhook call is missed, TestNexus also checks the branch every '+esc(w.checkMinutes)+' minutes.</div>')
+  +(w.schedulerOn?'':'<div class="tn-webhook-note">Scheduled scans are turned off on this server, so no scan starts here.</div>')
+  +'<div class="tn-muted small mt-2">'+(w.lastCallAt?'Last webhook call: '+esc(dateTime(w.lastCallAt)):'No webhook call received yet.')+(w.relay&&w.relay.secretMatched===false?' · the secret in '+(gl?'GitLab':'GitHub')+' does not match, but scans still start (TestNexus checks the branch itself).':'')+'</div>';
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-schedule-webhook]');if(b){openWebhook(b.dataset.scheduleWebhook);return;}
+ const d=$('webhookDialog');if(!d?.open)return;
+ if(e.target.closest('[data-webhook-close]')||e.target===d){d.close();return;}
+ if(e.target.closest('[data-webhook-show]')){const i=$('webhookSecret'),show=i.type==='password';i.type=show?'text':'password';e.target.closest('[data-webhook-show]').textContent=show?'Hide':'Show';return;}
+ const c=e.target.closest('[data-copy]');
+ if(c){const v=$(c.dataset.copy)?.value||'';try{await navigator.clipboard.writeText(v);notice('Copied.','success');}catch{const i=$(c.dataset.copy);const t=i.type;i.type='text';i.select();document.execCommand('copy');i.type=t;notice('Copied.','success');}}
+});
+// ---- Secret allowlist (Code scans tab): known test values and places the Secrets check skips ----
+async function loadAllowlist(){
+ let d;try{d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/secret-allowlist');}catch(err){$('allowlistRows').innerHTML='<tr><td colspan="5" class="tn-empty">'+esc(err.message)+'</td></tr>';return;}
+ const canEdit=['PROJECT_MANAGER','QA'].includes(state.context?.projectRole),items=d.items||[];allowlistItems=items;
+ $('allowlistCount').textContent=items.length;
+ $('allowlistRows').innerHTML=items.map(x=>'<tr><td>'+(x.kind==='PATH'?'File or folder':'Known test value')+'</td><td><code>'+esc(x.pattern)+'</code></td><td>'+esc(x.reason)+'</td>'+createdCell(x.created_by_name,x.created_at)
+  +'<td><span class="tn-icon-actions">'+(canEdit?actionIcon('edit','data-allowlist-edit="'+esc(x.id)+'"','Edit this entry')+actionIcon('remove','data-allowlist-remove="'+esc(x.id)+'"','Remove from the allowlist'):'<span class="tn-muted">—</span>')+'</span></td></tr>').join('')
+  ||'<tr><td colspan="5" class="tn-empty">Nothing skipped. Add test folders or known test values that are not real secrets.</td></tr>';
+}
+let allowlistItems=[];
+function allowlistHint(){const v=$('allowlistKind').value==='VALUE';$('allowlistPattern').placeholder=v?'^test-password-123$':'^test/fixtures/';$('allowlistHint').textContent=v?'A regular expression for a known NOT-secret test value, e.g. ^test-password-123$':'A regular expression on the file path, e.g. ^test/fixtures/ or ^docs/examples/';}
+function closeAllowlist(){const d=$('allowlistDialog');if(d.open)d.close();}
+document.addEventListener('change',e=>{if(e.target.id==='allowlistKind')allowlistHint();});
+document.addEventListener('click',async e=>{
+ const ed=e.target.closest('[data-allowlist-edit]');
+ if(ed){const x=allowlistItems.find(i=>String(i.id)===ed.dataset.allowlistEdit);if(!x)return;
+  $('allowlistDialog').dataset.editId=x.id;$('allowlistDialogTitle').textContent='Edit secret allowlist entry';$('allowlistSave').textContent='Save';
+  $('allowlistKind').value=x.kind;allowlistHint();$('allowlistPattern').value=x.pattern;$('allowlistReason').value=x.reason;$('allowlistError').hidden=true;openChildDialog('allowlistDialog','secretAllowlistDialog');$('allowlistPattern').focus();return;}
+ if(e.target.closest('#allowlistAdd')){delete $('allowlistDialog').dataset.editId;$('allowlistDialogTitle').textContent='Add to secret allowlist';$('allowlistSave').textContent='Add';$('allowlistKind').value='PATH';$('allowlistPattern').value='';$('allowlistReason').value='';$('allowlistError').hidden=true;allowlistHint();openChildDialog('allowlistDialog','secretAllowlistDialog');$('allowlistPattern').focus();return;}
+ if(e.target.closest('[data-allowlist-cancel]')||e.target===$('allowlistDialog')){closeAllowlist();return;}
+ const save=e.target.closest('[data-allowlist-save]');
+ if(save&&!save.disabled){save.disabled=true;$('allowlistError').hidden=true;
+  const editId=$('allowlistDialog').dataset.editId;
+  try{await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/secret-allowlist'+(editId?'/'+encodeURIComponent(editId):''),{method:editId?'PUT':'POST',body:JSON.stringify({kind:$('allowlistKind').value,pattern:$('allowlistPattern').value.trim(),reason:$('allowlistReason').value.trim()})});closeAllowlist();notice(editId?'Allowlist entry changed. It is used from the next scan.':'Added to the secret allowlist. It is used from the next scan.','success');await loadAllowlist();}
+  catch(err){$('allowlistError').textContent=err.message;$('allowlistError').hidden=false;}finally{save.disabled=false;}return;}
+ const rm=e.target.closest('[data-allowlist-remove]');
+ if(rm){if(!confirm('Remove this from the secret allowlist? From the next scan its places are checked again.'))return;rm.disabled=true;
+  try{await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/secret-allowlist/'+encodeURIComponent(rm.dataset.allowlistRemove),{method:'DELETE'});notice('Removed from the secret allowlist.','success');await loadAllowlist();}catch(err){notice(err.message);rm.disabled=false;}}
+});
 function newScanError(m){const el=$('newScanError');el.textContent=m||'';el.classList.toggle('d-none',!m);}
 async function loadNewScanTargets(){
  const repoId=$('newScanRepo').value,type=$('newScanType').value,input=$('newScanTarget'),hint=$('newScanHint');
@@ -770,11 +1015,36 @@ document.addEventListener('click',e=>{
  if($('scanCreate').dataset.blocked){notice($('scanCreate').dataset.blocked);return;}
  $('newScanForm').reset();newScanError('');
  $('newScanRepo').innerHTML=repoList.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.repo_full_name)+'</option>').join('');
- $('newScanType').value='BRANCH';
+ $('newScanType').value='BRANCH';syncNewScanOptions();
  bootstrap.Modal.getOrCreateInstance($('newScanModal')).show();
+ loadCheckStatus();
  loadNewScanTargets();
 });
-document.addEventListener('change',e=>{if(e.target.id==='newScanRepo'||e.target.id==='newScanType')loadNewScanTargets();});
+document.addEventListener('change',e=>{if(e.target.id==='newScanRepo'||e.target.id==='newScanType')loadNewScanTargets();if(['newScanType','newScanRepeat','newScanHistory'].includes(e.target.id)||e.target.name==='newScanScope')syncNewScanOptions();});
+// Next to each check in + New scan: "ready", or "not available" (unticked and greyed out, reason on hover).
+// The server only says which checks can run, never the scanner tool names.
+async function loadCheckStatus(){
+ const boxes=[...document.querySelectorAll('input[name="newScanCheck"]')];
+ for(const b of boxes){const l=b.closest('label');let t=l.querySelector('.tn-check-status');if(!t){t=document.createElement('span');t.className='tn-check-status';l.appendChild(t);}t.className='tn-check-status';t.textContent='checking…';t.removeAttribute('title');b.disabled=false;l.classList.remove('tn-check-off');}
+ let d;try{d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/check-status');}catch{for(const b of boxes)b.closest('label').querySelector('.tn-check-status').textContent='';return;}
+ for(const b of boxes){
+  const s=(d.checks||[]).find(c=>c.check===b.value),l=b.closest('label'),t=l.querySelector('.tn-check-status');
+  if(!s){t.textContent='';continue;}
+  if(s.ok){t.classList.add('ok');t.textContent='ready';if(s.note)t.title=s.note;}
+  else{t.classList.add('off');t.textContent='not available on this server';t.title=s.note||'';b.checked=false;b.disabled=true;l.classList.add('tn-check-off');l.title=s.note||'';}
+ }
+}
+// New scan options: the base field only for "only changed files"; hour / day only when repeating; a pull request cannot repeat.
+function syncNewScanOptions(){
+ const changed=document.querySelector('input[name="newScanScope"]:checked')?.value==='CHANGED',pr=$('newScanType').value==='PULL_REQUEST';
+ $('newScanBase').disabled=!changed;if(!changed)$('newScanBase').value='';$('newScanBaseHint').hidden=!changed||!pr;
+ $('newScanHistoryDepth').disabled=!$('newScanHistory').checked;
+ const branch=$('newScanType').value==='BRANCH';
+ const rep=$('newScanRepeat');rep.querySelector('[value=DAILY]').disabled=pr;rep.querySelector('[value=WEEKLY]').disabled=pr;rep.querySelector('[value=ON_PUSH]').disabled=!branch;
+ if(pr||(!branch&&rep.value==='ON_PUSH'))rep.value='ONCE';
+ $('newScanHour').hidden=['ONCE','ON_PUSH'].includes(rep.value);$('newScanWeekday').hidden=rep.value!=='WEEKLY';$('newScanRepeatHint').hidden=rep.value==='ONCE';
+ $('newScanRepeatHint').textContent=rep.value==='ON_PUSH'?'Starts now, then again on every new commit pushed to this branch (GitHub / GitLab webhook; the branch is also checked every few minutes).':'Starts now, then repeats at the chosen time (server time). Branches and commits only.';
+}
 document.addEventListener('submit',async e=>{
  if(e.target.id!=='newScanForm')return;e.preventDefault();newScanError('');
  const type=$('newScanType').value,target=window.TNPick.value($('newScanTarget'));
@@ -783,11 +1053,21 @@ document.addEventListener('submit',async e=>{
  if(target===null||(!target&&type!=='BRANCH')){newScanError('Choose a '+(type==='PULL_REQUEST'?prWords(prRepo?.provider).one:type==='COMMIT'?'commit':'branch')+' from the list.');return;}
  if(!checks.length){newScanError('Tick at least one check.');return;}
  const repo=repoList.find(r=>String(r.id)===String($('newScanRepo').value));
+ const options={};
+ if($('newScanHistory').checked){options.history=true;options.historyDepth=Number($('newScanHistoryDepth').value||200);}
+ if(document.querySelector('input[name="newScanScope"]:checked')?.value==='CHANGED'){options.scope='CHANGED';options.base=$('newScanBase').value.trim();if(!options.base&&type!=='PULL_REQUEST'){newScanError('Write the base branch or commit to compare with.');return;}}
+ const repeat=$('newScanRepeat').value;
  const btn=$('newScanStart');btn.disabled=true;btn.title='Starting…';
  try{
-  await startScan({repositoryId:repo.id,targetType:type,target:target||repo.default_branch||'main',checks},repo.repo_full_name);
+  const scanTarget=target||repo.default_branch||'main';
+  // Repeat: save the schedule first (a wrong choice stops here), then start the first scan now.
+  let made=null;
+  if(repeat!=='ONCE')made=await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/schedules',{method:'POST',body:JSON.stringify({repositoryId:repo.id,targetType:type,target:scanTarget,checks,options,frequency:repeat,hour:Number($('newScanHour').value),weekday:Number($('newScanWeekday').value)})});
+  await startScan({repositoryId:repo.id,targetType:type,target:scanTarget,checks,options},repo.repo_full_name);
   bootstrap.Modal.getOrCreateInstance($('newScanModal')).hide();
   await loadScansTab();
+  // On every push: show the webhook address and secret to add in GitHub / GitLab (inside Schedules).
+  if(made?.onPush){await loadSchedules().catch(()=>{});const sd=$('schedulesDialog');if(!sd.open)sd.showModal();openWebhook(made.id);}
  }catch(err){newScanError(err.message);}finally{btn.disabled=false;btn.title='Start scan';}
 });
 // AI learning tab: Local (this project's learnings) or Global (shared by all projects).
@@ -799,7 +1079,8 @@ function renderLearning(list){
  $('repairMemoryList').innerHTML=list.map(r=>{
   const own=String(r.project_id)===String(state.projectId),isGlobal=r.scope==='GLOBAL';
   const scope='<span class="tn-scope '+(isGlobal?'global':'project')+'">'+(isGlobal?'Global':'Local')+'</span>'+(global&&!own&&r.project_name?'<div class="tn-muted">from '+esc(r.project_name)+'</div>':'');
-  const action=own&&canEdit?'<button type="button" class="btn btn-outline-primary tn-btn tn-btn-sm" data-learning-scope="'+esc(r.id)+'" data-to="'+(isGlobal?'PROJECT':'GLOBAL')+'">'+(isGlobal?'Make local':'Make global')+'</button>':'<span class="tn-muted">—</span>';
+  // Same icon buttons as the other tables: 🌐 Make global / 🏠 Make local.
+  const action=own&&canEdit?'<span class="tn-icon-actions">'+actionIcon(isGlobal?'home':'globe','data-learning-scope="'+esc(r.id)+'" data-to="'+(isGlobal?'PROJECT':'GLOBAL')+'"',isGlobal?'Make local: only this project can see this learning':'Make global: all projects can see this learning')+'</span>':'<span class="tn-muted">—</span>';
   return '<tr><td><strong>'+esc(r.recommendation?.title||'Recommended improvement')+'</strong><div class="tn-muted">'+esc(r.recommendation?.summary||'Review this improvement before use.')+'</div></td><td>'+esc(r.page_path||'—')+'</td><td>'+scope+'</td><td data-sort="'+esc(r.verified_at||'')+'">'+esc(dateTime(r.verified_at))+'</td><td>'+esc(r.success_count??0)+'</td>'+createdCell(r.created_by_name,r.created_at)+updatedCell(r.updated_by_name,r.updated_at,r.created_by_name,r.created_at)+'<td>'+action+'</td></tr>';
  }).join('')||'<tr><td colspan="8" class="tn-empty">'+(global?'No global learnings yet. A learning becomes global when someone marks it "Make global".':'No local learnings for this project yet. They appear after a repaired test passes its re-run.')+'</td></tr>';
 }
@@ -842,7 +1123,7 @@ function personCell(name,when){
  return '<span class="tn-who">'+(name?esc(name):'<span class="tn-muted">Not recorded</span>')+'</span><div class="tn-when">'+esc(dateTime(when))+'</div>';
 }
 function statusTag(s){const x=String(s||'PENDING');const c=x==='COMPLETED'?'success':x==='ON_HOLD'?'warn':x==='PENDING'?'':'danger';return '<span class="tn-tag '+c+'">'+esc(x.replaceAll('_',' '))+'</span>';}
-const detailViews=new Set(['details','stories','inventory','audit','learning','executions','tasks','team','attachments','environments','source','scans','scan','run']);
+const detailViews=new Set(['details','stories','inventory','audit','learning','executions','tasks','team','attachments','environments','source','scans','scan','run','security','secreport']);
 const regularViews=new Set(['overview','projects','reports','users','teams']);
 function show(view,historyMode='push'){
  if(!regularViews.has(view)&&!detailViews.has(view))view='projects';
@@ -853,13 +1134,13 @@ function show(view,historyMode='push'){
  $('projectDetailTabs').classList.toggle('d-none',!inDetails);
  document.querySelectorAll('[data-view]').forEach(el=>{
   const tab=!!el.closest('#projectDetailTabs');
-  const active=el.dataset.view===view||(view==='run'&&el.dataset.view==='executions')||(view==='scan'&&el.dataset.view==='scans')||(!tab&&inDetails&&el.dataset.view==='projects'&&!!el.closest('.tn-top'));
+  const active=el.dataset.view===view||(view==='run'&&el.dataset.view==='executions')||(view==='scan'&&el.dataset.view==='scans')||(view==='secreport'&&el.dataset.view==='security')||(!tab&&inDetails&&el.dataset.view==='projects'&&!!el.closest('.tn-top'));
   el.classList.toggle('active',active);
   if(tab){el.setAttribute('aria-selected',String(active));el.tabIndex=active?0:-1;}
   else if(active)el.setAttribute('aria-current','page');
   else el.removeAttribute('aria-current');
  });
- const labels={teams:'Teams',run:'Run details',scan:'Scan details',environments:'Project environments',source:'Project source code',scans:'Project code scans',overview:'Home',projects:'Projects',users:'Administration',details:'Project context & scope',stories:'Project stories',tasks:'Project tasks',reports:'Test reports & evidence',executions:'Project runs & reports',inventory:'Project test cases',audit:'Project audit',learning:'Project AI learning',team:'Project team',attachments:'Project attachments'};
+ const labels={teams:'Teams',run:'Run details',secreport:'Security report',scan:'Scan details',environments:'Project environments',source:'Project source code',scans:'Project code scans',security:'Project security findings',overview:'Home',projects:'Projects',users:'Administration',details:'Project context & scope',stories:'Project stories',tasks:'Project tasks',reports:'Test reports & evidence',executions:'Project runs & reports',inventory:'Project test cases',audit:'Project audit',learning:'Project AI learning',team:'Project team',attachments:'Project attachments'};
  const project=state.context?.project;
  if(inDetails&&project){
   // Project pages: the project's name is the title, with its key facts underneath.
@@ -884,6 +1165,8 @@ function show(view,historyMode='push'){
  if(view==='users')loadUsers().catch(e=>notice(e.message));
  if(view==='source'&&state.projectId)loadRepos().catch(()=>{});
  if(view==='scans'&&state.projectId)loadScansTab().catch(()=>{});
+ if(view==='security'&&state.projectId)loadSecurityTab().catch(e=>notice(e.message));
+ if(view==='secreport'&&state.projectId)openSecReport();
  if(view==='team'&&state.projectId)loadTeams().catch(e=>notice(e.message));
  if(view==='teams')loadCompanyTeams().catch(e=>notice(e.message));
  if(view==='environments'&&state.projectId)loadEnvironments().catch(e=>notice(e.message));
@@ -892,7 +1175,7 @@ function show(view,historyMode='push'){
  const startCardShown=view==='details'&&$('projectStartCard')&&!$('projectStartCard').hidden;
  // Start Testing lives only on Context & scope (its card there); the header button is a fallback for when that card is hidden.
  for(const el of document.querySelectorAll('.tn-page-actions [data-start-project]'))el.hidden=view!=='details'||startCardShown;
- const path=inDetails?(view==='run'&&state.runId?'/workspace.html?projectId='+encodeURIComponent(state.projectId)+'&runId='+encodeURIComponent(state.runId)+'#run':view==='scan'&&state.scanId?'/workspace.html?projectId='+encodeURIComponent(state.projectId)+'&scanId='+encodeURIComponent(state.scanId)+'#scan':projectRoute(state.projectId,view)):'/workspace.html#'+view;
+ const path=inDetails?(view==='run'&&state.runId?'/workspace.html?projectId='+encodeURIComponent(state.projectId)+'&runId='+encodeURIComponent(state.runId)+'#run':view==='scan'&&state.scanId?'/workspace.html?projectId='+encodeURIComponent(state.projectId)+'&scanId='+encodeURIComponent(state.scanId)+(state.scanAttempt?'&attempt='+encodeURIComponent(state.scanAttempt):'')+'#scan':projectRoute(state.projectId,view)):'/workspace.html#'+view;
  if(historyMode!=='none'&&window.location.pathname+window.location.search+window.location.hash!==path){
   if(historyMode==='replace')window.history.replaceState(null,'',path);
   else window.history.pushState(null,'',path);
@@ -914,6 +1197,7 @@ async function routeFromUrl(){
  const requested=new URLSearchParams(window.location.search).get('projectId');
  state.runId=new URLSearchParams(window.location.search).get('runId')||state.runId||'';
  state.scanId=new URLSearchParams(window.location.search).get('scanId')||state.scanId||'';
+ state.scanAttempt=Number(new URLSearchParams(window.location.search).get('attempt'))||null;
  const fragment=window.location.hash.replace('#','');
  const view=fragment||(requested?'details':'projects');
  if(detailViews.has(view)||requested&&(!fragment||fragment==='details')){
@@ -1010,13 +1294,14 @@ const STORY_TYPE_LABELS={FUNCTIONAL:'Functional',CODE_SAST:'SAST',CODE_SECRETS:'
 const branchCache={};
 // Story type: Functional OR Code Intelligence (radio); under Code Intelligence its checks are tick boxes.
 function storyTypeChecks(){return [...document.querySelectorAll('#storyTypePick input[name="storyTypes"]')];}
-// Story type: Functional (website tests) OR Code Intelligence (code scan only) — radio.
+// Story type: Functional (website tests), Security testing (library security tests) OR Code Intelligence (code scan only) — radio.
 function storyKind(){return document.querySelector('#storyTypePick input[name="storyKind"]:checked')?.value||'FUNCTIONAL';}
 // target: {type:'PULL_REQUEST'|'BRANCH'|'COMMIT', value} — what the story's code scan runs on.
-function setStoryTypes(types,target){
+function setStoryTypes(types,target,security=null){
  const list=Array.isArray(types)&&types.length?types:['FUNCTIONAL'];
- const code=list.some(t=>String(t).startsWith('CODE_'));
- for(const r of document.querySelectorAll('#storyTypePick input[name="storyKind"]'))r.checked=r.value===(code?'CODE':'FUNCTIONAL');
+ const code=list.some(t=>String(t).startsWith('CODE_')),secStory=list.includes('SECURITY');
+ for(const r of document.querySelectorAll('#storyTypePick input[name="storyKind"]'))r.checked=r.value===(code?'CODE':secStory?'SECURITY':'FUNCTIONAL');
+ storySecurityWanted=security?.scenarios||[];storySecurityRoleWanted=security?.role||'';storySecurityList=null;$('storySecurityTargets').value=(security?.targets||[]).join('\n');renderStorySecurityChecks();
  for(const c of storyTypeChecks())c.checked=code&&list.includes(c.value);
  $('storyTargetType').value=target?.type||'PULL_REQUEST';
  $('storyRepo').dataset.wanted=target?.repo||'';$('storyRepo').value=''; // a new story starts on the newest repository
@@ -1024,11 +1309,127 @@ function setStoryTypes(types,target){
  $('storyCodeBranch').dataset.wantedType=$('storyTargetType').value;
  syncStoryType();
 }
+// Security story: the library scenarios as tick boxes (the ticked ones are kept when the list is drawn again).
+let storySecurityWanted=[],storySecurityList=null,storySecurityRoleWanted='';
+// Access-control tests (AUTHZ-…): "Log in as" lists the roles of the story environment's test users (no passwords).
+async function renderStorySecurityRole(){
+ const wrap=$('storySecurityRoleWrap'),sel=$('storySecurityRole');if(!wrap||!sel)return;
+ const ticked=[...document.querySelectorAll('input[name="storySecurityScenario"]:checked')].map(c=>c.value),need=ticked.some(v=>/^AUTHZ-|^BIZ-|^(API-001|XSS-001|CSRF-001|METHOD-001|MASS-001|UPLOAD-001|SESS-001|TOKEN-001|VALID-001|PAGE-001|PARAM-001|SCHEMA-001|XSS-002|XSS-003|CSRF-002|SESS-002|SESS-003)$/.test(v)),required=ticked.some(v=>/^AUTHZ-|^BIZ-|^(MASS-001|SESS-001|TOKEN-001|SESS-002|SESS-003)$/.test(v));
+ const lab=document.querySelector('label[for="storySecurityRole"]');if(lab)lab.textContent='Log in as (role)'+(required?' *':' (optional)');
+ wrap.hidden=!need;if(!need)return;
+ const keep=sel.value||storySecurityRoleWanted,envId=$('storyEnvironment')?.value;
+ let envs=[];try{envs=(await api('/api/projects/'+encodeURIComponent(requireProject())+'/environments')).environments||[];}catch{}
+ const env=envs.find(e=>String(e.id)===String(envId))||envs.find(e=>e.is_default)||envs[0];
+ const roles=[...new Set((env?.test_users||[]).filter(u=>u.role&&(u.hasPassword||u.hasToken)).map(u=>u.role))];
+ sel.innerHTML='<option value="">Choose a role…</option>'+roles.map(r=>'<option'+(r===keep?' selected':'')+'>'+esc(r)+'</option>').join('');
+ if(!roles.length)sel.innerHTML='<option value="">No test users with a password or API token on '+esc(env?.name||'this environment')+' (Environments → test users)</option>';
+}
+// The library tests grouped by area (a custom test goes to the group of the test it is based on); tests that change data
+// or send many requests carry a warning mark (they run only with "Allow tests that change or delete data").
+const SEC_GROUPS=[['Login & session',/^(AUTH|SESS|TLS)-/],['Access control',/^(AUTHZ|METHOD|MASS)-/],['API',/^(API|RATE|TOKEN|VALID|PAGE|PARAM|SCHEMA)-/],['Business logic',/^(BIZ-|RULE)/],['Injection & input',/^(XSS|SQLI|REDIR|PATH|CSRF|UPLOAD|CMDI|SSTI|NOSQL|SSRF|XXE|CORS)-/]];
+const SEC_CHANGING={'RULE':'changes data','BIZ-001':'changes data','BIZ-002':'changes data','BIZ-003':'changes data','BIZ-004':'changes data','METHOD-001':'changes data','MASS-001':'changes data','UPLOAD-001':'changes data','RATE-001':'many requests','VALID-001':'changes data','XXE-001':'changes data','XSS-003':'changes data','CSRF-002':'changes data'};
+const secGroupOf=x=>{const key=x.base_check||x.id;const g=SEC_GROUPS.find(([,re])=>re.test(key));return g?g[0]:'Other';};
+function storySecurityGroups(list){
+ const groupOf=secGroupOf;
+ const names=[...SEC_GROUPS.map(g=>g[0]),'Other'];
+ return names.map(name=>{
+  const rows=list.filter(x=>groupOf(x)===name);if(!rows.length)return '';
+  return '<div class="tn-sec-group-title">'+esc(name)+'</div>'+rows.map(x=>{const warn=SEC_CHANGING[x.base_check||x.id];
+   return '<label><input type="checkbox" name="storySecurityScenario" value="'+esc(x.id)+'"'+(storySecurityWanted.includes(x.id)?' checked':'')+'> <span class="tn-sec-id">'+esc(x.id)+'</span> <span class="tn-muted">'+esc(x.title)+(x.custom?' (custom)':'')+'</span>'
+    +(warn?' <span class="tn-sec-warn" title="Runs only when the environment allows tests that change or delete data">⚠ '+esc(warn)+'</span>':'')+'</label>';}).join('');
+ }).join('');
+}
+// Story → Security tests: the chosen tests as tags (× removes one); "Choose tests…" opens the picker as a child popup
+// (the story popup is hidden while it is open and comes back after Use / Cancel, with everything typed kept).
+function storySecurityTicked(){return [...document.querySelectorAll('input[name="storySecurityScenario"]:checked')].map(c=>c.value);}
+// Business rules for all projects use [names]; the story gives its own website's request for each name.
+function storyRuleNames(){
+ const box=$('storyRuleNames');if(!box)return;
+ const rules=(storySecurityList||[]).filter(x=>x.base_check==='RULE'&&storySecurityTicked().includes(x.id));
+ const need=[...new Set(rules.flatMap(x=>(x.default_targets||[]).map(l=>(String(l).trim().match(/\[([^\]]{1,60})\]\s*$/)||[])[1]).filter(Boolean).map(n=>n.trim())))];
+ if(!need.length){box.hidden=true;box.innerHTML='';return;}
+ const given=new Set($('storySecurityTargets').value.split(/\r?\n/).map(l=>(l.trim().match(/^\[([^\]]{1,60})\]\s*=\s*\S/)||[])[1]).filter(Boolean).map(n=>n.trim().toLowerCase()));
+ const miss=need.filter(n=>!given.has(n.toLowerCase()));
+ box.hidden=false;
+ box.innerHTML='Business rule needs: '+need.map(n=>given.has(n.toLowerCase())?esc('['+n+']')+' <span class="text-success">✓</span>':'<span class="text-danger">'+esc('['+n+']')+' ⚠</span>').join(', ')
+  +(miss.length?'<div class="tn-muted">Add a line for each, with your website\'s request, e.g. <code>'+esc('['+miss[0]+'] = POST /api/…')+'</code></div>':'');
+}
+$('storySecurityTargets')?.addEventListener('input',storyRuleNames);
+function renderStorySecurityPicked(){
+ const box=$('storySecurityPicked');if(!box)return;
+ const ids=storySecurityTicked(),title=id=>(storySecurityList||[]).find(x=>x.id===id)?.title||'';
+ setTimeout(storyRuleNames,0);
+ box.innerHTML=ids.length?ids.map(id=>'<span class="tn-sec-chip" title="'+esc(title(id))+'">'+esc(id)+(SEC_CHANGING[id]?' ⚠':'')+'<button type="button" data-sec-unpick="'+esc(id)+'" aria-label="Remove '+esc(id)+'">×</button></span>').join('')+'<span class="tn-muted small">'+ids.length+' selected</span>':'<span class="tn-muted small">No tests chosen yet.</span>';
+}
+function setStorySecurityTicks(ids){
+ for(const c of document.querySelectorAll('input[name="storySecurityScenario"]'))c.checked=ids.includes(c.value);
+ storySecurityWanted=[...ids];syncStoryType();
+}
+// Picker popup (sir: table with a group column): one row per test, filter by text and group; clicking a row ticks it.
+function secPickTable(list){
+ const order=[...SEC_GROUPS.map(g=>g[0]),'Other'],rows=[...list].sort((a,b)=>order.indexOf(secGroupOf(a))-order.indexOf(secGroupOf(b))||String(a.id).localeCompare(String(b.id)));
+ return '<table class="table tn-table tn-sec-pick-table"><thead><tr><th class="tn-sec-pick-tick"></th><th>Test</th><th>What it checks</th><th>Group</th><th>Note</th></tr></thead><tbody>'+rows.map(x=>{const warn=SEC_CHANGING[x.base_check||x.id],g=secGroupOf(x);
+  return '<tr data-group="'+esc(g)+'"><td class="tn-sec-pick-tick"><input type="checkbox" name="secPick" value="'+esc(x.id)+'" aria-label="'+esc(x.id)+'"></td><td class="tn-sec-id">'+esc(x.id)+'</td><td>'+esc(x.title)+(x.base_check==='RULE'?' <span class="tn-muted">('+(x.scope==='ALL'?'business rule, all projects':'business rule')+')</span>':x.custom?' <span class="tn-muted">(custom)</span>':'')+'</td><td class="tn-sec-pick-nowrap">'+esc(g)+'</td><td class="tn-sec-pick-nowrap">'+(warn?'<span class="tn-sec-warn" title="Runs only when the environment allows tests that change or delete data">⚠ '+esc(warn)+'</span>':'')+'</td></tr>';}).join('')
+  +'</tbody></table><div class="tn-muted small px-2 py-3" id="secPickNone" hidden>No test matches the search.</div>';
+}
+function secPickFilter(){
+ const q=$('secPickSearch').value.trim().toLowerCase(),g=$('secPickGroup').value;let shown=0;
+ for(const tr of $('secPickList').querySelectorAll('tbody tr')){tr.hidden=(!!q&&!tr.textContent.toLowerCase().includes(q))||(!!g&&tr.dataset.group!==g);if(!tr.hidden)shown++;}
+ const none=$('secPickNone');if(none)none.hidden=shown>0;
+}
+function openSecPicker(){
+ const list=$('secPickList');if(!list)return;
+ if(!storySecurityList){renderStorySecurityChecks();setTimeout(()=>{if(storySecurityList)openSecPicker();},800);return;}
+ const keep=storySecurityTicked();
+ list.innerHTML=secPickTable(storySecurityList);
+ const groups=[...SEC_GROUPS.map(g=>g[0]),'Other'].filter(n=>storySecurityList.some(x=>secGroupOf(x)===n));
+ $('secPickGroup').innerHTML='<option value="">All groups</option>'+groups.map(n=>'<option>'+esc(n)+'</option>').join('');
+ for(const c of list.querySelectorAll('input[name="secPick"]'))c.checked=keep.includes(c.value);
+ $('secPickSearch').value='';$('secPickGroup').value='';secPickFilter();secPickCount();
+ bootstrap.Modal.getOrCreateInstance($('storyModal')).hide();
+ $('secPickDialog').showModal();$('secPickSearch').focus();
+}
+function secPickCount(){const n=$('secPickList').querySelectorAll('input[name="secPick"]:checked').length;$('secPickUse').textContent=n?'Use '+n+' test'+(n===1?'':'s'):'Use tests';}
+function closeSecPicker(use){
+ if(use)setStorySecurityTicks([...$('secPickList').querySelectorAll('input[name="secPick"]:checked')].map(c=>c.value));
+ const d=$('secPickDialog');if(d.open)d.close();
+ bootstrap.Modal.getOrCreateInstance($('storyModal')).show();
+}
+document.addEventListener('click',e=>{
+ if(e.target.closest('#storySecurityChoose')){openSecPicker();return;}
+ const un=e.target.closest('[data-sec-unpick]');if(un){setStorySecurityTicks(storySecurityTicked().filter(id=>id!==un.dataset.secUnpick));return;}
+ const b=e.target.closest('[data-sec-pick]');if(b){closeSecPicker(b.dataset.secPick==='use');return;}
+ const tr=e.target.closest('.tn-sec-pick-table tbody tr');if(tr&&e.target.name!=='secPick'){const c=tr.querySelector('input[name="secPick"]');if(c){c.checked=!c.checked;secPickCount();}}
+});
+$('secPickDialog')?.addEventListener('cancel',e=>{e.preventDefault();closeSecPicker(false);});
+document.addEventListener('change',e=>{if(e.target.name==='secPick')secPickCount();});
+$('secPickSearch')?.addEventListener('input',secPickFilter);
+$('secPickGroup')?.addEventListener('change',secPickFilter);
+function renderStorySecurityChecks(){
+ const box=$('storySecurityChecks');if(!box)return;
+ const done=list=>{box.innerHTML=storySecurityGroups(list)||'<span class="tn-muted small">No security scenarios in the library.</span>';syncStoryType();};
+ if(storySecurityList)return done(storySecurityList);
+ box.innerHTML='<span class="tn-muted small">Loading security tests…</span>';
+ api('/api/projects/'+encodeURIComponent(requireProject())+'/security/scenarios').then(d=>{storySecurityList=d.scenarios||[];done(storySecurityList);}).catch(()=>{box.innerHTML='<span class="text-danger small">Could not load the security tests.</span>';});
+}
 function syncStoryType(){
- const code=storyKind()==='CODE',checks=storyTypeChecks(),on=checks.filter(c=>c.checked);
+ const code=storyKind()==='CODE',secStory=storyKind()==='SECURITY',checks=storyTypeChecks(),on=checks.filter(c=>c.checked);
+ $('storySecurityField').hidden=!secStory;
+ renderStorySecurityPicked();
+ if(secStory)renderStorySecurityRole();
  for(const c of checks)c.disabled=!code; // code checks only count for a Code Intelligence story
- $('storyTypeSummary').textContent=!code?'Functional':on.length===checks.length?'Code Intelligence (all)':on.length?'Code Intelligence: '+on.map(c=>STORY_TYPE_LABELS[c.value]).join(', '):'Code Intelligence: tick at least one check';
+ const secOn=[...document.querySelectorAll('input[name="storySecurityScenario"]:checked')].map(c=>c.value);
+ $('storyTypeSummary').textContent=secStory?(secOn.length?'Security testing: '+secOn.join(', '):'Security testing: tick at least one test'):!code?'Functional':on.length===checks.length?'Code Intelligence (all)':on.length?'Code Intelligence: '+on.map(c=>STORY_TYPE_LABELS[c.value]).join(', '):'Code Intelligence: tick at least one check';
  $('storyBranchField').hidden=!code;
+ // Only the fields of the chosen type: website-testing parts (known pages, page scope, the testing note, Test Studio button)
+ // and acceptance criteria are hidden for a code scan or security story (their ticked checks decide pass / fail).
+ for(const id of ['storyPagesRow','storyFunctionalNote','storyLaunch','storyAcceptField']){const e=$(id);if(e)e.hidden=code||secStory;}
+ if($('storyFormTag'))$('storyFormTag').textContent=code?'Code scan':secStory?'Security testing':'AI-first testing';
+ // Header (new story only; an edit keeps "Edit story · ST-…"), main box label and placeholder follow the type.
+ if(!$('storyId')?.value)$('storyFormTitle').textContent=code?'Write code scan story':secStory?'Write security story':'Write business story';
+ const label=code?'What the code change does':secStory?'What must stay secure':'Business user story',box=$('storyForm')?.elements.namedItem('story');
+ if($('storyTextLabel'))$('storyTextLabel').textContent=label+' *';
+ if(box){box.setAttribute('aria-label',label);box.placeholder=code?'As the shop owner, I want the SEO changes to be safe, so that search engines find the shop without opening security holes.':secStory?'Customers must only see their own invoices: the invoice pages and APIs need a login and a valid token.':'As a customer, I want to sign in so that I can view my account...';}
  // The story's ⛶ Scan: on when code scanning is enabled and the story is saved (re-applied after the form's permission switch).
  syncStoryScanButton();
  if(code)loadStoryTargets();
@@ -1037,7 +1438,8 @@ function syncStoryType(){
 const TARGET_HINTS={PULL_REQUEST:'Pull requests (open first)',BRANCH:'Branches',COMMIT:'Recent commits of the default branch'};
 // "Pull request" on GitHub, "Merge request" on GitLab — same choice, the provider's own word.
 function prWords(provider){return provider==='gitlab'?{one:'merge request',many:'merge requests',One:'Merge request',Many:'Merge requests',mark:'!'}:{one:'pull request',many:'pull requests',One:'Pull request',Many:'Pull requests',mark:'#'};}
-function setPrOption(select,provider){const o=select?.querySelector('option[value="PULL_REQUEST"]');if(o)o.textContent=prWords(provider).One;}
+// Other Git servers have no pull requests (a feature of the hosting site, not of git): the choice is turned off.
+function setPrOption(select,provider){const o=select?.querySelector('option[value="PULL_REQUEST"]');if(!o)return;o.textContent=prWords(provider).One+(provider==='git'?' (not available)':'');o.disabled=provider==='git';if(o.disabled&&select.value==='PULL_REQUEST'){select.value='BRANCH';select.dispatchEvent(new Event('change',{bubbles:true}));}}
 // Story → Repository: a project can link GitHub and GitLab repositories, so the story says which one it scans.
 // The list shows the linked (enabled) repositories, newest first; the story's saved one is chosen when editing.
 let storyRepoList=null;
@@ -1045,7 +1447,7 @@ async function loadStoryRepos(){
  const sel=$('storyRepo');
  if(!storyRepoList)storyRepoList=((await api('/api/projects/'+encodeURIComponent(requireProject())+'/repositories')).repositories||[]).filter(r=>r.source_enabled!==false);
  const keep=sel.dataset.wanted||sel.value;
- sel.innerHTML=storyRepoList.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.repo_full_name)+' · '+(r.provider==='gitlab'?'GitLab':'GitHub')+'</option>').join('');
+ sel.innerHTML=storyRepoList.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.repo_full_name)+' · '+providerName(r)+'</option>').join('');
  if(keep&&storyRepoList.some(r=>String(r.id)===String(keep)))sel.value=keep;
  sel.dataset.wanted='';sel.hidden=!storyRepoList.length;
 }
@@ -1080,6 +1482,7 @@ function storyTypeTags(x){
  // Functional as its own tag; the Code Intelligence checks together in one tag (branch on hover).
  const code=types.filter(t=>t.startsWith('CODE_')).map(t=>STORY_TYPE_LABELS[t]||t);
  return '<div class="tn-story-types">'+(types.includes('FUNCTIONAL')?'<span class="tn-tag">Functional</span>':'')
+  +(types.includes('SECURITY')?'<span class="tn-tag tn-tag-code" title="Security tests: '+esc((x.security_scenarios||[]).join(', ')+((x.security_targets||[]).length?' · on '+x.security_targets.join(', '):''))+'">Security testing</span>':'')
   +(code.length?'<span class="tn-tag tn-tag-code" title="Code Intelligence · scan by '+esc(targetText(x))+'">Code: '+esc(code.join(' · '))+'</span>':'')+'</div>';
 }
 // "pull request #45", "branch main", "commit a1b2c3d" (empty = project default branch).
@@ -1096,7 +1499,7 @@ function selectStory(id){
  for(const [key,val] of Object.entries({title:story.title,referenceNo:story.reference_no,story:story.story,acceptanceCriteria:story.acceptance_criteria,pagePaths:story.page_paths,priority:story.priority,environmentId:story.environment_id,storyPoints:story.story_points,pageScope:story.page_scope||'ALL_DISCOVERED_PAGES'})){
  if(form.elements.namedItem(key))form.elements.namedItem(key).value=val||'';
  }
- setStoryTypes(story.story_types,{type:story.code_target_type||'BRANCH',value:story.code_target||story.code_branch||'',repo:story.code_repository_id||''});
+ setStoryTypes(story.story_types,{type:story.code_target_type||'BRANCH',value:story.code_target||story.code_branch||'',repo:story.code_repository_id||''},{scenarios:story.security_scenarios||[],targets:story.security_targets||[],role:story.security_role||''});
  $('storyFormTitle').textContent='Edit story · '+(story.reference_no||'');
  show('stories');
  openStoryModal();
@@ -1106,7 +1509,13 @@ function openStoryModal(){storyFormError('');loadCodeStatus();bootstrap.Modal.ge
 function storyFormError(message){const el=$('storyFormError');if(!el)return;el.textContent=message;el.classList.toggle('d-none',!message);}
 async function saveStory(){
  const p=requireProject(),values=formPayload($('storyForm')),id=$('storyId').value;
- values.storyTypes=storyKind()==='CODE'?storyTypeChecks().filter(c=>c.checked).map(c=>c.value):['FUNCTIONAL'];
+ values.storyTypes=storyKind()==='CODE'?storyTypeChecks().filter(c=>c.checked).map(c=>c.value):storyKind()==='SECURITY'?['SECURITY']:['FUNCTIONAL'];
+ if(storyKind()==='SECURITY'){
+  values.securityScenarios=[...document.querySelectorAll('input[name="storySecurityScenario"]:checked')].map(c=>c.value);
+  if(!values.securityScenarios.length)throw Error('Tick at least one security test for a Security story.');
+  values.securityTargets=$('storySecurityTargets').value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+  if(!$('storySecurityRoleWrap').hidden){values.securityRole=$('storySecurityRole').value;if(!values.securityRole&&values.securityScenarios.some(v=>/^AUTHZ-|^BIZ-|^(MASS-001|SESS-001|TOKEN-001|SESS-002|SESS-003)$/.test(v)))throw Error('Choose the role to log in as (needed for access-control, mass assignment and logout tests).');}
+ }
  if(!values.storyTypes.length)throw Error('Tick at least one Code Intelligence check.');
  values.codeTargetType=$('storyTargetType').value;values.codeTarget='';
  values.codeRepositoryId=values.storyTypes.some(t=>t.startsWith('CODE_'))?($('storyRepo').value||null):null;
@@ -1158,7 +1567,7 @@ function renderTasks(){
   for(const t of tasks)if(!t.parent_work_item_id||!tasks.some(x=>x.id===t.parent_work_item_id))walk(t);
   for(const t of tasks)walk(t);tasks=order;
  }
- $('tasksBody').innerHTML=tasks.map(x=>'<tr><td><input type="checkbox" class="task-select" value="'+esc(x.id)+'" aria-label="Select '+esc(x.title)+'"></td><td><div class="tn-task-name" style="--task-depth:'+Math.min(x._depth||0,8)+'">'+(x._depth?' <span class="tn-tree-mark" aria-hidden="true">↳</span>':'')+'<div><span class="tn-task-no">'+taskNo(x.task_number)+'</span>'+(x.story_points?' <span class="tn-points" title="Story points">'+Number(x.story_points)+' pts</span>':'')+' <button class="tn-link tn-task-title" data-task="'+esc(x.id)+'">'+esc(x.title)+'</button><div class="tn-muted">'+esc(workTypeLabel(x.work_type))+(x.origin==='FAILED_TEST'?' · from a failed test':x.origin==='CODE_FINDING'?' · from a code scan':'')+'</div></div></div></td><td>'+(x.parent_task_number?'<button class="tn-link" data-task="'+esc(x.parent_work_item_id)+'" title="'+esc(x.parent_title||'')+'">'+taskNo(x.parent_task_number)+'</button>':'—')+'</td><td>'+(x.story_ref?'<button class="tn-link" data-story="'+esc(x.story_id)+'" title="'+esc(x.story_title||'')+'">'+esc(x.story_ref)+'</button>'+(x.story_story_points?'<div class="tn-muted">'+Number(x.story_story_points)+' pts</div>':''):'—')+'</td><td>'+display(x.team_name)+'</td><td>'+(x.assigned_to_name?'<strong>'+esc(x.assigned_to_name)+'</strong>'+(x.assigned_role?'<div class="tn-muted">'+esc(ROLE_NAMES[x.assigned_role]||x.assigned_role)+(x.assigned_by_system?' · by system':'')+'</div>':''):'<span class="tn-muted">Not assigned</span>')+'</td><td>'+statusTag(x.status)+'</td><td data-sort="'+Number(x.progress_percent||0)+'"><div class="tn-progress" title="'+Number(x.progress_percent||0)+'% · time spent '+esc(hoursText(x.time_spent_minutes))+'"><span style="width:'+Number(x.progress_percent||0)+'%"></span></div><div class="tn-muted">'+Number(x.progress_percent||0)+'%'+(x.time_spent_minutes?' · '+esc(hoursText(x.time_spent_minutes)):'')+'</div></td>'+updatedCell(x.updated_by_name,x.updated_at,x.created_by_name,x.created_at)+'<td><span class="tn-icon-actions">'+actionIcon('eye','data-task="'+esc(x.id)+'"','Open task '+x.title)+actionIcon('edit','data-edit-task="'+esc(x.id)+'"','Edit task '+x.title)+(x.origin==='CODE_FINDING'?(['PROJECT_MANAGER','QA'].includes(state.context?.projectRole)?actionIcon('scan','data-scan-task="'+esc(x.id)+'"','Scan again for task '+x.title):''):actionIcon('play','data-start-task="'+esc(x.id)+'"','Start testing task '+x.title))+(state.context?.projectRole==='PROJECT_MANAGER'?actionIcon('remove','data-delete-task="'+esc(x.id)+'"','Delete task '+x.title):'')+'</span></td></tr>').join('')||'<tr><td colspan="10" class="tn-empty">No tasks match your filters. Clear the search or change the filters.</td></tr>';
+ $('tasksBody').innerHTML=tasks.map(x=>'<tr><td><input type="checkbox" class="task-select" value="'+esc(x.id)+'" aria-label="Select '+esc(x.title)+'"></td><td><div class="tn-task-name" style="--task-depth:'+Math.min(x._depth||0,8)+'">'+(x._depth?' <span class="tn-tree-mark" aria-hidden="true">↳</span>':'')+'<div><span class="tn-task-no">'+taskNo(x.task_number)+'</span>'+(x.story_points?' <span class="tn-points" title="Story points">'+Number(x.story_points)+' pts</span>':'')+' <button class="tn-link tn-task-title" data-task="'+esc(x.id)+'">'+esc(x.title)+'</button><div class="tn-muted">'+esc(workTypeLabel(x.work_type))+(x.origin==='FAILED_TEST'?' · from a failed test':x.origin==='CODE_FINDING'?' · from a code scan':x.origin==='SECURITY_FINDING'?' · from a security finding':'')+'</div></div></div></td><td>'+(x.parent_task_number?'<button class="tn-link" data-task="'+esc(x.parent_work_item_id)+'" title="'+esc(x.parent_title||'')+'">'+taskNo(x.parent_task_number)+'</button>':'—')+'</td><td>'+(x.story_ref?'<button class="tn-link" data-story="'+esc(x.story_id)+'" title="'+esc(x.story_title||'')+'">'+esc(x.story_ref)+'</button>'+(x.story_story_points?'<div class="tn-muted">'+Number(x.story_story_points)+' pts</div>':''):'—')+'</td><td>'+display(x.team_name)+'</td><td>'+(x.assigned_to_name?'<strong>'+esc(x.assigned_to_name)+'</strong>'+(x.assigned_role?'<div class="tn-muted">'+esc(ROLE_NAMES[x.assigned_role]||x.assigned_role)+(x.assigned_by_system?' · by system':'')+'</div>':''):'<span class="tn-muted">Not assigned</span>')+'</td><td>'+statusTag(x.status)+'</td><td data-sort="'+Number(x.progress_percent||0)+'"><div class="tn-progress" title="'+Number(x.progress_percent||0)+'% · time spent '+esc(hoursText(x.time_spent_minutes))+'"><span style="width:'+Number(x.progress_percent||0)+'%"></span></div><div class="tn-muted">'+Number(x.progress_percent||0)+'%'+(x.time_spent_minutes?' · '+esc(hoursText(x.time_spent_minutes)):'')+'</div></td>'+updatedCell(x.updated_by_name,x.updated_at,x.created_by_name,x.created_at)+'<td><span class="tn-icon-actions">'+actionIcon('eye','data-task="'+esc(x.id)+'"','Open task '+x.title)+actionIcon('edit','data-edit-task="'+esc(x.id)+'"','Edit task '+x.title)+(x.origin==='CODE_FINDING'?(['PROJECT_MANAGER','QA'].includes(state.context?.projectRole)?actionIcon('scan','data-scan-task="'+esc(x.id)+'"','Scan again for task '+x.title):''):actionIcon('play','data-start-task="'+esc(x.id)+'"','Start testing task '+x.title))+(state.context?.projectRole==='PROJECT_MANAGER'?actionIcon('remove','data-delete-task="'+esc(x.id)+'"','Delete task '+x.title):'')+'</span></td></tr>').join('')||'<tr><td colspan="10" class="tn-empty">No tasks match your filters. Clear the search or change the filters.</td></tr>';
  $('taskVisibleCount').textContent=tasks.length;updateTaskSelection();
 }
 const canRerun=()=>['QA','PROJECT_MANAGER'].includes(state.context?.projectRole);
@@ -1484,11 +1893,11 @@ async function openTask(id,mode){
  $('drawerComments').innerHTML=d.comments.map(x=>'<div class="tn-comment"><strong>'+esc(x.user_name||'User')+'</strong> <span class="tn-muted">'+dateTime(x.created_at)+'</span><p>'+esc(x.comment)+'</p></div>').join('')||'<p class="tn-muted mt-2">No comments.</p>';
  // Failed-test tasks show their runs, screenshots, video and reports through the Failure section's button, so these two lists are only for other tasks.
  // Code-problem tasks have no test runs either: their scan places are shown in the Code problem section instead.
- const failedTask=t.origin==='FAILED_TEST'||t.origin==='CODE_FINDING';
+ const failedTask=t.origin==='FAILED_TEST'||t.origin==='CODE_FINDING'||t.origin==='SECURITY_FINDING';
  const history=failedTask?{results:[]}:await api('/api/projects/'+encodeURIComponent(requireProject())+'/task-test-history?taskId='+encodeURIComponent(id));if(serial!==taskOpenSerial)return;
  if(!failedTask)$('drawerInfo').insertAdjacentHTML('beforeend','<h3 class="mt-3">Task test history</h3>'+(history.results.length?history.results.map(r=>'<div class="tn-sub">Run #'+esc(r.run_number)+' · '+esc(r.tester||'Unknown tester')+' · '+dateTime(r.completed_at)+' · '+(r.passed?'Passed':'Failed')+'<div>'+evidenceButtons(r.evidence_json)+'</div></div>').join(''):'<p class="tn-muted">No linked execution history yet.</p>'));
  // Activity history in plain words, one line each (comments too). Only the latest AI line is kept, so repeated AI checks do not fill the list.
- {const labels={WORK_ITEM_CREATED:'Task created',WORKFLOW_FAILED_TEST:'Created from failed test',TEST_FAILED_AGAIN:'Failed again',TEST_PASSED:'Passed',AI_ROUTED:'AI check',AI_ANALYSED:'AI check',ROUTING_CHANGED:'Team or type changed',PROGRESS_UPDATED:'Progress',COMMENT_ADDED:'Comment',STATUS_CHANGED:'Status changed',WORK_ITEM_ASSIGNED:'Assigned',ASSIGNED:'Assigned',SUBTASK_CREATED:'Subtask added',VERIFIED_RETEST_PASSED:'Closed after passing retest',CODE_TASK_CREATED:'Created from code scan',CODE_DECISION:'Decision',CODE_REJECTED:'Rejected',AI_TASK_WRITTEN:'Written by AI',AI_TASK_CHECKED:'AI checked',CODE_STILL_FOUND:'Still found by scan',CODE_FIXED:'Fixed (checked by scan)',TASK_DELETE:'Deleted',TASK_RESTORE:'Restored',LINKS_CHANGED:'Details changed'};
+ {const labels={WORK_ITEM_CREATED:'Task created',WORKFLOW_FAILED_TEST:'Created from failed test',SECURITY_TASK_CREATED:'Created from security finding',SECURITY_REJECTED:'Rejected in Security tab',SECURITY_FIXED:'Fixed',SECURITY_STILL_FOUND:'Still found',TEST_FAILED_AGAIN:'Failed again',TEST_PASSED:'Passed',AI_ROUTED:'AI check',AI_ANALYSED:'AI check',ROUTING_CHANGED:'Team or type changed',PROGRESS_UPDATED:'Progress',COMMENT_ADDED:'Comment',STATUS_CHANGED:'Status changed',WORK_ITEM_ASSIGNED:'Assigned',ASSIGNED:'Assigned',SUBTASK_CREATED:'Subtask added',VERIFIED_RETEST_PASSED:'Closed after passing retest',CODE_TASK_CREATED:'Created from code scan',CODE_DECISION:'Decision',CODE_REJECTED:'Rejected',AI_TASK_WRITTEN:'Written by AI',AI_TASK_CHECKED:'AI checked',CODE_STILL_FOUND:'Still found by scan',CODE_FIXED:'Fixed (checked by scan)',TASK_DELETE:'Deleted',TASK_RESTORE:'Restored',LINKS_CHANGED:'Details changed'};
   let aiSeen=false;const rows=d.history.filter(h=>{if(!/^AI_/.test(h.event_type))return true;if(aiSeen)return false;aiSeen=true;return true;});
   $('drawerHistory').innerHTML=rows.map(h=>'<div class="tn-activity"><strong>'+esc(labels[h.event_type]||titleCase(h.event_type))+'</strong> · '+dateTime(h.created_at)+(h.by_name?' · '+esc(h.by_name):' · System')+(h.comment?' — '+esc(h.comment):'')+'</div>').join('')||'No activity';}
  const related=state.evidence.filter(x=>String(x.session_id)===String(t.session_id)&&String(x.external_case_id)===String(t.external_case_id)).slice(0,2);
@@ -1674,6 +2083,9 @@ function bind(){
   if(e.target.name==='storyKind'&&e.target.value==='CODE'&&!storyTypeChecks().some(c=>c.checked))for(const c of storyTypeChecks())c.checked=true;
   syncStoryType();
  });
+ document.addEventListener('change',e=>{if(e.target.id==='storyEnvironment'&&storyKind()==='SECURITY')renderStorySecurityRole();});
+ // Security story: ticking a security test updates the summary line (the tick boxes sit below the type picker).
+ document.addEventListener('change',e=>{if(e.target.name!=='storySecurityScenario')return;storySecurityWanted=[...document.querySelectorAll('input[name="storySecurityScenario"]:checked')].map(c=>c.value);syncStoryType();});
  document.addEventListener('change',e=>{if(e.target.id==='storyTargetType')loadStoryTargets();if(e.target.id==='storyRepo'){const i=$('storyCodeBranch');i.dataset.wanted='';i.value='';i.dataset.value='';loadStoryTargets();}});
  document.addEventListener('click',e=>{const d=$('storyTypePick');if(d?.open&&!d.contains(e.target))d.open=false;});
  $('storyForm').onsubmit=async e=>{e.preventDefault();storyFormError('');try{await saveStory();bootstrap.Modal.getOrCreateInstance($('storyModal')).hide();}catch(err){storyFormError(err.message);}};
@@ -1802,16 +2214,197 @@ function pickMemberTeam(){
  const want=(ROLE_TEAM[$('memberRole')?.value||state.accountRoles?.[$('memberUser')?.value]]||'').toLowerCase();
  const opt=[...sel.options].find(o=>o.text.toLowerCase()===want);if(opt)sel.value=opt.value;
 }
+// ---- Security tests tab (sir sections 3 / 4): same structure as Code scans ----
+// The tab lists the runs (+ New security test, Scenario library); a run opens its own page (results with proof).
+const SEC_SAFETY={PASSIVE:['Passive','success'],ACTIVE_READ_ONLY:['Active · read-only','warn'],ACTIVE_CHANGES_DATA:['Active · changes data','danger'],DESTRUCTIVE:['Destructive','danger']};
+const SEC_VERDICT={VULNERABLE:['Vulnerable','danger'],SECURE:['Secure','success'],INCONCLUSIVE:['Inconclusive',''],ERROR:['Error',''],FOUND:['Found','danger'],NOT_SEEN:['Not seen','success']};
+const SEC_STATUS={COMPLETED:['Completed','success'],RUNNING:['Running','warn'],BLOCKED:['Blocked','danger'],FAILED:['Failed','danger']};
+const secTag=(map,k)=>{const [t,c]=map[k]||[k,''];return '<span class="tn-tag'+(c?' '+c:'')+'">'+esc(t)+'</span>';};
+// What each check needs (custom scenarios use the check they are based on).
+const SEC_NEED={'AUTH-001':['Pages that need a login (one per line)','/feedback\n/account\n/api/orders','TestNexus opens each one without any login. Read-only: nothing is changed.'],
+ 'AUTH-002':['API addresses that need a login (one per line)','/api/orders\n/api/profile','TestNexus calls each one once with a made-up token that belongs to nobody. Read-only: nothing is changed.'],
+ 'TLS-001':[null,'','TestNexus opens the http:// version of the environment address once and checks it redirects to https://. Only for https:// environments.']};
+let secScenarios=[];
+// The story form shares this list: a rule or scenario added / changed / deleted here shows in the story picker at once.
+async function loadSecScenarios(){secScenarios=(await api('/api/projects/'+encodeURIComponent(requireProject())+'/security/scenarios')).scenarios||[];$('secScenarioCount').textContent=secScenarios.length;storySecurityList=secScenarios;return secScenarios;}
+// Findings: every address a security test case proved vulnerable, with its status from the latest run.
+const SEC_FINDING_STATUS={OPEN:['Open','danger'],REOPENED:['Reopened','danger'],FIXED:['Fixed','success']};
+let secFindings=[];
+// Passive warnings (seen while normal website tests ran) in the findings list: their text, CWE and fix come from the
+// same SENSITIVE_TEXT as the run page; OWASP: password / login data → A07, keys in the browser → A01, no HTTPS → A02, rest A05.
+const PASSIVE_OWASP={PASSWORD_HEADER:'A07',BASIC_AUTH:'A07',KEY_HEADER:'A01',URL_PARAM:'A01',NO_HTTPS:'A02'};
+// The run page's text carries "CWE-693 · A05"; here the OWASP name is added separately, so the short "· A05" is dropped.
+const passiveText=x=>{const t=[...(SENSITIVE_TEXT[x.kind]||(()=>[x.kind,'','']))(x)];t[1]=String(t[1]||'').replace(/\s*·\s*A\d\d\b.*$/,'');return t;};
+const passiveOwasp=x=>{const id=PASSIVE_OWASP[x.kind]||'A05',o=OWASP_TOP10.find(v=>v[0]===id);return o?id+' '+o[1]:id;};
+
+async function loadSecurityTab(){
+ const p=encodeURIComponent(requireProject());
+ const [f]=await Promise.all([api('/api/projects/'+p+'/security/findings'),loadSecScenarios()]);
+ secFindings=f.findings||[];
+ $('secCustomAdd').hidden=!canRerun();
+ $('secFindingCount').textContent=secFindings.filter(x=>x.status!=='FIXED'&&x.decision!=='REJECTED').length;
+ const canDecide=canRerun();
+ $('secFindingRows').innerHTML=secFindings.map((x,i)=>{const pt=x.source==='PASSIVE'?passiveText(x):null;return '<tr class="'+[x.status==='FIXED'?'tn-finding-fixed':'',x.decision==='REJECTED'?'tn-finding-rejected':''].filter(Boolean).join(' ')+'"><td><strong>'+esc(x.target)+'</strong><div class="tn-muted small">'+esc(pt?pt[0]:(x.scenario?.id||'')+' · '+(x.message||''))+'</div></td>'
+  +'<td><span class="tn-sev tn-sev-'+esc(String(x.severity||'HIGH').toLowerCase())+'">'+esc(titleCaseWord(x.severity||'HIGH'))+'</span><div class="tn-muted small">'+esc(pt?pt[1]:String(x.cwe||'').split(':')[0])+' · '+esc(pt?passiveOwasp(x):owaspText(x.owasp))+'</div></td>'
+  +'<td data-sort="'+esc(x.status)+'">'+secTag(SEC_FINDING_STATUS,x.status)+'<div class="tn-muted small mt-1" style="white-space:nowrap">'+Number(x.timesVulnerable)+' of '+Number(x.timesChecked)+' runs</div></td><td><div>'+esc(x.environment||'—')+'</div><div class="small">'+(pt&&!REQUEST_KINDS.has(x.kind)?'<span class="tn-muted">Whole website</span>':'<span class="tn-case-id">'+esc(x.caseId)+'</span>')+'</div></td>'
+  
+  +'<td data-sort="'+esc(x.lastCheckedAt||'')+'" class="small"><div><span class="tn-muted">First:</span> '+esc(dateTime(x.firstFoundAt))+'</div><div><span class="tn-muted">Last:</span> '+esc(dateTime(x.lastCheckedAt))+'</div></td>'
+  +'<td class="tn-finding-actions"><span class="tn-icon-actions">'+actionIcon('eye','data-sec-finding="'+i+'"','Details of this finding')+actionIcon('report','data-sec-finding-run="'+esc(x.lastRunId)+'"','Open the latest run (Run #'+x.lastRunNumber+')')+(canDecide&&x.decision!=='ACCEPTED'?actionIcon('accept','data-sec-accept="'+i+'"','Accept: '+x.target):'')+(canDecide&&x.decision!=='REJECTED'?actionIcon('reject','data-sec-reject="'+i+'"','Reject: '+x.target):'')+'</span>'
+  +(x.decision?'<div class="tn-decision-tag">'+decisionTag(x.decision,decisionTitle({decided_by_name:x.decidedByName,decided_at:x.decidedAt}))+'</div>':'')+(x.decision==='REJECTED'&&x.decisionReason?'<div class="tn-muted small tn-reject-reason">'+esc(x.decisionReason)+'</div>':'')+'</td></tr>';}).join('')
+  ||'<tr><td colspan="6" class="tn-empty">No security findings. The passive checks look at headers, cookies and passwords / keys sent while the normal website tests run.</td></tr>';
+}
+// Accept / Reject on a security finding: same icons, tags and reject popup (reason required) as Code scans.
+function secDecisionSection(x){return '<div class="tn-case-section"><h3>Decision</h3><p>'+(x.decision?decisionTag(x.decision)+' <span class="tn-muted small">'+esc([x.decidedByName,dateTime(x.decidedAt)].filter(Boolean).join(' · '))+'</span>':'<span class="tn-muted">Not decided</span>')+'</p>'+(x.decision==='REJECTED'&&x.decisionReason?'<p class="small">Reason: '+esc(x.decisionReason)+'</p>':'')+'</div>';}
+async function sendSecDecision(key,decision,reason){
+ const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/security/findings/decision',{method:'PUT',body:JSON.stringify({key,decision,reason})});
+ await loadSecurityTab();
+ // Same as Code scans: say which task was made, was already open, or was cancelled.
+ if(decision==='ACCEPTED'&&d.task)notice('Accepted. '+(d.existing?'It already has task '+taskNo(d.task.task_number):'Task '+taskNo(d.task.task_number)+(d.task.assigned_to_name?' and assigned to '+d.task.assigned_to_name:''))+'.','success');
+ else if(decision==='REJECTED')notice('Rejected.'+(d.task?' Task '+taskNo(d.task.task_number)+' is cancelled.':''),'success');
+ try{state.tasks=(await api('/api/projects/'+encodeURIComponent(requireProject())+'/work-items')).workItems||state.tasks;renderTasks();}catch{}
+}
+document.addEventListener('click',async e=>{
+ const acc=e.target.closest('[data-sec-accept]');
+ if(acc&&!acc.disabled){const x=secFindings[acc.dataset.secAccept];if(!x)return;acc.disabled=true;try{await sendSecDecision(x.key,'ACCEPTED');}catch(err){notice(err.message);acc.disabled=false;}return;}
+ const rej=e.target.closest('[data-sec-reject]');
+ if(rej){const x=secFindings[rej.dataset.secReject];if(!x)return;
+  $('rejectDialogProblem').textContent=x.target+' · '+(x.source==='PASSIVE'?passiveText(x)[0]:(x.scenario?.id||'')+' '+(x.message||''));
+  $('rejectReason').value='';delete $('rejectDialog').dataset.ids;$('rejectDialog').dataset.secKey=x.key;$('rejectDialog').showModal();$('rejectReason').focus();}
+},true);
+function openSecFinding(i){
+ const x=secFindings[i];if(!x)return;
+ if(x.source==='PASSIVE'){
+  const [title,cwe,fix]=passiveText(x),site=!REQUEST_KINDS.has(x.kind);
+  $('secResultTitle').textContent=x.target;
+  $('secResultMeta').innerHTML=esc(['Passive check',x.environment,site?'Whole website':'Test case '+x.caseId].filter(Boolean).join(' · '))+' '+secTag(SEC_FINDING_STATUS,x.status);
+  $('secResultBody').innerHTML='<div class="tn-case-section"><h3>What was seen</h3><p>'+esc(title)+'</p><p class="tn-muted small">'+esc(site?'Seen in the responses of the website while the normal tests ran.':'Sent by the website during test case '+x.caseId+' ('+(x.method||'')+' '+x.target+'). Only the name is recorded, never the value.')+'</p><p class="small">'+esc(cwe)+' · '+esc(passiveOwasp(x))+'</p></div>'
+   +'<div class="tn-case-section tn-case-criteria"><h3>How to fix</h3><p>'+esc(fix)+'</p></div>'
+   +'<div class="tn-case-section"><h3>Retest history</h3><ul class="tn-sensitive-list">'+(x.history||[]).slice().reverse().map(hh=>'<li>'+secTag(SEC_VERDICT,hh.verdict)+' <strong>Run #'+esc(hh.runNumber)+'</strong> <span class="tn-muted small">'+esc(dateTime(hh.at))+(hh.by?' · '+esc(hh.by):'')+'</span></li>').join('')+'</ul><p class="tn-muted small">Fixed = a later run with the checks on no longer saw it'+(site?' on this website.':' in this test case.')+' Runs where the checks were skipped or paused do not count.</p></div>';
+  $('secResultBody').innerHTML+=secDecisionSection(x);
+  $('secResultDialog').showModal();return;
+ }
+ const e=x.evidence||{},ev=[e.status!=null?'HTTP '+e.status:'',e.redirectTo?'→ '+e.redirectTo:'',e.title?'"'+e.title+'"':'',e.size?e.size+' bytes':'',e.loginForm===true?'login form shown':e.loginForm===false?'no login form':''].filter(Boolean).join(' · ');
+ const sc=secScenarios.find(v=>v.id===x.scenario?.id)||{};
+ $('secResultTitle').textContent=x.target;
+ $('secResultMeta').innerHTML=esc([(x.scenario?.id||'')+' '+(sc.title||''),x.environment,'Test case '+x.caseId].filter(Boolean).join(' · '))+' '+secTag(SEC_FINDING_STATUS,x.status);
+ $('secResultBody').innerHTML='<div class="tn-case-section"><h3>What was proven</h3><p>'+esc(x.message||'')+'</p><p class="tn-muted small">Proof: '+esc(ev)+'</p><p class="small">'+esc(String(x.cwe||''))+' · '+esc(owaspText(x.owasp))+'</p></div>'
+  +'<div class="tn-case-section tn-case-criteria"><h3>How to fix</h3><p>'+esc(sc.remediation||'')+'</p></div>'
+  +'<div class="tn-case-section"><h3>Retest history</h3><ul class="tn-sensitive-list">'+(x.history||[]).slice().reverse().map(hh=>'<li>'+secTag(SEC_VERDICT,hh.verdict)+' <strong>Run #'+esc(hh.runNumber)+'</strong> <span class="tn-muted small">'+esc(dateTime(hh.at))+(hh.by?' · '+esc(hh.by):'')+'</span></li>').join('')+'</ul><p class="tn-muted small">Fixed = the latest run found the address secure. Re-run the test case (Runs & reports ▶) after a fix to retest it.</p></div>';
+ $('secResultBody').innerHTML+=secDecisionSection(x);
+ $('secResultDialog').showModal();
+}
+function renderSecLibrary(){
+ const can=canRerun();
+ const order=[...SEC_GROUPS.map(g=>g[0]),'Other'];
+ $('secScenarioRows').innerHTML=[...secScenarios].sort((a,b)=>order.indexOf(secGroupOf(a))-order.indexOf(secGroupOf(b))||String(a.id).localeCompare(String(b.id),undefined,{numeric:true})).map(x=>'<tr><td><span class="tn-case-id">'+esc(x.id)+'</span> <strong>'+esc(x.title)+'</strong><div class="tn-muted small">'+esc(x.base_check==='RULE'?(x.notes||'Log in as '+(x.rule_role||'')+' · '+(x.default_targets||[]).length+' step(s)'):x.custom?(x.notes||'Based on '+x.base_check):x.expected)+'</div></td><td data-sort="'+order.indexOf(secGroupOf(x))+'">'+esc(secGroupOf(x))+'</td><td>'+esc(SECURITY_AREA_LABELS[x.category]||titleCase(x.category))+'</td><td>'+esc(owaspText(x.owasp)||'—')+'<div class="tn-muted small">'+esc(String(x.cwe||'').split(':')[0])+'</div></td><td>'+secTag(SEC_SAFETY,x.safety)+(SEC_CHANGING[x.base_check||x.id]?'<div class="small mt-1"><span class="tn-sec-warn" title="Runs only when the environment allows tests that change or delete data">⚠ '+esc(SEC_CHANGING[x.base_check||x.id])+'</span></div>':'')+'</td><td>'+(x.base_check==='RULE'?'Business rule · v'+Number(x.version)+'<div class="tn-muted small">'+(x.scope==='ALL'?'All projects':'This project')+(x.created_by_name?' · '+esc(x.created_by_name):'')+'</div>':x.custom?'Custom · v'+Number(x.version)+'<div class="tn-muted small">based on '+esc(x.base_check)+'</div>':'TestNexus')+'</td><td><span class="tn-icon-actions">'+actionIcon('eye','data-sec-scenario="'+esc(x.id)+'"','Details of '+x.id)+(can&&x.custom&&(x.scope!=='ALL'||x.mine)?actionIcon('edit','data-sec-custom-edit="'+esc(x.id)+'"','Edit '+x.id)+actionIcon('remove','data-sec-custom-remove="'+esc(x.id)+'"','Delete '+x.id):'')+'</span></td></tr>').join('')||'<tr><td colspan="6" class="tn-empty">No scenarios.</td></tr>';
+}
+// Scenario details: every field of the library entry (sir section 4).
+function openSecScenario(id){
+ const x=secScenarios.find(v=>v.id===id);if(!x)return;
+ const li=a=>(Array.isArray(a)&&a.length?'<ul>'+a.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>':'<p class="tn-muted">—</p>');
+ $('secResultTitle').textContent=x.id+' · '+x.title;
+ $('secResultMeta').textContent=[x.base_check==='RULE'?'Business rule · version '+x.version:x.custom?'Custom · version '+x.version+' · based on '+x.base_check:'TestNexus · version '+x.version,SECURITY_AREA_LABELS[x.category]||x.category,owaspText(x.owasp),String(x.cwe||'').split(':')[0]].filter(Boolean).join(' · ');
+ $('secResultBody').innerHTML=(x.base_check==='RULE'?'<div class="tn-case-section"><h3>Business rule</h3><p>Log in as <strong>'+esc(x.rule_role||'')+'</strong> · '+(x.scope==='ALL'?'All projects':'This project')+(x.created_by_name?' · made by '+esc(x.created_by_name):'')+'</p><pre class="tn-rule-pre">'+esc((x.default_targets||[]).join('\n'))+'</pre>'+(x.notes?'<p class="tn-muted small">'+esc(x.notes)+'</p>':'')+'</div>':x.custom?'<div class="tn-case-section"><h3>Notes and addresses</h3><p>'+esc(x.notes||'—')+'</p>'+li(x.default_targets)+'</div>':'')
+  +'<div class="tn-case-section"><h3>Safety</h3><p>'+secTag(SEC_SAFETY,x.safety)+' <span class="tn-muted small">Applies to: '+esc((x.application_types||[]).join(', '))+'</span></p></div>'
+  +'<div class="tn-case-section"><h3>Preconditions</h3>'+li(x.preconditions)+'</div><div class="tn-case-section"><h3>Test identities</h3>'+li(x.identities)+'</div><div class="tn-case-section"><h3>Test data</h3>'+li(x.test_data)+'</div>'
+  +'<div class="tn-case-section"><h3>Steps</h3>'+li(x.steps)+'</div><div class="tn-case-section tn-case-criteria"><h3>Expected security behaviour</h3><p>'+esc(x.expected)+'</p></div>'
+  +'<div class="tn-case-section"><h3>Assertions</h3>'+li(x.assertions)+'</div><div class="tn-case-section"><h3>Evidence recorded</h3>'+li(x.evidence)+'</div>'
+  +'<div class="tn-case-section"><h3>Cleanup</h3><p>'+esc(x.cleanup||'—')+'</p></div><div class="tn-case-section"><h3>How to fix a failure</h3><p>'+esc(x.remediation||'—')+'</p></div><div class="tn-case-section"><h3>References</h3>'+li(x.refs)+'</div>';
+ openChildDialog('secResultDialog','secLibraryDialog');
+}
+// Business rule roles: dropdowns of the test-user roles saved in this project's environments (like Log in as on a story).
+let secRuleRoleList=[];
+function secRuleFillRoles(keep){
+ const roles=[...secRuleRoleList];if(keep&&!roles.some(r=>r.toLowerCase()===keep.toLowerCase()))roles.push(keep);
+ $('secRuleRole').innerHTML='<option value="">Choose role…</option>'+roles.map(r=>'<option>'+esc(r)+'</option>').join('');$('secRuleRole').value=keep||'';
+ secRuleRolesUsed();
+}
+function secRuleRolesUsed(){
+ const main=$('secRuleRole').value,used=[...new Set([main,...$('secRuleSteps').value.split(/\r?\n/).map(l=>(l.trim().match(/^as\s+([^:]+?)\s*:/i)||[])[1]).filter(Boolean).map(r=>r.trim())].filter(Boolean))];
+ const has=r=>secRuleRoleList.some(v=>v.toLowerCase()===r.toLowerCase());
+ $('secRuleRolesUsed').innerHTML=used.length?'Roles used: '+used.map(r=>has(r)?esc(r)+' <span class="text-success">✓</span>':'<span class="text-danger">'+esc(r)+' ⚠ no test user</span>').join(', '):'';
+}
+$('secRuleRole')?.addEventListener('change',secRuleRolesUsed);
+$('secRuleSteps')?.addEventListener('input',()=>{secRuleRolesUsed();secRuleScopeCheck();});
+// All projects only when every step uses a [name] (no real addresses); moving a shared rule back to this project warns.
+function secRuleScopeCheck(){
+ const lines=$('secRuleSteps').value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean),real=lines.some(l=>!/\[[^\]]{1,60}\]\s*$/.test(l));
+ const allBox=document.querySelector('input[name="secRuleScope"][value="ALL"]'),was=$('secCustomDialog').dataset.scopeWas||'';
+ if(allBox){allBox.disabled=real&&lines.length>0&&!allBox.checked;}
+ const all=document.querySelector('input[name="secRuleScope"]:checked')?.value==='ALL',msg=$('secRuleScopeMsg');
+ const text=all&&real&&lines.length?'This rule has real addresses, so it cannot be shared with all projects. Replace each address with a name in [brackets], e.g. must be refused: [approve request].'
+  :!all&&real&&lines.length?'"All projects" is off because the steps have real addresses. To share the rule, replace them with names in [brackets].'
+  :was==='ALL'&&!all?'Other projects will no longer see this rule. Their stories that use it stop running it.':'';
+ msg.textContent=text;msg.hidden=!text;if(text)$('secRuleAllNote').hidden=true;
+}
+function secRuleScopeHint(){const all=document.querySelector('input[name="secRuleScope"]:checked')?.value==='ALL';$('secRuleAllNote').hidden=!all;secRuleScopeCheck();$('secRuleSteps').placeholder=all?'create: [create request]\nmust be refused: [approve request]\nas Manager: must work: [approve request]':'create: POST /api/leave {"days":2}\nmust be refused: POST /api/leave/{id}/approve\nas Manager: must work: POST /api/leave/{id}/approve';}
+function openSecCustom(id){
+ const x=id?secScenarios.find(v=>v.id===id):null,builtIn=secScenarios.filter(v=>!v.custom&&['AUTH-001','AUTH-002','TLS-001'].includes(v.id));
+ $('secCustomTitle').textContent=x?'Edit '+x.id+' (saves a new version)':'Add custom scenario';$('secCustomDialog').dataset.editId=x?x.id:'';
+ // Business rule (sir 3.9 + 4): the team's own steps with an expected result, for this project or all projects.
+ $('secCustomBase').innerHTML='<option value="RULE">Business rule · your own steps</option>'+builtIn.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.id+' · '+v.title)+'</option>').join('');
+ $('secCustomBase').disabled=!!x;
+ secRuleRoleList=[];secRuleFillRoles(x?.rule_role||'');$('secRuleSteps').value=x?.base_check==='RULE'?(x.default_targets||[]).join('\n'):'';
+ $('secCustomDialog').dataset.scopeWas=x?.base_check==='RULE'?x.scope:'';
+ for(const r of document.querySelectorAll('input[name="secRuleScope"]')){r.checked=r.value===(x?.scope||'PROJECT');r.disabled=false;r.onchange=secRuleScopeHint;}
+ secRuleScopeHint();
+ api('/api/projects/'+encodeURIComponent(requireProject())+'/environments').then(d=>{secRuleRoleList=[...new Set((d.environments||[]).flatMap(e=>(e.test_users||[]).filter(u=>u.role&&u.hasPassword).map(u=>u.role)))];secRuleFillRoles(x?.rule_role||'');}).catch(()=>{});
+ $('secCustomName').value=x?.title||'';$('secCustomBase').value=x?.base_check||'RULE';$('secCustomTargets').value=(x?.default_targets||[]).join('\n');$('secCustomNotes').value=x?.notes||'';$('secCustomError').hidden=true;
+ const sync=()=>{const rule=$('secCustomBase').value==='RULE';$('secRuleWrap').hidden=!rule;$('secCustomTargetsWrap').hidden=rule||!(SEC_NEED[$('secCustomBase').value]||[])[0];$('secCustomIntro').textContent=rule?'Your own business rule: the steps TestNexus does on the website and what must happen. A step that does not behave as written fails the test.':'Your own scenario, always based on a TestNexus check so it runs for real.';$('secCustomName').placeholder=rule?'Example: An employee cannot approve their own leave':'Example: Customer portal pages need login';};$('secCustomBase').onchange=sync;sync();
+ openChildDialog('secCustomDialog','secLibraryDialog');
+}
+document.addEventListener('click',async e=>{
+ const t=e.target;
+ const fi=t.closest('[data-sec-finding]');if(fi){openSecFinding(Number(fi.dataset.secFinding));return;}
+ const fr=t.closest('[data-sec-finding-run]');if(fr){state.runId=fr.dataset.secFindingRun;show('run');return;}
+ if(t.closest('#secLibraryOpen')){try{await loadSecScenarios();renderSecLibrary();$('secLibraryDialog').showModal();}catch(err){notice(err.message);}return;}
+ if(t.closest('[data-close-sec-library]')||t===$('secLibraryDialog')){$('secLibraryDialog').close();return;}
+ if(t.closest('[data-sec-scenario]')){openSecScenario(t.closest('[data-sec-scenario]').dataset.secScenario);return;}
+ if(t.closest('[data-close-sec-result]')||t===$('secResultDialog')){$('secResultDialog').close();return;}
+ if(t.closest('#secCustomAdd')){openSecCustom(null);return;}
+ if(t.closest('[data-sec-custom-edit]')){openSecCustom(t.closest('[data-sec-custom-edit]').dataset.secCustomEdit);return;}
+ if(t.closest('[data-sec-custom-cancel]')||t===$('secCustomDialog')){$('secCustomDialog').close();return;}
+ const del=t.closest('[data-sec-custom-remove]');
+ if(del){
+  const id=del.dataset.secCustomRemove;
+  if(!await confirmDanger({title:'Delete this scenario?',message:'Do you want to delete the custom scenario '+id+'?',note:'Its past runs and their results are kept.',confirmLabel:'Delete scenario'}))return;
+  try{await api('/api/projects/'+encodeURIComponent(requireProject())+'/security/scenarios/'+encodeURIComponent(id),{method:'DELETE'});await loadSecScenarios();renderSecLibrary();notice('Scenario deleted.','success');}catch(err){notice(err.message);}
+  return;
+ }
+ const save=t.closest('[data-sec-custom-save]');
+ if(save){
+  const editId=$('secCustomDialog').dataset.editId;save.disabled=true;$('secCustomError').hidden=true;
+  try{
+   await api('/api/projects/'+encodeURIComponent(requireProject())+'/security/scenarios'+(editId?'/'+encodeURIComponent(editId):''),{method:editId?'PUT':'POST',body:JSON.stringify({title:$('secCustomName').value,baseCheck:$('secCustomBase').value,targets:$('secCustomTargets').value,notes:$('secCustomNotes').value,scope:document.querySelector('input[name="secRuleScope"]:checked')?.value||'PROJECT',role:$('secRuleRole').value,steps:$('secRuleSteps').value})});
+   $('secCustomDialog').close();await loadSecScenarios();renderSecLibrary();notice(editId?'Saved as a new version.':($('secCustomBase').value==='RULE'?'Business rule added.':'Custom scenario added.'),'success');
+  }catch(err){$('secCustomError').textContent=err.message;$('secCustomError').hidden=false;}
+  finally{save.disabled=false;}
+  return;
+ }
+});
 // ---- Environments tab: same list as the old Environments page, inside the project ----
 async function loadEnvironments(){
  const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/environments');
- state.environments=d.environments||[];state.envCanManage=!!d.canManage;
+ state.environments=d.environments||[];state.envCanManage=!!d.canManage;state.securityStop=d.securityStop||null;
  renderEnvironments();
 }
+const securityModeTag=m=>({OFF:'<span class="tn-tag" title="No security checks or tests">Off</span>',ACTIVE:'<span class="tn-tag danger" title="Attack-style security tests allowed (approved)">Active · approved</span>',STOPPED:'<span class="tn-tag danger" title="Emergency stop is on for this project">Stopped</span>'}[m]||'<span class="tn-tag success" title="Only watching normal test traffic; safe everywhere">Passive (safe)</span>');
+document.addEventListener('change',async e=>{
+ if(e.target.id!=='envSecurityToggle')return;
+ const pause=!e.target.checked;
+ if(pause&&!await confirmDanger({title:'Pause security testing?',message:'Do you want to pause all security checks for this project now?',note:'Use this when the client asks to stop. Normal functional tests still run. You can turn it on again at any time.',confirmLabel:'Pause security testing'})){e.target.checked=true;return;}
+ try{await api('/api/projects/'+encodeURIComponent(requireProject())+'/security-stop',{method:'POST',body:JSON.stringify({stop:pause})});await loadEnvironments();notice(pause?'Security testing paused for this project.':'Security testing is on again.','success');}catch(err){e.target.checked=!pause;notice(err.message);}
+});
 function renderEnvironments(){
  const list=state.environments||[],manage=state.envCanManage;
  $('envCount').textContent=list.length;
  $('envCreate').hidden=!manage;
+ // Security execution controls (sir section 6): emergency stop for the whole project, and the mode of each environment.
+ const stop=state.securityStop;
+ // On/Paused switch (project managers); a short note while paused.
+ $('envSecurityToggleWrap').hidden=!manage;$('envSecurityToggle').checked=!stop;$('envSecurityToggleText').textContent='Security testing: '+(stop?'Paused':'On');
+ $('envSecurityBanner').hidden=!stop;
+ $('envSecurityBanner').textContent=stop?'Security testing is paused for this project by '+(stop.by||'a project manager')+' since '+dateTime(stop.at)+'. No security checks run until it is turned on again. Normal tests still run.':'';
  $('envRows').innerHTML=list.map(e=>{
   const name=e.name||'environment';
   const actions=actionIcon('eye','data-env-open="view" data-env-id="'+esc(e.id)+'"','View environment '+name)
@@ -1819,8 +2412,8 @@ function renderEnvironments(){
    +actionIcon(e.is_active?'pause':'play','data-env-toggle="'+esc(e.id)+'"',(e.is_active?'Disable':'Enable')+' environment '+name)
    +actionIcon('remove','data-env-open="delete" data-env-id="'+esc(e.id)+'"','Delete environment '+name):'');
   const updatedBy=e.updated_by_name||(Math.abs(new Date(e.updated_at)-new Date(e.created_at))<2000?e.created_by_name:'');
-  return '<tr><td><strong>'+esc(name)+'</strong></td><td>'+esc(e.stage_type||'—')+'</td><td class="tn-env-url">'+esc(e.base_url||'—')+'</td><td><span class="tn-env-status'+(e.is_active?'':' off')+'">'+(e.is_active?'Active':'Disabled')+'</span></td><td>'+Number(e.usage?.total||0)+' reference(s)</td><td>'+(e.is_default?'Yes':'—')+'</td>'+createdCell(e.created_by_name,e.created_at)+updatedCell(updatedBy,e.updated_at||e.created_at)+'<td><span class="tn-icon-actions">'+actions+'</span></td></tr>';
- }).join('')||'<tr><td colspan="9" class="tn-empty">No environments yet.'+(manage?' Create the first one.':'')+'</td></tr>';
+  return '<tr><td><strong>'+esc(name)+'</strong></td><td>'+esc(e.stage_type||'—')+'</td><td class="tn-env-url">'+esc(e.base_url||'—')+'</td><td><span class="tn-env-status'+(e.is_active?'':' off')+'">'+(e.is_active?'Active':'Disabled')+'</span></td><td>'+securityModeTag(stop?'STOPPED':e.security_mode)+'</td><td>'+Number(e.usage?.total||0)+' reference(s)</td><td>'+(e.is_default?'Yes':'—')+'</td>'+createdCell(e.created_by_name,e.created_at)+updatedCell(updatedBy,e.updated_at||e.created_at)+'<td><span class="tn-icon-actions">'+actions+'</span></td></tr>';
+ }).join('')||'<tr><td colspan="10" class="tn-empty">No environments yet.'+(manage?' Create the first one.':'')+'</td></tr>';
 }
 function envFormUrl(id,mode){
  const u=new URLSearchParams({projectId:state.projectId||''});if(id)u.set('id',id);if(mode&&mode!=='edit')u.set('mode',mode);
@@ -1866,11 +2459,59 @@ async function loadRunPage(){
  renderRunResults();
 }
 const resultTag=passed=>'<span class="tn-result '+(passed?'pass':'fail')+'">'+(passed?'Passed':'Failed')+'</span>';
+// Sensitive data the website sent during a test (sir: "the user is not sending a password or API keys in headers").
+// Only names are saved, never values.
+const SENSITIVE_TEXT={
+ PASSWORD_HEADER:x=>['Password or secret sent in the header "'+x.name+'"','CWE-522','Send a password only once, in the body of an HTTPS login request, and use a token after that. Headers are saved in server and proxy logs.'],
+ BASIC_AUTH:()=>['User name and password sent in the Authorization header (Basic login)','CWE-522','The password goes with every request and is only encoded, not encrypted. Log in once and use a token instead.'],
+ KEY_HEADER:x=>['API key or token sent in the header "'+x.name+'"','CWE-200','Anyone using the website can read it in the browser. Keep secret keys on the server; use only public, limited keys in the browser.'],
+ URL_PARAM:x=>['"'+x.name+'" sent in the web address','CWE-598','Web addresses are saved in browser history and server logs. Send it in a header or the request body instead.'],
+ NO_HTTPS:()=>['Login data sent without HTTPS (not encrypted)','CWE-319','Anyone on the network can read it. Use HTTPS for every page and request.'],
+ // Security response headers of the website (sir: "headers security", OWASP A05 Security Misconfiguration).
+ NO_CSP:()=>['No Content-Security-Policy header','CWE-693 · A05','Without it, injected scripts (XSS) can run freely. Add a Content-Security-Policy that allows only the own scripts of the site.'],
+ NO_FRAME_PROTECTION:()=>['Page can be shown inside another site (clickjacking)','CWE-1021 · A05','Add X-Frame-Options: DENY (or CSP frame-ancestors self) so other sites cannot frame the page and trick users into clicks.'],
+ NO_NOSNIFF:()=>['X-Content-Type-Options: nosniff is missing','CWE-693 · A05','Add it so the browser does not guess file types (a file could otherwise run as a script).'],
+ NO_REFERRER_POLICY:()=>['No Referrer-Policy header','CWE-200 · A05','Add Referrer-Policy: strict-origin-when-cross-origin so full page addresses (with ids or tokens) are not sent to other sites.'],
+ NO_HSTS:()=>['No Strict-Transport-Security (HSTS) header','CWE-319 · A02','Add HSTS so browsers always use HTTPS for this site and cannot be pushed back to plain HTTP.'],
+ SERVER_INFO:x=>['The "'+x.name+'" header reveals the server software','CWE-200 · A05','Remove it or hide the version: attackers use it to look up known holes for that exact version.'],
+ COOKIE_NO_HTTPONLY:x=>['Cookie "'+x.name+'" can be read by page scripts (no HttpOnly)','CWE-1004 · A05','Add HttpOnly to login / session cookies so an XSS attack cannot steal them.'],
+ COOKIE_NO_SECURE:x=>['Cookie "'+x.name+'" may be sent without HTTPS (no Secure)','CWE-614 · A02','Add Secure so the cookie is only sent over HTTPS.'],
+ COOKIE_NO_SAMESITE:x=>['Cookie "'+x.name+'" has no SameSite setting','CWE-1275 · A01','Add SameSite=Lax (or Strict) so other sites cannot make the browser send it (CSRF).'],
+ CSP_REPORT_ONLY:()=>['Content-Security-Policy is only in report-only mode','CWE-693 · A05','Report-only blocks nothing. After checking its reports, send it as Content-Security-Policy so it really protects the page.'],
+ WEAK_CSP:x=>['Weak Content-Security-Policy ('+x.name+')','CWE-693 · A05','A policy that allows inline or any-site scripts does not stop XSS. Use nonces or hashes instead of unsafe-inline, and list only trusted script sources.'],
+ WEAK_REFERRER_POLICY:x=>['Weak Referrer-Policy ('+x.name.replace(/^Referrer-Policy: /,'')+')','CWE-200 · A05','This value sends full page addresses to other sites. Use strict-origin-when-cross-origin or no-referrer.'],
+ NO_PERMISSIONS_POLICY:()=>['No Permissions-Policy header','CWE-693 · A05','Add Permissions-Policy (e.g. camera=(), microphone=(), geolocation=()) so pages and embedded content cannot use browser features they do not need.'],
+ WEAK_HSTS:x=>['Short HSTS time ('+x.name+')','CWE-319 · A02','Use max-age of at least 15552000 (180 days), better 31536000, so browsers keep using HTTPS.'],
+ CACHEABLE_SENSITIVE:()=>['Logged-in page or data can be cached','CWE-525 · A04','Pages and API answers of a logged-in user may stay in browser or proxy caches. Send Cache-Control: no-store (or private) on them.'],
+ COOKIE_SAMESITE_NONE:x=>['Cookie "'+x.name+'" is SameSite=None without Secure','CWE-1275 · A01','Browsers reject or mishandle it, and it is sent with requests from other sites. Add Secure, or use SameSite=Lax.'],
+ COOKIE_WIDE_SCOPE:x=>['Cookie "'+x.name+'" is shared with all sub-domains (Domain=)','CWE-1275 · A05','Any sub-domain (also less secure ones) receives it. Leave out Domain= so the cookie stays on this host only.'],
+ COOKIE_SENSITIVE_DATA:x=>['Cookie "'+x.name+'" seems to hold sensitive data','CWE-315 · A04','Cookies are stored on the device and sent with every request. Keep only a random session id in the cookie and the data on the server.'],
+ CORS_NULL_ORIGIN:()=>['CORS allows the "null" origin','CWE-942 · A05','Sandboxed pages and local files use the null origin, so any site can use it. Allow only your own site addresses.'],
+ CORS_ANY_ORIGIN:()=>['Any website may read responses with the login of the user (CORS * with credentials)','CWE-942 · A05','Allow only your own site addresses in Access-Control-Allow-Origin.'],
+};
+const REQUEST_KINDS=new Set(['PASSWORD_HEADER','BASIC_AUTH','KEY_HEADER','URL_PARAM','NO_HTTPS']);
+const headerTag=n=>n?' <span class="tn-tag warn" title="The responses of the website miss security headers or set unsafe cookies (OWASP A05). Open the test case for details.">Security headers ('+n+')</span>':'';
+// Security test that could not test (no proof): setup is missing, not a bug in the website.
+const setupTag=on=>on?' <span class="tn-tag neutral" title="The security test could not test the website (e.g. a test user or the permission switch is missing). This is not a bug in the website: fix the setup and run it again.">Setup needed</span>':'';
+const sensitiveTag=n=>n?' <span class="tn-tag danger" title="The website sent a password, API key or token in a request header or web address during this test. Open the test case for details.">Sensitive data sent ('+n+')</span>':'';
+// part 'REQUEST' = what the website sent; 'RESPONSE' = the website's security headers and cookies.
+// Security scenario test case: the summary and each address with its verdict and proof.
+function secCaseResults(ev){
+ const e=ev||{},list=Array.isArray(e.securityResults)?e.securityResults:[],V={VULNERABLE:['Vulnerable','danger'],SECURE:['Secure','success']};
+ const proof=x=>[x.status!=null?'HTTP '+x.status:'',x.redirectTo?'→ '+x.redirectTo:'',x.title?'"'+x.title+'"':'',x.size?x.size+' bytes':'',x.loginForm===true?'login form shown':x.loginForm===false?'no login form':''].filter(Boolean).join(' · ');
+ return '<p class="small">'+esc(e.securitySummary||'')+'</p>'+(list.length?'<ul class="tn-sensitive-list">'+list.map(x=>{const [t,c]=V[x.verdict]||[titleCase(x.verdict),''];return '<li><span class="tn-tag'+(c?' '+c:'')+'">'+esc(t)+'</span> <strong>'+esc(x.target)+'</strong>'+(x.cwe?'<span class="tn-muted small"> · '+esc(String(x.cwe).split(':')[0])+' · '+esc(owaspText(x.owasp))+'</span>':'')+'<div class="small">'+esc(x.message)+'</div><div class="tn-muted small">Proof: '+esc(proof(x.evidence||{}))+'</div></li>';}).join('')+'</ul>':'');
+}
+function sensitiveList(evidence,part='REQUEST'){
+ const e=evidence?.evidence||evidence||{},items=(Array.isArray(e.sensitiveData)?e.sensitiveData:[]).filter(x=>REQUEST_KINDS.has(x.kind)===(part==='REQUEST'));
+ if(!items.length)return part==='REQUEST'?'<p class="tn-muted">None found in the last run: no password, API key or token was sent in a request header or web address.</p>':'<p class="tn-muted">No problem found in the last run: security headers, cookies and CORS of the pages visited were fine.</p>';
+ return '<ul class="tn-sensitive-list">'+items.map(x=>{const t=(SENSITIVE_TEXT[x.kind]||(()=>[x.kind,'','']))(x);
+  return '<li><span class="tn-tag '+(x.severity==='HIGH'?'danger':'warn')+'">'+esc(titleCase(x.severity||'MEDIUM'))+'</span> <strong>'+esc(t[0])+'</strong><div class="tn-muted small">'+esc((x.method||'')+' '+(x.address||''))+(t[1]?' · '+esc(t[1]):'')+'</div><div class="small">'+esc(t[2])+'</div></li>';}).join('')+'</ul>';
+}
 const attemptLabel=n=>'Attempt '+n;
 // Test cases: latest result across all attempts.
 function renderRunResults(){
  const g=runPage.group;$('runCasesCount').textContent=g.cases.length;
- $('runResultsBody').innerHTML=g.cases.map(r=>'<tr><td><span class="tn-case-id">'+esc(r.external_case_id||'—')+'</span> '+esc(caseTitle(r.title))+'</td><td data-sort="'+(/^ai/i.test(r.source||'')?'AI':'Manual')+'">'+sourceTag(r.source)+'</td><td>'+esc((x=>/^(ui|api)$/i.test(String(x||''))?String(x).toUpperCase():x?String(x).charAt(0).toUpperCase()+String(x).slice(1).toLowerCase():'—')(r.test_category))+'</td><td>'+esc((x=>x?String(x).charAt(0).toUpperCase()+String(x).slice(1).toLowerCase():'—')(r.scenario_type))+'</td><td>'+(r.priority?priorityTag(r.priority):'—')+'</td><td data-sort="'+(r.passed?1:0)+'">'+resultTag(r.passed)+(r.passed?'':taskChip(failureTaskFor(g.run?.session_id,r.external_case_id)))+'</td><td data-sort="'+Number(r.times_run||1)+'">'+Number(r.times_run||1)+'</td>'+createdCell(r.case_created_by_name,r.case_created_at)+updatedCell(r.latest_by_name,r.latest_completed_at,r.case_created_by_name,r.case_created_at)+'<td><span class="tn-icon-actions">'+actionIcon('eye','data-open-case="'+esc(r.external_case_id||'')+'"','Details and run history of '+(r.external_case_id||'this test case'))+(canRerun()?actionIcon('play','data-rerun-case="'+esc(r.external_case_id||'')+'"','Re-run '+(r.external_case_id||'this test case')):'')+'</span></td></tr>').join('')||'<tr><td colspan="10" class="tn-empty">No test cases were recorded for this run.</td></tr>';
+ $('runResultsBody').innerHTML=g.cases.map(r=>'<tr><td><span class="tn-case-id">'+esc(r.external_case_id||'—')+'</span> '+esc(caseTitle(r.title))+'</td><td data-sort="'+(/^ai/i.test(r.source||'')?'AI':'Manual')+'">'+sourceTag(r.source)+'</td><td>'+esc((x=>/^(ui|api)$/i.test(String(x||''))?String(x).toUpperCase():x?String(x).charAt(0).toUpperCase()+String(x).slice(1).toLowerCase():'—')(r.test_category))+'</td><td>'+esc((x=>x?String(x).charAt(0).toUpperCase()+String(x).slice(1).toLowerCase():'—')(r.scenario_type))+'</td><td>'+(r.priority?priorityTag(r.priority):'—')+'</td><td data-sort="'+(r.passed?1:0)+'">'+resultTag(r.passed)+setupTag(!r.passed&&r.setup_needed)+(r.passed?'':taskChip(failureTaskFor(g.run?.session_id,r.external_case_id)))+sensitiveTag(r.sensitive_count)+headerTag(r.header_count)+'</td><td data-sort="'+Number(r.times_run||1)+'">'+Number(r.times_run||1)+'</td>'+createdCell(r.case_created_by_name,r.case_created_at)+updatedCell(r.latest_by_name,r.latest_completed_at,r.case_created_by_name,r.case_created_at)+'<td><span class="tn-icon-actions">'+actionIcon('eye','data-open-case="'+esc(r.external_case_id||'')+'"','Details and run history of '+(r.external_case_id||'this test case'))+(canRerun()?actionIcon('play','data-rerun-case="'+esc(r.external_case_id||'')+'"','Re-run '+(r.external_case_id||'this test case')):'')+'</span></td></tr>').join('')||'<tr><td colspan="10" class="tn-empty">No test cases were recorded for this run.</td></tr>';
 }
 // One attempt's results, for its PDF report (kept apart from the run page).
 const reportRun={data:null,shots:[],runId:'',label:''};
@@ -1901,6 +2542,9 @@ async function openCase(caseId){
  const data=tc?Object.entries(tc.testData||{}):[];
  runPage.caseShots=h.map(x=>({r:{...x,external_case_id:caseId,title:x.title||title},meta:(((runPage.group?.attempts||[]).find(a=>a.id===x.run_id))?attemptLabel((runPage.group.attempts.find(a=>a.id===x.run_id)).attempt):'Run #'+x.run_number)+' · '+(x.executed_by_name||'Not recorded')+' · '+dateTime(x.completed_at),...evidenceOf(x)})).filter(x=>x.shot||x.video);
  $('casePanelDetails').innerHTML='<div class="tn-case-status"><span>Status</span><div>'+(last?resultTag(last.passed):'—')+'</div><span>Last run by</span><div>'+esc(last?.executed_by_name||'Not recorded')+(last?' · '+dateTime(last.completed_at):'')+'</div><span>Times run</span><div>'+h.length+'</div></div>'
+  +(last&&(last.evidence_json||{}).securityResults?'<div class="tn-case-section"><h3>Security test results (last run)</h3>'+secCaseResults(last.evidence_json)+'</div>':'')
+  +(last?'<div class="tn-case-section"><h3>Sensitive data in requests (last run)</h3>'+sensitiveList(last.evidence_json)+'</div>'
+   +'<div class="tn-case-section"><h3>Security headers and cookies (last run)</h3>'+sensitiveList(last.evidence_json,'RESPONSE')+'</div>':'')
   +(tc?'<div class="tn-case-section"><h3>Preconditions</h3>'+list(tc.preconditions)+'</div>'
   +'<div class="tn-case-section"><h3>Test data</h3>'+(data.length?'<div class="tn-case-data">'+data.map(([k,v])=>'<code>'+esc(k)+': '+esc(typeof v==='string'?v:JSON.stringify(v))+'</code>').join('')+'</div>':'<p class="tn-muted">None</p>')+'</div>'
   +'<div class="tn-case-section"><h3>Steps</h3>'+list(tc.steps,true)+'</div>'
@@ -1914,7 +2558,7 @@ async function openCase(caseId){
   const name=att?attemptLabel(att.attempt):'Run #'+x.run_number,label=(runPage.group?'Run #'+runPage.group.run.run_number+' · ':'')+name,ev=i<0?null:runPage.caseShots[i];
   const pic=!ev?'<span class="tn-muted">Not available</span>':'<span class="tn-icon-actions">'+(ev.shot?actionIcon('image','data-case-shot="'+i+'"','Screenshot of '+name):'')+(ev.video?actionIcon('video','data-case-video="'+i+'"','Video of '+name):'')+'</span>';
   const reports='<span class="tn-icon-actions">'+actionIcon('report','data-run-report="'+esc(x.run_id)+'" data-report-label="'+esc(label)+'"','Report of '+name)+(att&&!att.has_ai_report?actionIcon('ai','aria-disabled="true" data-no-ai','No AI report was generated for '+name):actionIcon('ai','data-run-ai="'+esc(x.run_id)+'" data-report-label="'+esc(label)+'"','AI report of '+name))+'</span>';
-  return '<tr><td data-sort="'+esc(x.completed_at||'')+'"><strong>'+esc(name)+'</strong></td><td>'+display(x.environment)+'</td><td>'+resultTag(x.passed)+why+'</td>'+createdCell(x.executed_by_name,x.completed_at)+'<td>'+pic+'</td><td>'+reports+'</td></tr>';
+  return '<tr><td data-sort="'+esc(x.completed_at||'')+'"><strong>'+esc(name)+'</strong></td><td>'+display(x.environment)+'</td><td>'+resultTag(x.passed)+sensitiveTag(((x.evidence_json?.evidence||x.evidence_json||{}).sensitiveData||[]).filter(s=>REQUEST_KINDS.has(s.kind)).length)+headerTag(((x.evidence_json?.evidence||x.evidence_json||{}).sensitiveData||[]).filter(s=>!REQUEST_KINDS.has(s.kind)).length)+why+'</td>'+createdCell(x.executed_by_name,x.completed_at)+'<td>'+pic+'</td><td>'+reports+'</td></tr>';
  }).join('')||'<tr><td colspan="6" class="tn-empty">This test case has not run yet.</td></tr>';
  showCaseTab('Details');
  if(!$('caseViewer').open)$('caseViewer').showModal();
@@ -2028,6 +2672,30 @@ document.addEventListener('click',e=>{
  else if(e.target.closest('#shotNext'))openShot(runPage.shotIndex+1);
 });
 document.addEventListener('keydown',e=>{if(!$('shotViewer')?.open)return;if(e.key==='ArrowLeft'){e.preventDefault();openShot(runPage.shotIndex-1);}if(e.key==='ArrowRight'){e.preventDefault();openShot(runPage.shotIndex+1);}});
+// Execution report → "Security observations": what the website sent and returned while the tests ran (sensitive data
+// in requests; security headers, cookies and CORS). Warnings only: they do not change the results or the pass rate.
+// Only names are recorded, never values. The same problem in several test cases is listed once, with those cases.
+// Runs before the check existed (27 Nov 2026) say "not checked" instead of a misleading "none found".
+const SECURITY_CHECK_SINCE=Date.parse('2026-11-27T13:00:00Z');
+function reportSecuritySection(d){
+ if(d.run?.completed_at&&Date.parse(d.run.completed_at)<SECURITY_CHECK_SINCE)return '<h4>Security observations</h4><p class="tn-report-note">Not checked: this run happened before TestNexus started checking request and response headers.</p>';
+ const merged=new Map();
+ for(const r of d.results||[]){
+  const e=r.evidence_json?.evidence||r.evidence_json||{};
+  for(const x of Array.isArray(e.sensitiveData)?e.sensitiveData:[]){
+   const key=[x.kind,x.name,REQUEST_KINDS.has(x.kind)?x.address:''].join('|');
+   const m=merged.get(key)||{...x,cases:new Set()};m.cases.add(r.external_case_id||'—');merged.set(key,m);
+  }
+ }
+ const items=[...merged.values()],req=items.filter(x=>REQUEST_KINDS.has(x.kind)),res=items.filter(x=>!REQUEST_KINDS.has(x.kind));
+ const sevRank={HIGH:0,MEDIUM:1,LOW:2};
+ const table=list=>'<table class="tn-report-table"><thead><tr><th>Severity</th><th>Problem</th><th>CWE · OWASP</th><th>Test cases</th><th>How to fix</th></tr></thead><tbody>'
+  +list.sort((a,b)=>(sevRank[a.severity]??3)-(sevRank[b.severity]??3)).map(x=>{const t=(SENSITIVE_TEXT[x.kind]||(()=>[x.kind,'','']))(x);
+   return '<tr><td>'+esc(titleCase(x.severity||'MEDIUM'))+'</td><td>'+esc(t[0])+(REQUEST_KINDS.has(x.kind)&&x.address?'<div class="tn-report-small">'+esc((x.method||'')+' '+x.address)+'</div>':'')+'</td><td>'+esc(t[1]||'—')+'</td><td>'+esc([...x.cases].join(', '))+'</td><td>'+esc(t[2]||'')+'</td></tr>';}).join('')+'</tbody></table>';
+ return '<h4>Security observations</h4><p class="tn-report-note">Checked automatically while the tests ran. These are warnings: they do not change the results or the pass rate. Only names are recorded, never values.</p>'
+  +'<p class="tn-report-note"><strong>Sensitive data in requests:</strong> '+(req.length?req.length+' problem'+(req.length===1?'':'s')+' (a password, API key or token was sent in a request header or web address).':'none found.')+'</p>'+(req.length?table(req):'')
+  +'<p class="tn-report-note"><strong>Security headers and cookies:</strong> '+(res.length?res.length+' problem'+(res.length===1?'':'s')+'.':'no problem found.')+'</p>'+(res.length?table(res):'');
+}
 // Report tab: an execution report built from the stored results (and the saved execution snapshot).
 function runReportHtml(forPrint){
  const d=reportRun.data;if(!d)return '';const run=d.run,project=state.context?.project||{};
@@ -2040,6 +2708,7 @@ function runReportHtml(forPrint){
   +'<div class="tn-report-stats"><div><b>'+total+'</b><span>Total</span></div><div class="ok"><b>'+passed+'</b><span>Passed</span></div><div class="bad"><b>'+failed+'</b><span>Failed</span></div><div><b>'+(total?rate+'%':'—')+'</b><span>Pass rate</span></div></div>'
   +'<h4>Results</h4><table class="tn-report-table"><thead><tr><th>ID</th><th>Test case</th><th>Category</th><th>Type</th><th>Priority</th><th>Result</th></tr></thead><tbody>'+d.results.map(r=>'<tr><td>'+esc(r.external_case_id||'')+'</td><td>'+esc(caseTitle(r.title))+'</td><td>'+esc((x=>/^(ui|api)$/i.test(String(x||''))?String(x).toUpperCase():x?String(x).charAt(0).toUpperCase()+String(x).slice(1).toLowerCase():'—')(r.test_category))+'</td><td>'+esc((x=>x?String(x).charAt(0).toUpperCase()+String(x).slice(1).toLowerCase():'—')(r.scenario_type))+'</td><td>'+esc(r.priority?String(r.priority).charAt(0).toUpperCase()+String(r.priority).slice(1):'—')+'</td><td class="'+(r.passed?'ok':'bad')+'">'+(r.passed?'Passed':'Failed')+'</td></tr>').join('')+'</tbody></table>'
   +(failedList.length?'<h4>Failures</h4>'+failedList.map(r=>{const x=reportRun.shots.find(s=>s.r===r);return '<div class="tn-report-failure"><div><strong>'+esc(r.external_case_id||'')+' · '+esc(caseTitle(r.title))+'</strong>'+(r.error_message?'<pre>'+esc(String(r.error_message).slice(0,2500))+'</pre>':'<p>No error message was recorded.</p>')+'</div>'+(x?.url?'<img src="'+x.url+'" alt="Screenshot of '+esc(r.external_case_id||'')+'">':'')+'</div>';}).join(''):'<h4>Failures</h4><p>No failures in this run.</p>')
+  +reportSecuritySection(d)
   +'<p class="tn-report-foot">'+(d.report?'Saved execution record by '+esc(d.report.recorded_by_name||'the system')+' on '+esc(dateTime(d.report.created_at))+'.':'Built from the stored run results.')+' Generated by TestNexus on '+esc(dateTime(new Date()))+'.</p>'
   +'</div>';
 }
@@ -2373,6 +3042,138 @@ document.addEventListener('change',async e=>{
   const p=t.projects.find(x=>String(x.id)===String(s.dataset.handlesProject));if(p)p.handles=s.value?[s.value]:[];
   notice(t.name+' now handles '+(s.value?catLabel(s.value)+' failed tests':'all failed tests')+' on this project.','success');
  }catch(err){notice(err.message);}
+});
+// ---- M9 Security report (sir 7): one page with every security test's latest result, open problems, findings, tasks and limits ----
+let secReportData=null;
+function secReportHtml(r){
+ const t=r.tests,P=r.problems,tk=r.tasks,pv=r.passive,PV=r.passiveOpen||[];
+ const sevChip=s=>{const k=String(s||'HIGH').toLowerCase();return '<span class="tn-sev tn-sev-'+esc(k)+'">'+esc(k.charAt(0).toUpperCase()+k.slice(1))+'</span>';};
+ const SEV={CRITICAL:['Critical','crit'],HIGH:['High','high'],MEDIUM:['Medium','med'],LOW:['Low','low']};
+ const badge=(text,cls)=>'<span class="tn-rpt-badge '+cls+'">'+esc(text)+'</span>';
+ const sec=(n,title,body,note='')=>'<section class="tn-rpt-sec"><h3><span class="tn-rpt-no">'+n+'</span>'+title+'</h3>'+(note?'<p class="tn-rpt-note">'+note+'</p>':'')+body+'</section>';
+ const sub=(title,body)=>'<div class="tn-rpt-sub"><h4>'+title+'</h4>'+body+'</div>';
+ const table=(head,rows,empty)=>'<table class="tn-rpt-table"><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.join(''):'<tr><td colspan="'+head.length+'" class="tn-rpt-empty">'+esc(empty)+'</td></tr>')+'</tbody></table>';
+ const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+ // Status colours (reserved): passed = good, problem = critical, setup = warning; always with a text label / legend.
+ const ST=[['passed','Passed','ok'],['failed','With problems','bad'],['setup','Setup needed','warn']];
+ const legend='<div class="tn-chart-legend">'+ST.map(s=>'<span><i class="'+s[2]+'"></i>'+s[1]+'</span>').join('')+'</div>';
+ const stack=(o,total,label)=>'<div class="tn-chart-stack" role="img" aria-label="'+esc(label+': '+ST.map(s=>(o[s[0]]||0)+' '+s[1].toLowerCase()).join(', '))+'">'+ST.filter(s=>o[s[0]]).map(s=>'<i class="'+s[2]+'" style="flex:'+o[s[0]]+'" title="'+esc(label+' · '+s[1]+': '+o[s[0]]+' of '+total)+'">'+(o[s[0]]/Math.max(total,1)>=0.12?o[s[0]]:'')+'</i>').join('')+'</div>';
+ // Overall result (no AI): based on the proven problems only
+ const worst=P.some(p=>p.severity==='CRITICAL')?'CRITICAL':P.length?'HIGH':'';
+ const pvWorst=['CRITICAL','HIGH','MEDIUM','LOW'].find(s=>PV.some(x=>x.severity===s));
+ const overall=!t.total&&!PV.length?['Not tested','none']:P.length?[(SEV[worst]||SEV.HIGH)[0]+' risk','high']:pvWorst?[(SEV[pvWorst]||SEV.MEDIUM)[0]+' risk',(SEV[pvWorst]||SEV.MEDIUM)[1]]:t.setup?['Incomplete','none']:['No problems found','pass'];
+ const envs=[...new Set(P.map(p=>p.environment).filter(Boolean))],areas=[...new Set(P.map(p=>p.group))];
+ const summaryText=!t.total?'No security test case has run in this project yet.'
+  :(P.length?(n=>plural(n,'security problem')+(n!==P.length?' ('+plural(P.length,'location')+')':'')+(n===1?' was':' were'))(new Set(P.map(p=>p.scenario)).size)+' proven in '+plural(areas.length,'area')+' ('+esc(areas.join(', '))+'). Each one has a developer task.':'No security problem was proven.')
+   +(PV.length?' The passive checks of the normal test runs also saw '+plural(new Set(PV.map(x=>x.kind)).size,'open finding')+' ('+esc([...new Set(PV.map(x=>x.type.toLowerCase()))].join(', '))+').':'')
+   +(t.setup?' '+plural(t.setup,'test case')+' could not test because setup is missing; they are not counted as problems.':'');
+ const kpi=(n,l,cls='')=>'<div class="tn-rpt-kpi '+cls+'"><b>'+n+'</b><span>'+esc(l)+'</span></div>';
+ const s1='<div class="tn-rpt-exec"><div class="tn-rpt-overall"><span>Overall result</span>'+badge(overall[0],overall[1])+'</div><p>'+summaryText+'</p></div>'
+  +'<div class="tn-rpt-kpis">'+kpi(t.total,'Security test cases')+kpi(t.passed,'Passed','ok')+kpi(t.failed,'With problems','bad')+kpi(t.setup,'Setup needed','setup')+kpi(new Set(P.map(p=>p.scenario)).size,'Active findings','bad')+kpi(new Set(PV.map(x=>x.kind)).size,'Passive findings','warn')+'</div>'
+  +'<div class="tn-rpt-ai" id="secReportAi"><button type="button" class="btn btn-sm btn-outline-primary" data-sec-report-ai>Write summary with AI</button><span class="tn-rpt-note">Optional. A suggestion only: the test results above decide.</span></div>';
+ // 2. Statistics: overall bar, by area, OWASP, trend (each with its numbers as a table or labels)
+ const pct=n=>t.total?Math.round(n*100/t.total)+'%':'0%';
+ const breakdown='<table class="tn-rpt-table tn-rpt-mini"><tbody>'+ST.map(s=>'<tr><td><i class="tn-dot '+s[2]+'"></i>'+s[1]+'</td><td class="num">'+(t[s[0]]||0)+'</td><td class="num tn-muted">'+pct(t[s[0]]||0)+'</td></tr>').join('')+'<tr class="tot"><td>Total</td><td class="num">'+t.total+'</td><td class="num tn-muted">100%</td></tr></tbody></table>';
+ const overallBar=t.total?stack(t,t.total,'All security test cases')+breakdown:'<p class="tn-rpt-empty">No results yet.</p>';
+ const areaChart=r.byGroup.length?'<div class="tn-chart-rows">'+r.byGroup.map(g=>'<div class="tn-chart-row"><span class="tn-chart-label">'+esc(g.group)+'</span>'+stack(g,g.total,g.group)+'<span class="tn-chart-val">'+g.total+'</span></div>').join('')+'</div>'+legend:'';
+ const areaTable=table(['Area','Test cases','Passed','With problems','Setup needed','Status'],r.byGroup.map(g=>'<tr><td>'+esc(g.group)+'</td><td class="num">'+g.total+'</td><td class="num">'+g.passed+'</td><td class="num">'+g.failed+'</td><td class="num">'+(g.setup||0)+'</td><td>'+(g.failed?badge('Problems','high'):g.setup&&!g.passed?badge('Setup needed','none'):badge('Passed','pass'))+'</td></tr>'),'No security test case has run yet.');
+ const maxO=Math.max(1,...r.byOwasp.map(o=>o.failed));
+ const owaspChart=r.byOwasp.length?'<div class="tn-chart-rows">'+r.byOwasp.map(o=>'<div class="tn-chart-row"><span class="tn-chart-label">'+esc(owaspText(o.owasp)||o.owasp)+'</span><div class="tn-chart-track"><i class="one" style="width:'+(o.failed*100/maxO).toFixed(1)+'%" title="'+esc((owaspText(o.owasp)||o.owasp)+': '+o.failed+' · '+o.scenarios.join(', '))+'"></i></div><span class="tn-chart-val">'+o.failed+'</span></div>').join('')+'</div><p class="tn-rpt-note mt-2">Tests that found them: '+r.byOwasp.map(o=>'<strong>'+esc(String(o.owasp).split(' ')[0])+'</strong> '+esc(o.scenarios.join(', '))).join(' · ')+'</p>':'<p class="tn-rpt-empty">No OWASP category has a problem.</p>';
+ const tr=r.trend||[],maxT=Math.max(1,...tr.map(d=>d.passed+d.failed+d.setup));
+ const trendChart=tr.length?'<div class="tn-chart-cols">'+tr.map(d=>{const tot=d.passed+d.failed+d.setup,day=new Date(d.day+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});return '<div class="tn-chart-col"><span class="tn-chart-val">'+tot+'</span><div class="tn-chart-colbar" style="height:'+(tot*100/maxT).toFixed(1)+'%">'+[['setup','warn','Setup needed'],['failed','bad','With problems'],['passed','ok','Passed']].filter(s=>d[s[0]]).map(s=>'<i class="'+s[1]+'" style="flex:'+d[s[0]]+'" title="'+esc(day+' · '+s[2]+': '+d[s[0]])+'"></i>').join('')+'</div><span class="tn-chart-x">'+esc(day)+'</span></div>';}).join('')+'</div>'+legend+'<p class="tn-rpt-note mt-2">Security test case runs per day (last '+plural(tr.length,'day')+' with runs).</p>':'<p class="tn-rpt-empty">No runs yet.</p>';
+ const types=[...PV.reduce((m,x)=>m.set(x.type,(m.get(x.type)||0)+1),new Map())],maxP=Math.max(1,...types.map(x=>x[1]));
+ const passiveChart=types.length?'<div class="tn-chart-rows">'+types.map(([k,n])=>'<div class="tn-chart-row"><span class="tn-chart-label">'+esc(k)+'</span><div class="tn-chart-track"><i class="one" style="width:'+(n*100/maxP).toFixed(1)+'%" title="'+esc(k+': '+n)+'"></i></div><span class="tn-chart-val">'+n+'</span></div>').join('')+'</div><p class="tn-rpt-note mt-2">Seen by the passive checks while the normal website tests ran (nothing was attacked).</p>':'<p class="tn-rpt-empty">No open passive finding.</p>';
+ const s2='<div class="tn-rpt-grid2">'+sub('All test cases',overallBar)+sub('Runs over time',trendChart)+'</div>'+sub('Results by area',areaChart+areaTable)+'<div class="tn-rpt-grid2">'+sub('Active findings by OWASP Top 10',owaspChart)+sub('Passive findings by type',passiveChart)+'</div>';
+ // 3. Findings summary table, 4. details. Findings are GROUPED by issue (one per test / check) with their affected
+ // locations, so 100 addresses with the same problem are one finding, not 100 rows.
+ const pvTitle=x=>{try{return passiveText(x)[0];}catch(e){return x.kind;}},pvFix=x=>{try{return passiveText(x)[2];}catch(e){return '';}},pvCwe=x=>{try{return passiveText(x)[1];}catch(e){return '';}};
+ const RANK=['CRITICAL','HIGH','MEDIUM','LOW'],worse=(a,b)=>RANK.indexOf(a)<=RANK.indexOf(b)?a:b;
+ const groupBy=(list,key)=>[...list.reduce((m,x)=>{const k=key(x);const g=m.get(k)||{items:[]};g.items.push(x);m.set(k,g);return m;},new Map()).values()];
+ const GA=groupBy(P,p=>p.scenario).map(g=>({...g.items[0],items:g.items,severity:g.items.reduce((s,x)=>worse(x.severity||'HIGH',s),'LOW')})).sort((a,b)=>RANK.indexOf(a.severity)-RANK.indexOf(b.severity));
+ const GP=groupBy(PV,x=>x.kind).map(g=>({...g.items[0],items:g.items,severity:g.items.reduce((s,x)=>worse(x.severity||'MEDIUM',s),'LOW')})).sort((a,b)=>RANK.indexOf(a.severity)-RANK.indexOf(b.severity));
+ const id=(p,i)=>p+'-'+String(i+1).padStart(2,'0');
+ const where=g=>'<code>'+esc(g.items[0].target)+'</code>'+(g.items.length>1?' <span class="tn-rpt-note">+ '+(g.items.length-1)+' more</span>':'');
+ const sumRows=GA.map((g,i)=>'<tr data-src="A"><td class="num"><a href="#tn-f'+(i+1)+'" class="tn-rpt-fid">'+id('A',i)+'</a></td><td>'+esc(g.title)+'<div class="tn-rpt-note mb-0">'+esc(g.scenario)+'</div></td><td>'+sevChip(g.severity)+'</td><td>Active test</td><td>'+esc(g.group)+'</td><td class="num">'+g.items.length+'</td><td>'+where(g)+'</td></tr>')
+  .concat(GP.map((g,i)=>'<tr data-src="P"><td class="num"><a href="#tn-p'+(i+1)+'" class="tn-rpt-fid">'+id('P',i)+'</a></td><td>'+esc(pvTitle(g))+'</td><td>'+sevChip(g.severity)+'</td><td>Passive check</td><td>'+esc(g.type)+'</td><td class="num">'+g.items.length+'</td><td>'+where(g)+'</td></tr>'));
+ const s3='<div class="tn-card tn-rpt-tablecard"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>ID</th><th>Finding</th><th>Severity</th><th>Source</th><th>Area</th><th>Locations</th><th>Example location</th></tr></thead><tbody id="secRptRows">'+(sumRows.length?sumRows.join(''):'<tr><td colspan="7" class="tn-empty">No open finding.</td></tr>')+'</tbody></table></div></div>';
+ // Affected locations: all of them in the report; on screen the first 5, the rest folded
+ const locList=(items,row)=>{const rows=items.map(row),first=rows.slice(0,5).join(''),rest=rows.slice(5).join('');return '<ol class="tn-rpt-locs">'+first+'</ol>'+(rest?'<details class="tn-rpt-more"><summary>Show '+(items.length-5)+' more location'+(items.length-5===1?'':'s')+'</summary><ol class="tn-rpt-locs" start="6">'+rest+'</ol></details>':'');};
+ const meta=parts=>'<p class="tn-rpt-fmeta">'+parts.filter(Boolean).map(esc).join(' · ')+'</p>';
+ const fixBox=t=>t?'<div class="tn-rpt-fix"><strong>How to fix</strong><span>'+esc(t)+'</span></div>':'';
+ const s4=GA.map((g,i)=>'<article class="tn-rpt-finding" data-src="A" id="tn-f'+(i+1)+'"><header><span class="tn-rpt-fid">'+id('A',i)+'</span><h4>'+esc(g.title)+'</h4>'+sevChip(g.severity)+'<button type="button" class="btn btn-link btn-sm p-0 tn-rpt-ai-link" data-sec-explain="'+esc(g.runId)+'|'+esc(g.caseId)+'">✨ Explain with AI</button></header>'
+  +'<div class="tn-rpt-fbody">'+meta([g.scenario,g.group,owaspText(g.owasp),g.cwe,g.items.length+' location'+(g.items.length===1?'':'s')])
+  +locList(g.items,x=>'<li><div class="tn-rpt-loc"><div class="tn-rpt-loc-main"><code>'+esc(x.target)+'</code><div class="tn-rpt-ev">'+esc(x.message)+'</div></div><div class="tn-rpt-loc-when">'+esc(x.caseId)+' · <button type="button" class="btn btn-link p-0 tn-rpt-link" data-sec-finding-run="'+esc(x.runId)+'">Run #'+esc(x.runNumber)+'</button><br>'+esc(dateTime(x.at))+'</div></div></li>')
+  +fixBox(g.fix)+'</div></article>').join('');
+ const s4p=GP.map((g,i)=>'<article class="tn-rpt-finding passive" data-src="P" id="tn-p'+(i+1)+'"><header><span class="tn-rpt-fid">'+id('P',i)+'</span><h4>'+esc(pvTitle(g))+'</h4>'+sevChip(g.severity)+'</header>'
+  +'<div class="tn-rpt-fbody">'+meta(['Passive check',g.type,passiveOwasp(g),pvCwe(g),g.items.length+' location'+(g.items.length===1?'':'s')])
+  +locList(g.items,x=>'<li><div class="tn-rpt-loc"><div class="tn-rpt-loc-main"><code>'+esc(x.target)+'</code><div class="tn-rpt-ev">'+esc(x.request?'The website sent this in a '+(x.method||'')+' request while the normal tests ran'+(x.name?' ('+x.name+'; only the name is recorded)':'')+'.':'Seen in the responses of this website while the normal tests ran (nothing was attacked).')+'</div></div><div class="tn-rpt-loc-when">'+(x.caseId?esc(x.caseId)+' · ':'')+(x.runId?'<button type="button" class="btn btn-link p-0 tn-rpt-link" data-sec-finding-run="'+esc(x.runId)+'">Run #'+esc(x.runNumber)+'</button>':'Run #'+esc(x.runNumber||'—'))+'<br>'+esc(dateTime(x.lastSeenAt))+'</div></div></li>')
+  +fixBox(pvFix(g))+'</div></article>').join('');
+ // 5. Remediation status
+ const s5=table(['Item','Open','Fixed / done','Other'],[
+  pv?'<tr><td>Passive findings (headers, cookies, data in requests)</td><td class="num">'+pv.open+'</td><td class="num">'+pv.fixed+'</td><td>'+pv.accepted+' accepted · '+pv.rejected+' rejected</td></tr>':'',
+  '<tr><td>Developer tasks for security problems</td><td class="num">'+tk.open+'</td><td class="num">'+tk.done+'</td><td>'+tk.readyForRetest+' ready for retest</td></tr>',
+  '<tr><td>"Setup needed" tasks for QA</td><td class="num">'+tk.setupOpen+'</td><td class="num">—</td><td>—</td></tr>'].filter(Boolean),'');
+ return '<div class="tn-rpt">'
+  +sec(1,'Executive summary',s1)
+  +sec(2,'Statistics',s2)
+  +sec(3,'Findings summary <span class="tn-rpt-count">'+(GA.length+GP.length)+'</span>',s3,'A = active finding: proven by a security test that attacked the website (each has a developer task; re-run the test after the fix). P = passive finding: seen by the passive checks during normal test runs, nothing attacked (accept one on the Security tests tab to make a task).')
+  +(GA.length||GP.length?sec(4,'Finding details','<p class="tn-rpt-note" id="secRptDetailsNote"></p>'+s4+s4p):'')
+  +sec(GA.length||GP.length?5:4,'Remediation status',s5)
+  +'<div class="tn-rpt-scope"><strong>Scope.</strong> This report covers the security test cases run in this project'+(r.byGroup.length?' ('+esc(r.byGroup.map(g=>g.group).join(', '))+')':'')+' and the passive checks of the normal test runs. A passed test means the website behaved securely for that check. Tests outside this scope need separate testing if they matter for this application: <details><summary>show</summary>'+esc(r.notCovered.join(' · '))+'.</details></div>'
+  +'</div>';
+}
+async function openSecReport(){
+ $('secReportBody').innerHTML='<p class="tn-muted">Loading the report…</p>';
+ try{const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/security/report');secReportData=d.report;$('secReportBody').innerHTML=secReportHtml(d.report);window.TNTableControls?.init();secRptSyncDetails();
+  // Finding details follow the summary table: only the findings shown there (search, column filter, page).
+  const rows=$('secRptRows');if(rows)new MutationObserver(secRptSyncDetails).observe(rows,{subtree:true,attributes:true,attributeFilter:['hidden']});$('secReportProject').textContent='Security status of this project: test results, findings, proof and fixes.';
+  const envs=[...new Set((d.report.problems||[]).map(p=>p.environment).filter(Boolean))];
+  const rp=d.report,P=rp.problems||[],PV=rp.passiveOpen||[];
+  const overall=!rp.tests.total&&!PV.length?['Not tested','none']:P.length?['High risk','high']:PV.some(x=>x.severity==='HIGH')?['High risk','high']:PV.length?['Medium risk','med']:rp.tests.setup?['Incomplete','none']:['No problems found','pass'];
+  const pj=state.context?.project||{};
+  $('secReportInfo').innerHTML='<tr><td><strong>'+esc(pj.name||'Project')+'</strong></td><td>'+esc(pj.reference_no||'—')+'</td><td>'+esc(envs.join(', ')||'—')+'</td><td>'+esc(dateTime(rp.generatedAt))+'</td><td>'+esc(rp.lastRunAt?dateTime(rp.lastRunAt):'—')+'</td><td><span class="tn-rpt-badge '+overall[1]+'">'+esc(overall[0])+'</span></td><td><span class="tn-icon-actions">'+actionIcon('download','data-sec-report-print','Download report (PDF)')+'</span></td></tr>';
+}catch(err){$('secReportBody').innerHTML='<p class="text-danger">'+esc(err.message)+'</p>';}
+}
+
+function secRptSyncDetails(){
+ const rows=[...document.querySelectorAll('#secRptRows tr[data-src]')];if(!rows.length)return;
+ const shown=new Set(rows.filter(r=>!r.hidden).map(r=>(r.querySelector('a.tn-rpt-fid')?.getAttribute('href')||'').slice(1)));
+ let n=0;for(const a of document.querySelectorAll('#secReportBody article.tn-rpt-finding')){a.hidden=!shown.has(a.id);if(!a.hidden)n++;}
+ const note=$('secRptDetailsNote');if(note)note.textContent=n<rows.length?'Showing the '+n+' finding'+(n===1?'':'s')+' shown in the Findings summary above. Change its search or page to see others; the download has all of them.':'';
+}
+function printSecReport(){
+ const win=window.open('','_blank');if(!win){notice('Allow pop-ups to print the report.');return;}
+ // Same stylesheet the page uses (with its version), so the printout looks exactly like the screen.
+ const css=[...document.querySelectorAll('link[rel="stylesheet"]')].map(l=>'<link rel="stylesheet" href="'+esc(l.href)+'">').join('');
+ const title='Security report · '+(state.context?.project?.name||'Project');
+ const info=document.querySelector('.tn-rpt-infotable').cloneNode(true);info.querySelectorAll('tr').forEach(r=>r.lastElementChild?.remove());const head='<div class="tn-card tn-rpt-head2" style="margin-bottom:16px"><div class="tn-card-head"><div><h2>Security report</h2></div></div>'+info.outerHTML+'</div>';
+ win.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(title)+'</title>'+css+'<style>body{background:#fff;margin:24px;font-family:Segoe UI,Arial,sans-serif;color:#0f172a}button,.tn-rpt-ai{display:none!important}details>*{display:block}details summary{display:none}.tn-rpt-head{margin-bottom:16px}.tn-rpt-finding,.tn-rpt-sub{break-inside:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body><div class="tn-rep-page">'+head+(()=>{const c=$('secReportBody').cloneNode(true);c.querySelectorAll('[data-src]').forEach(x=>x.hidden=false);c.querySelectorAll('.tn-rpt-filter,.tn-rpt-pager,.tn-table-filters,.tn-table-footer,#secRptDetailsNote').forEach(x=>x.remove());c.querySelectorAll('details').forEach(x=>x.open=true);return c.innerHTML;})()+'</div></body></html>');
+ win.document.close();win.focus();setTimeout(()=>win.print(),600);
+}
+document.addEventListener('click',async e=>{
+ const t=e.target;
+ if(t.closest('#secReportOpen')){show('secreport');return;}
+ if(t.closest('[data-close-sec-report]')){show('security');return;}
+ if(t.closest('[data-sec-report-print]')){printSecReport();return;}
+ // Explain with AI: only when asked; the answer is saved on the test result (never asked twice).
+ const ex=t.closest('[data-sec-explain]');
+ if(ex){
+  const [runId,caseId]=ex.dataset.secExplain.split('|'),row=ex.closest('.tn-rpt-finding');ex.disabled=true;ex.textContent='Explaining…';
+  try{const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/security/explain',{method:'POST',body:JSON.stringify({runId,caseId})});
+   const tr=document.createElement('div');
+   tr.innerHTML='<div class="tn-explain"><strong>AI explanation</strong> <span class="tn-muted small">(suggestion only'+(d.saved?' · saved earlier':'')+')</span><p class="mb-1"><strong>Cause:</strong> '+esc(d.cause)+'</p><p class="mb-1"><strong>Risk:</strong> '+esc(d.risk)+'</p><ol class="mb-1">'+(d.fix||[]).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol><p class="mb-0 tn-muted small">'+esc(d.retest)+'</p></div>';
+   (row.querySelector('.tn-rpt-fbody')||row).append(tr);ex.remove();}
+  catch(err){ex.disabled=false;ex.textContent='✨ Explain with AI';notice(err.message);}
+  return;
+ }
+ const ai=t.closest('[data-sec-report-ai]');
+ if(ai){
+  ai.disabled=true;ai.textContent='Writing summary…';
+  try{const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/security/report/ai',{method:'POST',body:'{}'});
+   $('secReportAi').innerHTML='<div class="tn-rpt-ai-head"><strong>AI summary</strong><span class="tn-rpt-note mb-0">Suggestion only · the results above decide</span></div><p>'+esc(d.summary)+'</p>'+(d.actions?.length?'<div class="tn-rpt-ai-sub">What to fix first</div><ol>'+d.actions.map(a=>'<li>'+esc(a)+'</li>').join('')+'</ol>':'');}
+  catch(err){ai.disabled=false;ai.textContent='Write summary with AI';notice(err.message);}
+  return;
+ }
 });
 initialize();
 })();

@@ -69,13 +69,41 @@ const PORT = process.env.SERVER_PORT || 5000;
 const HOST = process.env.SERVER_HOST || "0.0.0.0";
 const AUTH_REQUIRED = String(process.env.AUTH_REQUIRED || "false").toLowerCase() === "true";
 
+// Security headers on TestNexus's own pages and API (the same headers TestNexus checks on the websites it tests).
+// The server software is not revealed; pages cannot be framed by other sites; the browser never guesses file types;
+// full page addresses are not sent to other sites. Content-Security-Policy is in report-only mode: it blocks nothing
+// yet and only lists in the browser console what a strict policy would block (CSP_ENFORCE=true turns it on).
+app.disable("x-powered-by");
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com",
+  "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "connect-src 'self' ws: wss:",
+  "frame-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'self'",
+].join("; ");
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader(String(process.env.CSP_ENFORCE).toLowerCase() === "true" ? "Content-Security-Policy" : "Content-Security-Policy-Report-Only", CSP);
+  next();
+});
 app.use(cors());
 app.use(["/api/projects/:projectId/documents", "/api/work-items/:id/attachments"], express.json({ limit: "8mb" }));
+// Push webhooks from GitHub / GitLab: the exact body is kept (its signature is checked against the webhook secret).
+app.use("/api/code-intelligence/webhooks", express.raw({ type: "*/*", limit: "10mb" }));
 app.use(express.json({ limit: "1mb" }));
 app.use(optionalAuth);
 app.use((req, res, next) => {
   if (!AUTH_REQUIRED || !req.path.startsWith('/api/')) return next();
   if (req.path === '/api/auth/login' || req.path === '/api/auth/bootstrap' || req.path === '/health') return next();
+  if (req.path.startsWith('/api/code-intelligence/webhooks/')) return next(); // checked by the webhook secret
   if (!req.user) return res.status(401).json({ reply: 'Authentication is required for this platform.' });
   const role = String(req.user.role || '').toUpperCase();
   const qaOnly = req.path === '/api/chat' || req.path.startsWith('/api/test-cases') || req.path.startsWith('/api/test-rules') || req.path.startsWith('/api/live-browser') || req.path.startsWith('/api/rest') || req.path === '/api/reset';

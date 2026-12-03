@@ -1,0 +1,51 @@
+# TestNexus rules: passwords, tokens and API keys sent in request headers or web addresses (sir: "make sure you have
+# header scans, like the user is not sending a password or API keys in headers"). Part of the SAST check.
+# Basic rules (regex): they cover the common ways to write it in JS / TS / Vue, Python, Java / Kotlin, PHP, C#, Go and
+# Ruby, not every way. The values found are never shown (code lines are masked).
+rules:
+  - id: hardcoded-credential-in-header
+    languages: [regex]
+    paths: { include: ["*.js", "*.jsx", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.vue", "*.py", "*.java", "*.kt", "*.php", "*.cs", "*.go", "*.rb"] }
+    severity: ERROR
+    message: A token, API key or password is written directly in the code and sent in a request header. Anyone who can read the code can use it. Read it from a secure setting (environment variable or secrets store), and rotate the value if it is real.
+    pattern-either:
+      # headers: { Authorization: 'Bearer abc…' } · .header("X-API-Key", "abc…") · Header.Set("Authorization", "…")
+      #   (up to 4 lines after "headers"; the finding points at the header line itself)
+      - patterns:
+          - pattern-regex: (?i)(?:header|requestproperty)(?:[^;\n]*\n){0,4}?[^;\n]*?(?P<HIT>["']?\b(?:authorization|x-api-key|api-key|apikey|x-auth-token|x-access-token|access-token|auth-token|x-token|x-password|password|passwd|pwd|x-secret|client-secret|x-client-secret)["']?\s*(?:=>|[:=,])\s*["'](?:(?:bearer|token|basic)\s+)?[^"'\s]{8,}["'])
+          - focus-metavariable: $HIT
+      # PHP / raw header line: header('Authorization: Bearer abc…')
+      - pattern-regex: (?i)["'](?:authorization|x-api-key|api-key|x-auth-token|x-access-token|x-password|x-secret)\s*:\s*(?:(?:bearer|token|basic)\s+)?[^"'\s$]{8,}["']
+    metadata: { cwe: "CWE-798: Use of Hard-coded Credentials", confidence: MEDIUM, category: security }
+
+  - id: password-sent-in-header
+    languages: [regex]
+    paths: { include: ["*.js", "*.jsx", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.vue", "*.py", "*.java", "*.kt", "*.php", "*.cs", "*.go", "*.rb"] }
+    severity: WARNING
+    message: A password is sent in a custom request header. Servers, proxies and monitoring tools often save headers in their logs, so the password can leak. Send it only once, in the body of an HTTPS login request, and use a token (Authorization header) after that.
+    patterns:
+      - pattern-regex: (?i)(?:header|requestproperty)(?:[^;\n]*\n){0,4}?[^;\n]*?(?P<HIT>["']?\b(?:x-)?(?:user-)?(?:password|passwd|pwd)["']?\s*(?:=>|[:=,])\s*(?!["'])[A-Za-z_$][\w.$\[\]()]*)
+      - focus-metavariable: $HIT
+    metadata: { cwe: "CWE-522: Insufficiently Protected Credentials", confidence: MEDIUM, category: security }
+
+  - id: hardcoded-basic-auth
+    languages: [regex]
+    paths: { include: ["*.js", "*.jsx", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.vue", "*.py", "*.java", "*.kt", "*.php", "*.cs", "*.go", "*.rb"] }
+    severity: ERROR
+    message: A user name and password are written directly in the code for a login (Basic authentication). Anyone who can read the code can log in. Read them from a secure setting and rotate the password if it is real.
+    pattern-either:
+      # btoa('user:pass') · base64.b64encode(b'user:pass') · base64_encode('user:pass') · encodeToString("user:pass".getBytes())
+      - pattern-regex: (?i)(?:btoa|b64encode|base64_encode|encodetostring|tobase64string)\s*\(\s*(?:b|encoding\.\w+\.getbytes\(\s*)?["'][^"':\s]{1,64}:[^"'\s]{3,128}["']
+      # requests auth=("user", "pass") · HTTPBasicAuth("user", "pass")
+      - pattern-regex: (?:HTTPBasicAuth|HTTPDigestAuth|\bauth\s*=)\s*\(?\s*["'][^"']+["']\s*,\s*["'][^"']{3,}["']
+      # axios auth: { username: 'user', password: 'pass' }
+      - pattern-regex: (?i)\bauth\s*:\s*\{\s*username\s*:\s*["'][^"']+["']\s*,\s*password\s*:\s*["'][^"']{3,}["']
+    metadata: { cwe: "CWE-798: Use of Hard-coded Credentials", confidence: MEDIUM, category: security }
+
+  - id: credential-in-url
+    languages: [regex]
+    paths: { include: ["*.js", "*.jsx", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.vue", "*.py", "*.java", "*.kt", "*.php", "*.cs", "*.go", "*.rb"] }
+    severity: WARNING
+    message: An API key, token or password is put in the web address (query string). Addresses are saved in browser history, server logs and proxy logs, so the value can leak. Send it in a header (Authorization) or in the request body instead.
+    pattern-regex: (?i)["'`][^"'`\s]*[?&](?:api[_-]?key|apikey|access[_-]?token|auth[_-]?token|token|password|passwd|pwd|secret|client[_-]?secret)=
+    metadata: { cwe: "CWE-598: Use of GET Request Method With Sensitive Query Strings", confidence: MEDIUM, category: security }

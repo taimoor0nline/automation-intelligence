@@ -17,6 +17,7 @@ button,.btn,input,select,textarea{border-radius:var(--testnexus-radius)}
 /* Testing page → Advanced options: the Categories and Security sub-categories menus open inside the panel
    (they used to float and were cut off by the box), so every option can be seen and the list scrolls. */
 .tn-advanced{overflow:visible!important}
+.tn-advanced[hidden]{display:none!important}
 .tn-advanced .generation-category-menu{position:static!important;margin-top:6px;max-height:260px;overflow:auto;box-shadow:none!important}
 /* Testing page: the pinned "What to test" panel scrolls by itself when its content (Advanced options, category menus)
    is taller than the screen; before, the lower part could not be reached. */

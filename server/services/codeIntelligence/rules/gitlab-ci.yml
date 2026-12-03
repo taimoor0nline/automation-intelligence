@@ -1,0 +1,50 @@
+# TestNexus rules for GitLab CI files (.gitlab-ci.yml) (sir 2.3 "Insecure CI/CD configuration"). The installed rule set
+# has no GitLab CI security rules, so these basic ones cover the common risks. Limited: not every way to write a job.
+rules:
+  - id: gitlab-ci-curl-pipe-shell
+    languages: [regex]
+    paths: { include: [".gitlab-ci.yml", "*.gitlab-ci.yml", "*gitlab-ci*.yml"] }
+    severity: ERROR
+    message: The job downloads a script and runs it straight away (curl / wget piped to a shell). If that address or the connection is tampered with, the pipeline runs someone else's code with the project's secrets. Download it, check its checksum, then run it — or use a pinned image that already has the tool.
+    pattern-regex: (?i)\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z|da)?sh\b
+    metadata: { cwe: "CWE-494: Download of Code Without Integrity Check", confidence: HIGH, category: security }
+
+  - id: gitlab-ci-hardcoded-secret
+    languages: [regex]
+    paths: { include: [".gitlab-ci.yml", "*.gitlab-ci.yml", "*gitlab-ci*.yml"] }
+    severity: ERROR
+    message: A password, token or key is written directly in the CI file, so everyone who can read the repository can see it. Store it as a masked, protected CI/CD variable in GitLab (Settings → CI/CD → Variables) and rotate the value.
+    pattern-regex: (?im)^\s*[A-Z0-9_]*(PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|APIKEY|ACCESS_KEY|PRIVATE_KEY)[A-Z0-9_]*\s*:\s*["']?(?!\$)[^\s"'#]{6,}["']?\s*$
+    metadata: { cwe: "CWE-798: Use of Hard-coded Credentials", confidence: MEDIUM, category: security }
+
+  - id: gitlab-ci-secret-printed
+    languages: [regex]
+    paths: { include: [".gitlab-ci.yml", "*.gitlab-ci.yml", "*gitlab-ci*.yml"] }
+    severity: WARNING
+    message: The job prints a secret variable into the job log, where everyone with access to the pipeline can read it. Do not echo secrets; mark the variable as masked in GitLab.
+    pattern-regex: (?i)\b(echo|printf|cat)\b[^\n]*\$\{?(CI_JOB_TOKEN|CI_REGISTRY_PASSWORD|[A-Z0-9_]*(PASSWORD|SECRET|TOKEN|API_KEY|ACCESS_KEY|PRIVATE_KEY)[A-Z0-9_]*)\b
+    metadata: { cwe: "CWE-532: Insertion of Sensitive Information into Log File", confidence: MEDIUM, category: security }
+
+  - id: gitlab-ci-unpinned-image
+    languages: [regex]
+    paths: { include: [".gitlab-ci.yml", "*.gitlab-ci.yml", "*gitlab-ci*.yml"] }
+    severity: WARNING
+    message: The job image has no fixed version (no tag, or ":latest"), so a different image can run tomorrow without anyone noticing (supply-chain risk). Pin a version tag, or better the image digest (@sha256:…).
+    pattern-regex: (?im)^\s*(?:image|-\s*name|name)\s*:\s*["']?(?![^"'\s]*@sha256)[a-z0-9][\w.\-/]*(?::latest)?["']?\s*$
+    metadata: { cwe: "CWE-1357: Reliance on Insufficiently Trustworthy Component", confidence: MEDIUM, category: security }
+
+  - id: gitlab-ci-tls-check-disabled
+    languages: [regex]
+    paths: { include: [".gitlab-ci.yml", "*.gitlab-ci.yml", "*gitlab-ci*.yml"] }
+    severity: WARNING
+    message: Certificate checks are turned off, so the job cannot tell whether it talks to the real server (man-in-the-middle). Remove this setting and add the company certificate instead.
+    pattern-regex: (?i)(GIT_SSL_NO_VERIFY\s*:\s*["']?(true|1)|\bcurl\b[^\n]*\s(-k|--insecure)\b|\bwget\b[^\n]*--no-check-certificate|NODE_TLS_REJECT_UNAUTHORIZED\s*[:=]\s*["']?0)
+    metadata: { cwe: "CWE-295: Improper Certificate Validation", confidence: HIGH, category: security }
+
+  - id: gitlab-ci-remote-include-http
+    languages: [regex]
+    paths: { include: [".gitlab-ci.yml", "*.gitlab-ci.yml", "*gitlab-ci*.yml"] }
+    severity: WARNING
+    message: CI configuration is included from a plain http:// address, which can be changed on the way. Use https:// (or a project include with a fixed ref).
+    pattern-regex: (?i)\bremote\s*:\s*["']?http://
+    metadata: { cwe: "CWE-829: Inclusion of Functionality from Untrusted Control Sphere", confidence: HIGH, category: security }
