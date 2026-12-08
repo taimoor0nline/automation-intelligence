@@ -182,7 +182,7 @@
     return { id: 'TC-S' + String(n).padStart(3, '0'), title: x.title + ' (' + x.id + ')', type: 'security', priority: 'high', source: 'human',
       testCategory: 'SECURITY', securitySubcategory: SEC_AREA[x.category] || x.category,
       preconditions: x.preconditions || [], steps: [...(x.steps || []), ...(t.length ? ['Addresses: ' + t.join(', ')] : [])], expectedResults: [x.expected],
-      testData: { addresses: t }, securityScenario: { id: x.id, version: x.version, targets: t, ...(/^AUTHZ-|^BIZ-|^(API-001|XSS-001|CSRF-001|METHOD-001|MASS-001|UPLOAD-001|SESS-001|TOKEN-001|VALID-001|PAGE-001|PARAM-001|SCHEMA-001|XSS-002|XSS-003|CSRF-002|SESS-002|SESS-003)$/.test(x.base_check || x.id) ? { role: role || '', loginPath: '/' } : {}) } };
+      testData: { addresses: t }, securityScenario: { id: x.id, version: x.version, targets: t, ...(/^AUTHZ-|^BIZ-|^AUTH-00[3-6]$|^(API-001|XSS-001|CSRF-001|METHOD-001|MASS-001|UPLOAD-001|SESS-001|TOKEN-001|VALID-001|PAGE-001|PARAM-001|SCHEMA-001|XSS-002|XSS-003|CSRF-002|SESS-002|SESS-003)$/.test(x.base_check || x.id) ? { role: role || '', loginPath: '/' } : {}) } };
   }
   async function generateSecurityStory(story) {
     const r = await fetch('/api/projects/' + encodeURIComponent(projectId()) + '/security/scenarios', { headers: { Authorization: 'Bearer ' + token() } });

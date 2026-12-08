@@ -64,6 +64,8 @@ function runtimeEnv(existing = {}) {
     TEST_PASSWORD: process.env.TEST_PASSWORD || existing.TEST_PASSWORD || "",
     TEST_ACTORS_JSON: process.env.TEST_ACTORS_JSON || existing.TEST_ACTORS_JSON || "{}",
     SECURITY_SKIP_CHECKS: process.env.SECURITY_SKIP_CHECKS || existing.SECURITY_SKIP_CHECKS || "",
+    // Accessibility checks of this environment ({on, level, skip}); empty = off.
+    A11Y_CONFIG_JSON: process.env.A11Y_CONFIG_JSON || existing.A11Y_CONFIG_JSON || "",
     TEST_API_TOKEN: process.env.TEST_API_TOKEN || existing.TEST_API_TOKEN || "",
     LOGIN_PATH: process.env.LOGIN_PATH || existing.LOGIN_PATH || "/",
     LOGIN_USERNAME_SELECTOR: process.env.LOGIN_USERNAME_SELECTOR || existing.LOGIN_USERNAME_SELECTOR || "",
@@ -140,12 +142,16 @@ function normalizeCypressTest(test) {
 const SENSITIVE_BY_TITLE = new Map();
 // Access-control security results of a test (role used, address, status, verdict), by test title.
 const SECURITY_BY_TITLE = new Map();
+// Accessibility results (WCAG, axe-core) of the pages a test ended on, by test title: rule ids, counts and selectors only.
+const A11Y_BY_TITLE = new Map();
 
 function finalSpecPayload(results) {
   const tests = (Array.isArray(results?.tests) ? results.tests : []).map(normalizeCypressTest).map((test) => {
     const found = SENSITIVE_BY_TITLE.get(test.title), security = SECURITY_BY_TITLE.get(test.title);
     const out = found && found.length ? { ...test, sensitiveData: found } : test;
-    return security ? { ...out, securityResults: security } : out;
+    const a11y = A11Y_BY_TITLE.get(test.title);
+    const withSec = security ? { ...out, securityResults: security } : out;
+    return a11y ? { ...withSec, accessibility: a11y } : withSec;
   });
   const stats = results?.stats || {};
   const passed = Number.isFinite(Number(stats.passes)) ? Number(stats.passes) : tests.filter((test) => test.state === "passed").length;
@@ -204,6 +210,25 @@ module.exports = defineConfig({
             },
           }));
           SECURITY_BY_TITLE.set(String(details.testTitle || ""), results);
+          return null;
+        },
+        // axe-core source for the accessibility check (read once per spec, put into the page by the support file).
+        testNexusAxeSource() {
+          try { return fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8"); } catch { return ""; }
+        },
+        testNexusAccessibility(details = {}) {
+          const clip = (v, n) => String(v || "").slice(0, n);
+          const page = {
+            page: clip(details.page, 300), title: clip(details.pageTitle, 120), passes: Math.max(0, Number(details.passes) || 0),
+            results: (Array.isArray(details.results) ? details.results : []).slice(0, 60).map((x) => ({
+              rule: clip(x.rule, 60), status: x.status === "REVIEW" ? "REVIEW" : "FAIL", impact: clip(x.impact, 12), help: clip(x.help, 200), helpUrl: clip(x.helpUrl, 200),
+              wcag: (Array.isArray(x.wcag) ? x.wcag : []).slice(0, 6).map((t) => clip(t, 12)), level: clip(x.level, 4), count: Math.max(1, Number(x.count) || 1),
+              targets: (Array.isArray(x.targets) ? x.targets : []).slice(0, 5).map((t) => clip(t, 160)),
+            })),
+          };
+          const key = String(details.testTitle || ""), list = A11Y_BY_TITLE.get(key) || [];
+          if (!list.some((p) => p.page === page.page)) list.push(page);
+          A11Y_BY_TITLE.set(key, list.slice(0, /^TestNexus accessibility scan/.test(key) ? 100 : 10)); // a scan checks many pages in one test
           return null;
         },
         testNexusSensitiveRequests(details = {}) {

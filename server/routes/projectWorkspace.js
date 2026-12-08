@@ -169,10 +169,11 @@ router.get('/api/projects/:projectId/environments',requireAuth,async(req,res)=>{
   const list=await Promise.all(environments.rows.map(async env=>{
    const usage=await usageForEnvironment(db,req.params.projectId,env);
    const {id,name,base_url,stage_type,is_default,is_active,created_at,updated_at,disabled_at,login_required,test_username,test_password_encrypted,test_users,created_by_name,updated_by_name,security_skip}=env;
-   return {id,name,base_url,stage_type,is_default,is_active,created_at,updated_at,disabled_at,created_by_name,updated_by_name,login_required:Boolean(login_required),test_username:test_username||'',has_test_password:Boolean(test_password_encrypted),test_users:publicTestUsers(test_users),security_skip:Array.isArray(security_skip)?security_skip:[],security_mode:env.security_mode||'PASSIVE',usage,canDelete:usage.total===0};
+   return {id,name,base_url,stage_type,is_default,is_active,created_at,updated_at,disabled_at,created_by_name,updated_by_name,login_required:Boolean(login_required),test_username:test_username||'',has_test_password:Boolean(test_password_encrypted),test_users:publicTestUsers(test_users),security_skip:Array.isArray(security_skip)?security_skip:[],security_mode:env.security_mode||'PASSIVE',a11y_mode:env.a11y_mode||'ON',a11y_level:env.a11y_level||'AA',a11y_skip:Array.isArray(env.a11y_skip)?env.a11y_skip:[],usage,canDelete:usage.total===0};
   }));
   const stop=(await db.query('select p.security_stopped_at at,u.display_name by_name from projects p left join users u on u.id=p.security_stopped_by where p.id=$1',[req.params.projectId]).catch(()=>({rows:[]}))).rows[0];
-  res.json({ok:true,environments:list,canManage:ctx.role==='PROJECT_MANAGER',securityChecks:require('../services/securityPolicy').SKIPPABLE,securityStop:stop?.at?{at:stop.at,by:stop.by_name}:null});
+  const a11yPause=(await db.query('select p.a11y_paused_at at,u.display_name by_name from projects p left join users u on u.id=p.a11y_paused_by where p.id=$1',[req.params.projectId]).catch(()=>({rows:[]}))).rows[0];
+  res.json({ok:true,environments:list,canManage:ctx.role==='PROJECT_MANAGER',securityChecks:require('../services/securityPolicy').SKIPPABLE,a11yRules:require('../services/accessibility').rules(),securityStop:stop?.at?{at:stop.at,by:stop.by_name}:null,a11yPause:a11yPause?.at?{at:a11yPause.at,by:a11yPause.by_name}:null});
  }catch(e){respond(res,e);}
 });
 // Active security tests (sir sections 3 / 4): scenario library, runs and their results. Run: QA / project manager.
@@ -225,6 +226,20 @@ router.put('/api/projects/:projectId/security/findings/decision',requireAuth,asy
   const out=await require('../services/securityTests').decide({projectId:req.params.projectId,userId:req.user.sub,key:req.body?.key,decision:req.body?.decision,reason:req.body?.reason});
   res.json({ok:true,...out});}catch(e){respond(res,e);}
 });
+// Accessibility (WCAG 2.2): findings of the checks that ran with the normal tests, Accept / Reject (one task per rule),
+// and the environment settings (on / off, level, rules to skip; project manager).
+router.get('/api/projects/:projectId/accessibility/findings',requireAuth,async(req,res)=>{
+ try{await access(req,req.params.projectId);res.json({ok:true,findings:await require('../services/accessibility').findings(req.params.projectId)});}catch(e){respond(res,e);}
+});
+router.put('/api/projects/:projectId/accessibility/findings/decision',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);reviewer(ctx.role);
+  res.json({ok:true,...await require('../services/accessibility').decide({projectId:req.params.projectId,userId:req.user.sub,key:req.body?.key,decision:req.body?.decision,reason:req.body?.reason})});}catch(e){respond(res,e);}
+});
+router.put('/api/projects/:projectId/environments/:environmentId/accessibility',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);manager(ctx.role);
+  if(!id(req.params.environmentId))throw fail(400,'Invalid environment ID.');
+  res.json({ok:true,settings:await require('../services/accessibility').saveSettings({projectId:req.params.projectId,environmentId:req.params.environmentId,userId:req.user.sub,mode:req.body?.mode,level:req.body?.level,skip:req.body?.skip})});}catch(e){respond(res,e);}
+});
 // Security execution controls (sir section 6). Read: anyone in the project; change / emergency stop: project manager.
 router.get('/api/projects/:projectId/environments/:environmentId/security-controls',requireAuth,async(req,res)=>{
  try{
@@ -268,6 +283,48 @@ router.post('/api/projects/:projectId/security-stop',requireAuth,async(req,res)=
   await db.query('update projects set security_stopped_at=case when $1 then now() else null end,security_stopped_by=case when $1 then $2::uuid else null end where id=$3',[stop,req.user.sub,req.params.projectId]);
   await db.query("insert into project_audit_events(project_id,actor_id,event_type,metadata) values($1,$2,$3,'{}'::jsonb)",[req.params.projectId,req.user.sub,stop?'SECURITY_EMERGENCY_STOP':'SECURITY_STOP_LIFTED']);
   res.json({ok:true,stopped:stop});
+ }catch(e){respond(res,e);}
+});
+router.post('/api/projects/:projectId/accessibility/report/ai',requireAuth,async(req,res)=>{
+ try{await access(req,req.params.projectId);res.json({ok:true,...await require('../services/accessibility').aiSummary(req.params.projectId)});}catch(e){respond(res,e);}
+});
+// Accessibility tab → Pages: the latest check of every page with its score.
+router.get('/api/projects/:projectId/accessibility/pages',requireAuth,async(req,res)=>{
+ try{await access(req,req.params.projectId);res.json({ok:true,pages:await require('../services/accessibility').pages(req.params.projectId)});}catch(e){respond(res,e);}
+});
+// Accessibility tab → scans: the list, and "+ New scan" (one page or the whole website; QA or project manager).
+router.get('/api/projects/:projectId/accessibility/scans',requireAuth,async(req,res)=>{
+ try{await access(req,req.params.projectId);const S=require('../services/accessibilityScan');res.json({ok:true,scans:await S.list(req.params.projectId),maxPages:S.MAX_PAGES});}catch(e){respond(res,e);}
+});
+router.post('/api/projects/:projectId/accessibility/scans',requireAuth,async(req,res)=>{
+ try{
+  const ctx=await access(req,req.params.projectId);
+  if(!['PROJECT_MANAGER','QA'].includes(ctx.role))throw fail(403,'QA or project manager permission required.');
+  if(!id(req.body?.environmentId))throw fail(400,'Choose the environment.');
+  const scan=await require('../services/accessibilityScan').start({projectId:req.params.projectId,environmentId:req.body.environmentId,userId:req.user.sub,mode:req.body?.mode,paths:req.body?.paths,loginAs:req.body?.loginAs});
+  res.status(202).json({ok:true,scan:{id:scan.id,scan_number:scan.scan_number,status:scan.status}});
+ }catch(e){respond(res,e);}
+});
+router.get('/api/projects/:projectId/accessibility/scans/:scanId',requireAuth,async(req,res)=>{
+ try{await access(req,req.params.projectId);if(!id(req.params.scanId))throw fail(400,'Invalid scan ID.');res.json({ok:true,scan:await require('../services/accessibilityScan').one(req.params.projectId,req.params.scanId)});}catch(e){respond(res,e);}
+});
+router.post('/api/projects/:projectId/accessibility/scans/:scanId/again',requireAuth,async(req,res)=>{
+ try{
+  const ctx=await access(req,req.params.projectId);
+  if(!['PROJECT_MANAGER','QA'].includes(ctx.role))throw fail(403,'QA or project manager permission required.');
+  if(!id(req.params.scanId))throw fail(400,'Invalid scan ID.');
+  const scan=await require('../services/accessibilityScan').again({projectId:req.params.projectId,scanId:req.params.scanId,userId:req.user.sub});
+  res.status(202).json({ok:true,scan:{id:scan.id,scan_number:scan.scan_number,attempt:scan.attempt,status:scan.status}});
+ }catch(e){respond(res,e);}
+});
+// Project switch "Accessibility testing: On / Paused" (project manager only): while paused no accessibility checks run.
+router.post('/api/projects/:projectId/accessibility-pause',requireAuth,async(req,res)=>{
+ try{
+  const ctx=await access(req,req.params.projectId);manager(ctx.role);
+  const pause=req.body?.pause!==false;
+  await db.query('update projects set a11y_paused_at=case when $1 then now() else null end,a11y_paused_by=case when $1 then $2::uuid else null end where id=$3',[pause,req.user.sub,req.params.projectId]);
+  await db.query("insert into project_audit_events(project_id,actor_id,event_type,metadata) values($1,$2,$3,'{}'::jsonb)",[req.params.projectId,req.user.sub,pause?'ACCESSIBILITY_PAUSED':'ACCESSIBILITY_RESUMED']);
+  res.json({ok:true,paused:pause});
  }catch(e){respond(res,e);}
 });
 // Environment → "Security checks to skip" (sir 3.5 application-specific exceptions; project manager only).
@@ -365,7 +422,7 @@ async function securityStoryFields(projectId,types,scenarios,targets,role=null){
  if(!ids.length)throw fail(400,'Choose at least one security scenario for a Security story.');
  const list=[...new Set((Array.isArray(targets)?targets:String(targets||'').split(/[\n,]+/)).map(x=>s(x,300)).filter(Boolean))].slice(0,50);
  // Access-control tests (AUTHZ-…) log in as a test user of this role (Environments → test users).
- const needsRole=ids.some(x=>/^AUTHZ-|^BIZ-|^(MASS-001|SESS-001|TOKEN-001|SESS-002|SESS-003)$/.test(x)),usesRole=needsRole||ids.some(x=>['API-001','XSS-001','CSRF-001','METHOD-001','UPLOAD-001','VALID-001','PAGE-001','PARAM-001','SCHEMA-001','XSS-002','XSS-003','CSRF-002'].includes(x)),who=usesRole?(s(role,60)||null):null;
+ const needsRole=ids.some(x=>/^AUTHZ-|^BIZ-|^AUTH-00[3-6]$|^(MASS-001|SESS-001|TOKEN-001|SESS-002|SESS-003)$/.test(x)),usesRole=needsRole||ids.some(x=>['API-001','XSS-001','CSRF-001','METHOD-001','UPLOAD-001','VALID-001','PAGE-001','PARAM-001','SCHEMA-001','XSS-002','XSS-003','CSRF-002'].includes(x)),who=usesRole?(s(role,60)||null):null;
  if(needsRole&&!who)throw fail(400,'Choose the role to log in as (needed for access-control, business logic, mass assignment and logout tests).');
  return {scenarios:ids,targets:list,role:who};
 }
@@ -949,7 +1006,7 @@ router.post('/api/projects/:projectId/sessions/:sessionId/manual-test-cases',req
   const sc=(await require('../services/securityTests').listScenarios(req.params.projectId)).find(x=>x.id===s(raw.securityScenario.id,40));
   if(!sc)throw fail(400,'This security scenario is not in the project library.');
   tc.securityScenario={id:sc.id,version:sc.version,baseCheck:sc.base_check||sc.id,targets:(Array.isArray(raw.securityScenario.targets)?raw.securityScenario.targets:[]).map(x=>s(x,300)).filter(Boolean).slice(0,50)};
-  if(/^AUTHZ-|^BIZ-|^(API-001|XSS-001|CSRF-001|METHOD-001|MASS-001|UPLOAD-001|SESS-001|TOKEN-001|VALID-001|PAGE-001|PARAM-001|SCHEMA-001|XSS-002|XSS-003|CSRF-002|SESS-002|SESS-003)$/.test(tc.securityScenario.baseCheck)){tc.securityScenario.role=s(raw.securityScenario.role,60)||null;tc.securityScenario.loginPath=s(raw.securityScenario.loginPath,300)||'/';}
+  if(/^AUTHZ-|^BIZ-|^AUTH-00[3-6]$|^(API-001|XSS-001|CSRF-001|METHOD-001|MASS-001|UPLOAD-001|SESS-001|TOKEN-001|VALID-001|PAGE-001|PARAM-001|SCHEMA-001|XSS-002|XSS-003|CSRF-002|SESS-002|SESS-003)$/.test(tc.securityScenario.baseCheck)){tc.securityScenario.role=s(raw.securityScenario.role,60)||null;tc.securityScenario.loginPath=s(raw.securityScenario.loginPath,300)||'/';}
   tc.testCategory='SECURITY';
   tc.automationReadiness=require('../services/securityScenarioCases').securityReadiness(tc);
  }else delete tc.securityScenario;

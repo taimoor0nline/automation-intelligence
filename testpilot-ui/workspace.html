@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TestNexus | Project Workspace</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-<link href="/workspace.css?v=20261203aj" rel="stylesheet">
+<link href="/workspace.css?v=20261205m" rel="stylesheet">
 <link href="/forms-alignment.css" rel="stylesheet">
 <style id="tnReportCss">
 /* Run details page */
@@ -98,6 +98,7 @@
   <button type="button" role="tab" data-view="source" aria-controls="view-source">Source code</button>
   <button type="button" role="tab" data-view="scans" aria-controls="view-scans">Code scans</button>
   <button type="button" role="tab" data-view="security" aria-controls="view-security">Security tests</button>
+  <button type="button" role="tab" data-view="a11y" aria-controls="view-a11y">Accessibility</button>
  </div>
  <section id="view-overview" class="tn-view active">
   <div class="tn-kpis tn-kpis-5" id="homeKpis" aria-live="polite"></div>
@@ -158,6 +159,7 @@
   </div>
  </section>
  <section id="view-secreport" class="tn-view" role="tabpanel"><div class="tn-rep-page"><div class="tn-rpt-nav"><button type="button" class="btn btn-outline-secondary tn-btn" data-close-sec-report>Back to security tests</button></div><div class="tn-card mb-3 tn-rpt-head2"><div class="tn-card-head"><div><h2>Security report</h2><div class="tn-muted" id="secReportProject"></div></div></div><div class="tn-scroll"><table class="table tn-table tn-rpt-infotable" data-pagination-ready="true"><thead><tr><th>Project</th><th>Reference</th><th>Environment</th><th>Report date</th><th>Last security run</th><th>Overall result</th><th>Actions</th></tr></thead><tbody id="secReportInfo"><tr><td colspan="7" class="tn-muted">Loading…</td></tr></tbody></table></div></div><div id="secReportBody"></div></div></section>
+<section id="view-a11yreport" class="tn-view" role="tabpanel"><div class="tn-rep-page"><div class="tn-rpt-nav"><button type="button" class="btn btn-outline-secondary tn-btn" data-close-a11y-report>Back to accessibility</button></div><div class="tn-card mb-3 tn-rpt-head2"><div class="tn-card-head"><div><h2>Accessibility report</h2><div class="tn-muted">Accessibility (WCAG 2.2) status of this website: page scores, problems, fixes.</div></div></div><div class="tn-scroll"><table class="table tn-table tn-rpt-infotable" data-pagination-ready="true"><thead><tr><th>Project</th><th>Reference</th><th>Environment</th><th>Report date</th><th>Last check</th><th>Overall result</th><th>Actions</th></tr></thead><tbody id="a11yReportInfo"><tr><td colspan="7" class="tn-muted">Loading…</td></tr></tbody></table></div></div><div id="a11yReportBody"></div></div></section>
 <section id="view-run" class="tn-view" role="tabpanel">
   <div class="tn-card">
    <div class="tn-card-head"><div><h2 id="runPageTitle">Run</h2><div class="tn-muted" id="runPageMeta"></div></div><button type="button" id="runPageBack" class="btn btn-outline-secondary tn-btn">Back to runs</button></div>
@@ -168,9 +170,10 @@
   </div>
  </section>
  <section id="view-environments" class="tn-view" role="tabpanel">
-  <div class="tn-card"><div class="tn-card-head"><div><h2>Project environments <span id="envCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">Application URLs and test users the tests run against</div></div><div class="d-flex gap-3 align-items-center"><label class="tn-sec-toggle" id="envSecurityToggleWrap" hidden title="Turn off to pause all security checks of this project at once (emergency stop)"><input type="checkbox" id="envSecurityToggle" role="switch"><span class="tn-sec-switch" aria-hidden="true"></span><span id="envSecurityToggleText">Security testing: On</span></label><button type="button" id="envCreate" class="btn btn-outline-primary tn-btn">+ Create</button></div></div>
+  <div class="tn-card"><div class="tn-card-head"><div><h2>Project environments <span id="envCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">Application URLs and test users the tests run against</div></div><div class="d-flex gap-3 align-items-center"><label class="tn-sec-toggle" id="envSecurityToggleWrap" hidden title="Turn off to pause all security checks of this project at once (emergency stop)"><input type="checkbox" id="envSecurityToggle" role="switch"><span class="tn-sec-switch" aria-hidden="true"></span><span id="envSecurityToggleText">Security testing: On</span></label><label class="tn-sec-toggle" id="envA11yToggleWrap" hidden title="Turn off to pause all accessibility checks of this project at once"><input type="checkbox" id="envA11yToggle" role="switch"><span class="tn-sec-switch" aria-hidden="true"></span><span id="envA11yToggleText">Accessibility testing: On</span></label><button type="button" id="envCreate" class="btn btn-outline-primary tn-btn">+ Create</button></div></div>
    <div id="envSecurityBanner" class="tn-env-stop" role="alert" hidden></div>
-   <div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Environment</th><th>Stage</th><th>Application URL</th><th>Status</th><th>Security testing</th><th>Usage</th><th>Default</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="envRows"></tbody></table></div>
+   <div id="envA11yBanner" class="tn-env-stop" role="status" hidden></div>
+   <div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Environment</th><th>Stage</th><th>Application URL</th><th>Status</th><th>Security testing</th><th>Accessibility</th><th>Usage</th><th>Default</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="envRows"></tbody></table></div>
   </div>
  </section>
  <section id="view-source" class="tn-view" role="tabpanel">
@@ -183,6 +186,36 @@
   <div class="tn-card"><div class="tn-card-head"><div><h2>Security findings <span id="secFindingCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">Problems the passive checks saw while the normal website tests ran (headers, cookies, passwords or keys sent). Accept one to make a developer task. Failed security test cases are in Runs &amp; reports, with their task, like other tests.</div></div><div class="d-flex gap-2 tn-head-actions"><button type="button" id="secReportOpen" class="btn btn-outline-primary tn-btn">Security report</button><button type="button" id="secLibraryOpen" class="btn btn-outline-primary tn-btn">Scenario library <span class="tn-subtab-count" id="secScenarioCount">0</span></button></div></div>
    <div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Problem</th><th>Severity</th><th>Status</th><th>Where</th><th>Dates</th><th>Actions</th></tr></thead><tbody id="secFindingRows"></tbody></table></div>
   </div>
+ </section>
+ <section id="view-a11y" class="tn-view" role="tabpanel">
+  <div class="tn-card"><div class="tn-card-head"><div><h2>Accessibility findings <span id="a11yFindingCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">Accessibility (WCAG 2.2) problems found on the website's pages</div></div><div class="d-flex gap-2 tn-head-actions"><button type="button" id="a11yReportOpen" class="btn btn-outline-primary tn-btn">Accessibility report</button><button type="button" id="a11yScansOpen" class="btn btn-outline-primary tn-btn">Scans <span class="tn-subtab-count" id="a11yScanCount">0</span></button><button type="button" id="a11yScanCreate" class="btn btn-outline-primary tn-btn">+ New scan</button></div></div>
+   <div id="a11yScanStrip" class="tn-a11y-strip" aria-live="polite" hidden></div>
+   <div id="a11yKpis" class="tn-kpis tn-kpis-5 tn-a11y-kpis" aria-live="polite" hidden></div>
+   <div class="tn-segment tn-learning-scope tn-a11y-viewtoggle" id="a11yViewToggle" role="radiogroup" aria-label="Show"><button type="button" role="radio" aria-checked="true" data-a11y-view="problems">Problems</button><button type="button" role="radio" aria-checked="false" data-a11y-view="pages">Pages</button></div>
+   <div id="a11yProblemsWrap"><div id="a11yPageFilter" class="tn-a11y-strip" hidden></div><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Problem</th><th>Severity</th><th>Status</th><th>Where</th><th>Dates</th><th>Actions</th></tr></thead><tbody id="a11yFindingRows"></tbody></table></div></div>
+   <div id="a11yPagesWrap" hidden><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Page</th><th>Score</th><th>Problems</th><th>Times checked</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="a11yPageRows"></tbody></table></div></div>
+  </div>
+  <dialog id="a11yScanDialog" class="tn-reject-dialog tn-a11y-dialog" aria-labelledby="a11yScanTitle"><div class="tn-reject-body">
+   <h3 id="a11yScanTitle">New accessibility scan</h3><p class="tn-muted small">Checks the website page by page with the settings of the environment. It only reads pages: safe for every site.</p>
+   <label class="form-label" for="a11yScanEnv">Environment</label><select id="a11yScanEnv" class="form-select"></select>
+   <div class="tn-a11y-field"><span class="form-label">What to scan</span><div class="tn-seg" role="radiogroup" aria-label="What to scan"><label><input type="radio" name="a11yScanMode" value="WHOLE" checked><span data-i="globe">Whole website</span></label><label><input type="radio" name="a11yScanMode" value="PAGE"><span data-i="file">Chosen pages</span></label></div><div class="tn-muted small" id="a11yScanModeHint"></div></div>
+   <div class="tn-a11y-field" id="a11yScanStartField"><label class="form-label" for="a11yScanStart">Start page</label><input id="a11yScanStart" class="form-control" value="/" maxlength="300" placeholder="/"></div>
+   <div class="tn-a11y-field" id="a11yScanPagesField" hidden><label class="form-label" for="a11yScanPages">Page addresses (one per line)</label><textarea id="a11yScanPages" class="form-control" rows="4" placeholder="/&#10;/feedback&#10;/account"></textarea></div>
+   <div class="tn-a11y-field"><label class="form-label" for="a11yScanLogin">Log in first as</label><select id="a11yScanLogin" class="form-select"></select><div class="tn-muted small">Pages behind the login are only reached when the scan logs in with a test user of the environment.</div></div>
+   <div class="tn-reject-actions"><button type="button" class="btn btn-outline-secondary tn-btn" id="a11yScanCancel">Cancel</button><button type="button" class="tn-icon-action tn-scan-start" id="a11yScanStartBtn" aria-label="Start scan" title="Start scan"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 10V9a1 1 0 0 1 1-1h1M14 8h1a1 1 0 0 1 1 1v1M16 14v1a1 1 0 0 1-1 1h-1M10 16H9a1 1 0 0 1-1-1v-1"/></svg></button></div>
+  </div></dialog>
+  <dialog id="a11yScansDialog" class="tn-dialog tn-case-viewer tn-a11y-scans" aria-labelledby="a11yScansTitle"><div class="tn-dialog-head"><div><h2 id="a11yScansTitle">Accessibility scans</h2><div class="tn-muted">Every scan of this project, newest first.</div></div><button type="button" class="tn-dialog-close" id="a11yScansClose" aria-label="Close">×</button></div>
+   <div class="tn-dialog-body"><div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Scan</th><th>Environment</th><th>What</th><th>Status</th><th>Pages checked</th><th>Problems</th><th>Times scanned</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="a11yScanRows"></tbody></table></div></div></div></dialog>
+  <dialog id="a11yScanHistoryDialog" class="tn-dialog tn-case-viewer tn-a11y-scans" aria-labelledby="a11yScanHistoryTitle">
+   <div class="tn-dialog-head"><div><h2 id="a11yScanHistoryTitle">Scan history</h2><div class="tn-muted" id="a11yScanHistoryMeta"></div></div><button type="button" class="tn-dialog-close" id="a11yScanHistoryClose" aria-label="Close">×</button></div>
+   <div class="tn-dialog-body"><div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Attempt</th><th>Scan by</th><th>Pages checked</th><th>Status</th><th>Problems</th><th>New</th><th>Fixed</th><th>Created</th><th>Actions</th></tr></thead><tbody id="a11yScanHistoryBody"></tbody></table></div></div>
+   <div class="tn-muted small mt-2">New / Fixed: compared with the attempt before it. 👁 shows what that attempt found.</div></div>
+  </dialog>
+  <dialog id="a11yAttemptDialog" class="tn-dialog tn-case-viewer tn-a11y-scans" aria-labelledby="a11yAttemptTitle">
+   <div class="tn-dialog-head"><div><h2 id="a11yAttemptTitle">Scan results</h2><div class="tn-muted" id="a11yAttemptMeta"></div></div><button type="button" class="tn-dialog-close" id="a11yAttemptClose" aria-label="Close">×</button></div>
+   <div class="tn-dialog-body"><div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Page</th><th>Problem</th><th>Severity</th><th>WCAG</th><th>Elements</th></tr></thead><tbody id="a11yAttemptBody"></tbody></table></div></div>
+   <div class="tn-muted small mt-2" id="a11yAttemptNote"></div></div>
+  </dialog>
  </section>
  <section id="view-scans" class="tn-view" role="tabpanel">
   <div class="tn-card"><div class="tn-card-head"><div><h2>Code scans <span id="scanCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">Scans of the project's code for security problems</div></div><div class="d-flex gap-2 tn-head-actions"><button type="button" id="schedulesOpen" class="btn btn-outline-primary tn-btn">Schedules <span class="tn-subtab-count" id="scheduleCount">0</span></button><button type="button" id="allowlistOpen" class="btn btn-outline-primary tn-btn">Secret allowlist <span class="tn-subtab-count" id="allowlistCount">0</span></button><button type="button" id="scanCreate" class="btn btn-outline-primary tn-btn">+ New scan</button></div></div>
@@ -208,7 +241,7 @@
  </section>
  <section id="view-tasks" class="tn-view" role="tabpanel">
   <div class="tn-card"><div class="tn-card-head flex-wrap"><div><h2>Project task board <span id="taskVisibleCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">Defects, investigations, retests and subtasks</div></div><div class="d-flex gap-2 align-items-center"><button id="projectRunAll" class="btn btn-outline-primary tn-btn" type="button">Run approved project tests</button><button id="batchRetest" class="btn btn-primary tn-btn">Retest selected</button></div></div>
-   <div class="tn-task-toolbar"><label class="visually-hidden" for="taskSearch">Search tasks</label><input id="taskSearch" class="form-control" type="search" hidden><span id="taskSelectionCount" class="tn-muted" aria-live="polite">0 selected</span></div>
+   <div class="tn-task-toolbar"><label class="visually-hidden" for="taskSearch">Search tasks</label><input id="taskSearch" class="form-control" type="search" hidden><select id="taskSourceFilter" class="form-select tn-column-filter tn-task-source" aria-label="Source of the task"><option value="">All sources</option><option value="MANUAL">Manual</option><option value="FAILED_TEST">Failed test</option><option value="CODE_FINDING">Code scan</option><option value="SECURITY_FINDING">Security</option><option value="ACCESSIBILITY_FINDING">Accessibility</option></select><span id="taskSelectionCount" class="tn-muted" aria-live="polite">0 selected</span></div>
    <div class="tn-scroll"><table class="table tn-table"><thead><tr><th><input id="allTasks" type="checkbox" aria-label="Select all tasks"></th><th>Task</th><th>Parent task</th><th>Story</th><th>Team</th><th>Assigned to</th><th>Status</th><th>Progress</th><th>Last updated</th><th></th></tr></thead><tbody id="tasksBody"></tbody></table></div>
   </div>
   <div id="retestOutput" class="mt-3"></div>
@@ -263,7 +296,7 @@
 <div class="tn-muted small mt-1" id="schedEditPushHint" hidden>Scans this branch on every new commit. After saving, 🔗 shows the webhook to add in GitHub / GitLab.</div>
 <div id="scheduleEditError" class="text-danger small mt-1" hidden></div>
 <div class="tn-reject-actions"><button type="button" class="btn btn-sm btn-outline-secondary" data-schedule-edit-cancel>Cancel</button><button type="button" class="btn btn-sm btn-primary" data-schedule-edit-save>Save</button></div></div></dialog>
-<dialog id="secLibraryDialog" class="tn-dialog tn-case-viewer" aria-labelledby="secLibraryTitle">
+<dialog id="secLibraryDialog" class="tn-dialog tn-case-viewer tn-sec-library" aria-labelledby="secLibraryTitle">
  <div class="tn-dialog-head"><div><h2 id="secLibraryTitle">Security scenario library</h2><div class="tn-muted">Ready-made TestNexus scenarios (OWASP based) and this project's own scenarios.</div></div><div class="d-flex gap-2 align-items-start"><button type="button" id="secCustomAdd" class="btn btn-outline-primary tn-btn">+ Add custom scenario</button><button type="button" class="tn-dialog-close" data-close-sec-library aria-label="Close">×</button></div></div>
  <div class="tn-dialog-body"><div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Scenario</th><th>Group</th><th>Area</th><th>OWASP · CWE</th><th>Safety</th><th>Source</th><th>Actions</th></tr></thead><tbody id="secScenarioRows"></tbody></table></div></div></div>
 </dialog>
@@ -463,8 +496,8 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="/confirm-dialog.js"></script>
 <script src="/profile-menu.js"></script>
-<script src="/run-progress.js"></script><script src="/searchable-pick.js"></script><script src="/workspace.js?v=20261203aj"></script>
+<script src="/run-progress.js"></script><script src="/searchable-pick.js"></script><script src="/workspace.js?v=20261205q"></script>
 <script src="/workspace-testing-launcher.js"></script>
-<script src="/table-controls.js?v=20261203y"></script>
+<script src="/table-controls.js?v=20261205b"></script>
 </body>
 </html>

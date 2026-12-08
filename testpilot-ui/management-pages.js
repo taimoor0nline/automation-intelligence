@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),page=document.body.dataset.managementPag
 const qs=new URLSearchParams(location.search),tokenKey='aiTestPilotToken',token=()=>sessionStorage.getItem(tokenKey)||'';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const selectedProject=()=>qs.get('projectId')||localStorage.getItem('testnexus:currentProject')||'';
-let projectId='',environments=[],canManage=false,envPage=1,user=null,securityChecks={};
+let projectId='',environments=[],canManage=false,envPage=1,user=null,securityChecks={},a11yRules=[];
 function feedback(msg,kind='error'){const b=$('mgFeedback');b.textContent=msg;b.className='mg-feedback '+kind;b.hidden=false;b.scrollIntoView({block:'nearest'});}
 function clearFeedback(){$('mgFeedback').hidden=true;}
 async function api(url,init={}){
@@ -144,7 +144,7 @@ async function initTaskCreate(workspace){
 }
 async function loadEnvironments(){
  const data=await api('/api/projects/'+encodeURIComponent(projectId)+'/environments');
- environments=data.environments||[];canManage=!!data.canManage;securityChecks=data.securityChecks||{};
+ environments=data.environments||[];canManage=!!data.canManage;securityChecks=data.securityChecks||{};a11yRules=data.a11yRules||[];
  return data;
 }
 function envFilter(){const q=($('mgEnvSearch')?.value||'').trim().toLowerCase();return environments.filter(e=>(!q||(e.name+' '+e.base_url+' '+e.stage_type).toLowerCase().includes(q))&&(!$('mgStageFilter').value||e.stage_type===$('mgStageFilter').value)&&(!$('mgStatusFilter').value||(e.is_active?'active':'disabled')===$('mgStatusFilter').value));}
@@ -252,10 +252,56 @@ async function initEnvironmentForm(){
  $('mgSecHosts').value=(sec?.allowedHosts||[]).join(', ');$('mgSecMaxReq').value=L.maxRequests;$('mgSecRps').value=L.requestsPerSecond;$('mgSecConc').value=L.maxConcurrency;$('mgSecTime').value=L.timeoutMinutes;
  $('mgSecDestructive').checked=!!sec?.allowDestructive;
  $('mgSecApproval').textContent=sec?.approval?'Approved by '+(sec.approval.by||'a project manager')+' on '+new Date(sec.approval.at).toLocaleString()+': '+sec.approval.note:'';
- const SEC_HINT={PASSIVE:'Only watches the normal tests (headers, cookies, secrets sent). Safe for every site.',ACTIVE:'Allows attack-style tests. Only test or staging sites, with written permission.',OFF:'No security checks for this environment.'};
+ const SEC_HINT={PASSIVE:'Recommended. Only watches the normal tests (headers, cookies, secrets sent). Safe for every site.',ACTIVE:'Allows attack-style tests. Only test or staging sites, with written permission.',OFF:'No security checks for this environment.'};
  const syncSec=()=>{const m=form.querySelector('input[name="securityMode"]:checked')?.value,already=sec?.mode==='ACTIVE';$('mgSecModeHint').textContent=SEC_HINT[m]||'';$('mgSecActive').hidden=m!=='ACTIVE';$('mgSecNote').required=m==='ACTIVE'&&!already;$('mgSecNoteLabel').hidden=already;$('mgSecNote').hidden=already;$('mgSecProdWrap').hidden=!(m==='ACTIVE'&&!already&&form.elements.namedItem('stageType').value==='PRODUCTION');};
  form.addEventListener('change',e=>{if(e.target.name==='securityMode'||e.target.name==='stageType')syncSec();});syncSec();
  $('mgEnvSecuritySkip').onchange=()=>{const n=form.querySelectorAll('input[name="securitySkip"]:checked').length;$('mgEnvSecuritySkipCount').textContent='· '+(n?n+' skipped':'All checks on');};
+ // Accessibility checks (WCAG 2.2): on / off, level, rules to check. Safe: they only read the page. Scans are started
+ // from the Accessibility tab and use these settings too.
+ form.querySelectorAll('input[name="a11yMode"]').forEach(r=>{r.checked=r.value===(env?.a11y_mode||'ON');});
+ form.querySelectorAll('input[name="a11yLevel"]').forEach(r=>{r.checked=r.value===(env?.a11y_level||'AA');});
+ // Rules to check: all ticked by default (sir: "select all by default, but allow user to select"). Unticked rules are saved as skipped.
+ const a11ySkipped=new Set(env?.a11y_skip||[]);
+ const a11yLevelNow=()=>form.querySelector('input[name="a11yLevel"]:checked')?.value||'AA';
+ const a11yLevelRules=()=>a11yRules.filter(r=>a11yLevelNow()==='AA'||r.level==='A');
+ const A11Y_OWNER={UI:'UI developer',DESIGN:'Design',CONTENT:'Content'};
+ const a11yCount=()=>{const list=a11yLevelRules(),on=list.filter(r=>!a11ySkipped.has(r.id)).length;$('mgA11ySkipCount').textContent='· '+(on===list.length?'All '+list.length+' rules':on+' of '+list.length+' rules');};a11yCount();
+ // "Choose rules" popup. Inside the environment popup it opens on the main page instead (bigger, like the Scenario
+ // library): the environment popup hides meanwhile and comes back on Cancel / Use rules.
+ const P={dlg:$('mgA11yRulesDialog'),rows:$('mgA11yRulesRows'),search:$('mgA11yRulesSearch'),column:$('mgA11yRulesColumn'),count:$('mgA11yRulesCount')};
+ let pickHost=null;
+ const pickCount=()=>{const boxes=[...P.rows.querySelectorAll('input')];const n=boxes.filter(x=>x.checked).length;P.count.textContent=n===boxes.length?'All '+n+' rules selected':n+' of '+boxes.length+' rules selected';};
+ // Same as the other tables: the dropdown picks the column the search looks in.
+ const pickFilter=()=>{const q=P.search.value.trim().toLowerCase(),col=P.column.value;P.rows.querySelectorAll('tr').forEach(tr=>{const text=col?tr.dataset[col]:tr.dataset.text;tr.hidden=!!(q&&!text.includes(q));});};
+ const pickClose=()=>{if(P.dlg.open)P.dlg.close();};
+ P.dlg.addEventListener('close',()=>{if(pickHost)pickHost.style.visibility='';});
+ $('mgA11yChoose').onclick=()=>{
+  P.rows.innerHTML=a11yLevelRules().map(r=>{const owner=A11Y_OWNER[r.owner]||'UI developer';return '<tr data-rule="'+esc((r.help+' '+r.id).toLowerCase())+'" data-wcag="'+esc(r.wcag.join(', '))+'" data-level="'+esc(r.level.toLowerCase())+'" data-owner="'+esc(owner.toLowerCase())+'" data-text="'+esc((r.help+' '+r.id+' '+r.wcag.join(', ')+' '+r.level+' '+owner).toLowerCase())+'"><td class="mg-pick-tick"><input type="checkbox" value="'+esc(r.id)+'" aria-label="'+esc(r.help)+'"'+(a11ySkipped.has(r.id)?'':' checked')+'></td><td>'+esc(r.help)+'</td><td class="mg-pick-nowrap">'+esc(r.wcag.join(', ')||'—')+'</td><td class="mg-pick-nowrap">'+esc(r.level)+'</td><td class="mg-pick-nowrap">'+esc(owner)+'</td></tr>';}).join('');
+  P.search.value='';P.column.value='';pickCount();
+  try{
+   const top=embedded&&window.frameElement?window.parent.document:null;
+   if(top&&P.dlg.ownerDocument!==top){
+    if(!top.getElementById('mgPickStyle'))top.head.appendChild(top.importNode($('mgPickStyle'),true));
+    top.querySelectorAll('#mgA11yRulesDialog').forEach(old=>old.remove()); // left over from an earlier environment popup
+    top.body.appendChild(top.adoptNode(P.dlg));
+   }
+   pickHost=top?window.frameElement.closest('dialog'):null;
+  }catch{pickHost=null;}
+  if(pickHost)pickHost.style.visibility='hidden';
+  P.dlg.showModal();P.search.focus();
+ };
+ P.rows.onclick=e=>{const tr=e.target.closest('tr');if(!tr||e.target.matches('input'))return;const box=tr.querySelector('input');box.checked=!box.checked;pickCount();};
+ P.rows.onchange=pickCount;
+ P.search.oninput=pickFilter;P.column.onchange=pickFilter;
+ const pickSetAll=v=>{P.rows.querySelectorAll('tr:not([hidden]) input').forEach(x=>{x.checked=v;});pickCount();};
+ P.dlg.querySelector('#mgA11yRulesAll').onclick=()=>pickSetAll(true);P.dlg.querySelector('#mgA11yRulesNone').onclick=()=>pickSetAll(false);
+ P.dlg.querySelector('#mgA11yRulesCancel').onclick=pickClose;
+ P.dlg.querySelector('#mgA11yRulesUse').onclick=()=>{P.rows.querySelectorAll('input').forEach(x=>{if(x.checked)a11ySkipped.delete(x.value);else a11ySkipped.add(x.value);});a11yCount();pickClose();};
+ const A11Y_HINT={ON:'Recommended. Every page the website tests open is checked for WCAG problems (labels, contrast, keyboard, image text). Scans from the Accessibility tab use these settings too. Safe for every site: it only reads the page.',OFF:'No checks during test runs of this environment. Scans can still be started from the Accessibility tab.'};
+ const nA=a11yRules.filter(r=>r.level==='A').length,nAA=a11yRules.length;
+ const A11Y_LEVEL_HINT={AA:nAA+' rules. Standard level, required by law in most countries (US, EU, UK): all '+nA+' A rules plus '+(nAA-nA)+' more (mostly colour contrast).',A:nA+' rules. Basic checks only (labels, image text, keyboard). Not enough for the law.'};
+ const syncA11y=()=>{const m=form.querySelector('input[name="a11yMode"]:checked')?.value||'ON';$('mgA11yLevelHint').textContent=A11Y_LEVEL_HINT[a11yLevelNow()];$('mgA11yHint').textContent=A11Y_HINT[m];};
+ form.addEventListener('change',e=>{if(e.target.name==='a11yMode'||e.target.name==='a11yLevel'){syncA11y();a11yCount();}});syncA11y();
  $('mgEnvAddUser').onclick=()=>{addEnvUserRow({});$('mgEnvUsers').lastElementChild?.querySelector('[data-role]')?.focus();};
  if(mode==='view'||mode==='delete'||!canManage){
   form.querySelectorAll('input,select').forEach(n=>n.disabled=true);
@@ -294,6 +340,9 @@ async function initEnvironmentForm(){
     mode:form.querySelector('input[name="securityMode"]:checked')?.value||'PASSIVE',approvalNote:$('mgSecNote').value,confirmProduction:$('mgSecProd').checked,
     allowedHosts:$('mgSecHosts').value,allowDestructive:$('mgSecDestructive').checked,
     limits:{maxRequests:$('mgSecMaxReq').value,requestsPerSecond:$('mgSecRps').value,maxConcurrency:$('mgSecConc').value,timeoutMinutes:$('mgSecTime').value}})});
+   if(envId&&canManage)await api('/api/projects/'+encodeURIComponent(projectId)+'/environments/'+encodeURIComponent(envId)+'/accessibility',{method:'PUT',body:JSON.stringify({
+    mode:form.querySelector('input[name="a11yMode"]:checked')?.value||'ON',level:form.querySelector('input[name="a11yLevel"]:checked')?.value||'AA',
+    skip:[...a11ySkipped]})});
    if(envId&&(skip.length||(env?.security_skip||[]).length))await api('/api/projects/'+encodeURIComponent(projectId)+'/environments/'+encodeURIComponent(envId)+'/security-skip',{method:'PUT',body:JSON.stringify({skip})});
    doneEnvForm(true,env?'Environment saved.':'Environment created.');
   }catch(err){feedback(err.message);lock(null,false);}

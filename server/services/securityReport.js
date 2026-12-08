@@ -17,11 +17,55 @@ const groupOf = (key) => (GROUPS.find(([, re]) => re.test(String(key || ''))) ||
 const NOT_COVERED = ['LDAP injection', 'Blind SSRF (needs an outside callback server)', 'SQL injection through POST form fields', 'Waiting out a real session idle timeout', 'Reusing an expired approval (needs a real expired approval)', 'Race conditions (many requests at the same moment)', 'Checking the database directly (results are checked through the API)'];
 const mask = (v) => { try { return require('./codeIntelligence/adapters').maskSecrets(String(v || '')); } catch { return String(v || ''); } };
 
+// Sir 7 (project reporting): regression status and repeated findings (from the history of every security result),
+// code scan findings by repository and the scan coverage (which scan checks ran, failed or are not available).
+async function regressionAndCode(projectId) {
+  // Every security result of the project in time order: per test + address, the list of verdicts.
+  const all = (await db.query(`select x.evidence_json->'securityScenario'->>'id' scenario_id, x.evidence_json->'securityResults' results, x.external_case_id,
+      coalesce(rr.project_run_number, (select min(r2.project_run_number) from test_runs r2 where r2.session_id = rr.session_id and r2.project_id = rr.project_id), rr.run_number)::text || case when rr.project_run_number is null and rr.run_number > 1 then ' · attempt ' || rr.run_number else '' end run_number, rr.id run_id, rr.completed_at
+    from test_results x join test_runs rr on rr.id = x.run_id
+    where rr.project_id = $1 and x.evidence_json ? 'securityScenario' and rr.completed_at is not null order by rr.completed_at`, [projectId])).rows;
+  const hist = new Map();
+  for (const r of all) for (const v of Array.isArray(r.results) ? r.results : []) {
+    if (!['VULNERABLE', 'SECURE'].includes(v.verdict)) continue;
+    const key = r.scenario_id + '|' + clean(v.target, 200);
+    const h = hist.get(key) || { scenario: r.scenario_id, target: clean(v.target, 200), steps: [] };
+    h.steps.push({ verdict: v.verdict, runNumber: r.run_number, runId: r.run_id, at: r.completed_at, caseId: r.external_case_id });
+    hist.set(key, h);
+  }
+  const regression = [];
+  for (const h of hist.values()) {
+    if (!h.steps.some((s) => s.verdict === 'VULNERABLE')) continue; // never a problem: not part of regression
+    const last = h.steps[h.steps.length - 1], firstBad = h.steps.findIndex((s) => s.verdict === 'VULNERABLE');
+    const fixedBefore = h.steps.some((s, i) => i > firstBad && s.verdict === 'SECURE');
+    const status = last.verdict === 'SECURE' ? 'FIXED' : fixedBefore ? 'CAME_BACK' : 'OPEN';
+    const firstFixed = h.steps.find((s, i) => i > firstBad && s.verdict === 'SECURE');
+    regression.push({ scenario: h.scenario, target: h.target, status, runs: h.steps.length, foundRun: h.steps[firstBad].runNumber, foundAt: h.steps[firstBad].at,
+      fixedRun: firstFixed ? firstFixed.runNumber : null, lastRun: last.runNumber, lastRunId: last.runId, lastAt: last.at });
+  }
+  const order = { CAME_BACK: 0, OPEN: 1, FIXED: 2 };
+  regression.sort((a, b) => order[a.status] - order[b.status] || new Date(b.lastAt) - new Date(a.lastAt));
+  // Code scans: open findings per repository (name from its latest scan), by severity and category; latest scan coverage.
+  const repos = (await db.query(`select f.repository_id, coalesce((select s.repo_full_name from ci_scan_runs s where s.repository_id = f.repository_id order by s.created_at desc limit 1), 'Repository') repo,
+      count(*) filter (where f.status in ('OPEN','CONFIRMED','REOPENED'))::int open,
+      count(*) filter (where f.status in ('OPEN','CONFIRMED','REOPENED') and upper(f.severity) = 'CRITICAL')::int critical,
+      count(*) filter (where f.status in ('OPEN','CONFIRMED','REOPENED') and upper(f.severity) = 'HIGH')::int high,
+      count(*) filter (where f.status in ('OPEN','CONFIRMED','REOPENED') and upper(f.severity) = 'MEDIUM')::int medium,
+      count(*) filter (where f.status in ('OPEN','CONFIRMED','REOPENED') and upper(f.severity) in ('LOW','INFO'))::int low,
+      count(*) filter (where f.status = 'FIXED')::int fixed, count(*) filter (where f.status = 'REOPENED')::int reopened,
+      count(*) filter (where f.status = 'FALSE_POSITIVE')::int false_positive
+    from ci_findings f where f.project_id = $1 group by 1 order by open desc`, [projectId]).catch(() => ({ rows: [] }))).rows;
+  const byCategory = (await db.query(`select category, count(*)::int open from ci_findings where project_id = $1 and status in ('OPEN','CONFIRMED','REOPENED') group by 1 order by 2 desc`, [projectId]).catch(() => ({ rows: [] }))).rows;
+  const coverage = (await db.query(`select distinct on (s.repository_id, j.category) s.repo_full_name repo, s.scan_number, s.completed_at, j.category, j.status, j.findings_count, left(coalesce(j.error,''), 160) error
+    from ci_scan_runs s join ci_scan_jobs j on j.scan_run_id = s.id where s.project_id = $1 order by s.repository_id, j.category, s.created_at desc`, [projectId]).catch(() => ({ rows: [] }))).rows;
+  return { regression: regression.slice(0, 200), codeScans: { repos, byCategory, coverage } };
+}
+
 async function report(projectId) {
   // Latest attempt of every security test case of the project (one row per session + case).
   const rows = (await db.query(`select distinct on (rr.session_id, x.external_case_id) x.external_case_id, x.title, x.passed, x.error_message,
       x.evidence_json->'securityScenario'->>'id' scenario_id, (x.evidence_json->>'securitySetup')='true' setup,
-      x.evidence_json->'securityResults' results, x.evidence_json->>'securityEnvironment' environment, rr.id run_id, coalesce(rr.project_run_number, rr.run_number) run_number, rr.completed_at, rr.session_id
+      x.evidence_json->'securityResults' results, x.evidence_json->>'securityEnvironment' environment, rr.id run_id, coalesce(rr.project_run_number, (select min(r2.project_run_number) from test_runs r2 where r2.session_id = rr.session_id and r2.project_id = rr.project_id), rr.run_number)::text || case when rr.project_run_number is null and rr.run_number > 1 then ' · attempt ' || rr.run_number else '' end run_number, rr.completed_at, rr.session_id
     from test_results x join test_runs rr on rr.id = x.run_id
     where rr.project_id = $1 and x.evidence_json ? 'securityScenario'
     order by rr.session_id, x.external_case_id, rr.completed_at desc nulls last`, [projectId])).rows;
@@ -69,7 +113,8 @@ async function report(projectId) {
   // Trend: every security test result per run day (last 14 days with runs): passed / proven problem / could not test.
   const trend = (await db.query("select to_char(date_trunc('day', rr.completed_at), 'YYYY-MM-DD') as run_day, count(*) filter (where x.passed)::int passed, count(*) filter (where not x.passed and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(x.evidence_json->'securityResults')='array' then x.evidence_json->'securityResults' else '[]'::jsonb end) e where e->>'verdict'='VULNERABLE'))::int failed, count(*)::int total from test_results x join test_runs rr on rr.id = x.run_id where rr.project_id = $1 and x.evidence_json ? 'securityScenario' and rr.completed_at is not null group by 1 order by 1 desc limit 14", [projectId])).rows.reverse().map((d) => ({ day: d.run_day, passed: d.passed, failed: d.failed, setup: d.total - d.passed - d.failed }));
   const lastRun = rows.reduce((m, r) => (!m || (r.completed_at && r.completed_at > m) ? r.completed_at : m), null);
-  return { generatedAt: new Date().toISOString(), lastRunAt: lastRun, tests, byGroup: [...byGroup.values()].sort((a, b) => GROUPS.findIndex((g) => g[0] === a.group) - GROUPS.findIndex((g) => g[0] === b.group)),
+  const extra = await regressionAndCode(projectId);
+  return { ...extra, generatedAt: new Date().toISOString(), lastRunAt: lastRun, tests, byGroup: [...byGroup.values()].sort((a, b) => GROUPS.findIndex((g) => g[0] === a.group) - GROUPS.findIndex((g) => g[0] === b.group)),
     byOwasp: [...byOwasp.values()].map((o) => ({ owasp: o.owasp, failed: o.failed, scenarios: [...o.scenarios] })).sort((a, b) => b.failed - a.failed),
     passiveOpen: passiveOpen.sort((a, b) => ["CRITICAL", "HIGH", "MEDIUM", "LOW"].indexOf(a.severity) - ["CRITICAL", "HIGH", "MEDIUM", "LOW"].indexOf(b.severity)), trend, problems: [...new Map(problems.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0)).map((p) => [p.scenario + '|' + p.target, p])).values()].slice(0, 100), passive, tasks: t, notCovered: NOT_COVERED, library: lib.size };
 }
@@ -155,4 +200,4 @@ async function explainFailure(projectId, runId, caseId) {
   return { ...value, saved: false };
 }
 
-module.exports = { report, aiSummary, suggestForStory, explainFailure, NOT_COVERED };
+module.exports = { report, aiSummary, suggestForStory, explainFailure, NOT_COVERED, cachedAi };

@@ -24,7 +24,11 @@ const TABLE_CONFIG={
  ctMembersBody:{search:'Search members'},
  ctProjectsBody:{search:'Search projects'},
  scanFindingRows:{search:'Search findings'},
- secRptRows:{search:'Search findings'}
+ secRptRows:{search:'Search findings'},
+ secScenarioRows:{search:'Search scenarios',pageSize:10},
+ secRegRows:{search:'Search re-tests'},
+ a11yFindingRows:{search:'Search problems'},
+ a11yPageRows:{search:'Search pages'}
 };
 function initTable(table){
  if(table.dataset.paginationReady==='true')return;
@@ -72,6 +76,8 @@ function initTable(table){
  if(key==='tasksBody'){
   const status=document.getElementById('taskStatusFilter'),hierarchy=document.getElementById('taskHierarchy')?.closest('label');
   if(status){status.classList.add('tn-table-status');textFilters.append(status);}
+  // Source of the task: manual, failed test, code scan, security or accessibility finding.
+  const source=document.getElementById('taskSourceFilter');if(source)textFilters.append(source);
   if(hierarchy)textFilters.append(hierarchy);
   const selection=document.getElementById('taskSelectionCount');
   if(selection)textFilters.append(selection);

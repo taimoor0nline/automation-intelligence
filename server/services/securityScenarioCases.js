@@ -19,7 +19,7 @@ function securityReadiness(tc) {
       reason: 'Security scenario ' + sc.id + ' needs at least one address to check (Test data → addresses).', reasons: [],
       resolutionType: feasibility.RESOLUTION_USER_INPUT_REQUIRED, evidence: [] };
   }
-  if (/^AUTHZ-|^BIZ-|^(MASS-001|SESS-001|TOKEN-001|SESS-002|SESS-003)$/.test(String(sc.baseCheck || sc.id)) && !String(sc.role || '').trim()) {
+  if (/^AUTHZ-|^BIZ-|^AUTH-00[3-6]$|^(MASS-001|SESS-001|TOKEN-001|SESS-002|SESS-003)$/.test(String(sc.baseCheck || sc.id)) && !String(sc.role || '').trim()) {
     return { status: feasibility.INVALID_TEST_CASE, automatable: false, reasonCode: 'SECURITY_SCENARIO_NO_ROLE',
       reason: 'Access-control scenario ' + sc.id + ' needs the role to log in as (Security story → Log in as).', reasons: [],
       resolutionType: feasibility.RESOLUTION_USER_INPUT_REQUIRED, evidence: [] };

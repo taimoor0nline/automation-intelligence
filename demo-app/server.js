@@ -452,6 +452,59 @@ app.get("/api/addresses-safe/:id", apiLogin, (req, res) => { const a = addressOf
 app.patch("/api/addresses-safe/:id", apiLogin, changeAddress(true));
 app.put("/api/addresses-safe/:id", apiLogin, changeAddress(true));
 
+/**
+ * Login security examples for TestNexus (sir 3.2), each with a known VULNERABLE and a known SECURE version:
+ *   POST /api/login                 no lockout: any number of wrong passwords      -> VULNERABLE (AUTH-003)
+ *   POST /api/login-locking         locks the user for 5 minutes after 5 failures  -> SECURE
+ *   POST /api/forgot-password       says "no account with that name"               -> VULNERABLE (AUTH-004, account discovery)
+ *   POST /api/forgot-password-safe  same answer for every name                     -> SECURE
+ *   GET  /reset-password?token=     any old token is accepted                      -> VULNERABLE (AUTH-004, old link)
+ *   GET  /reset-password-safe?token= unknown / used / expired token refused        -> SECURE
+ *   POST /api/register              accepts any password (123456, password …)     -> VULNERABLE (AUTH-005)
+ *   POST /api/register-safe         10+ characters, letters and digits, not common, not the name -> SECURE
+ *   POST /api/login-mfa             password step; then POST /api/mfa {"code":"123456"}
+ *   GET  /mfa-area                  opens after the password alone                 -> VULNERABLE (AUTH-006, MFA skipped)
+ *   GET  /mfa-area-safe             needs the code step too                        -> SECURE
+ */
+const LOCKS = {};
+app.post("/api/login-locking", (req, res) => {
+  const { username, password } = req.body || {}, k = String(username || ""), l = (LOCKS[k] ||= { fails: 0, until: 0 });
+  if (l.until > Date.now()) return res.status(423).json({ ok: false, message: "Account locked after too many failed attempts. Try again in 5 minutes." });
+  if (USERS[k] && USERS[k].password === password) { l.fails = 0; const sid = require("crypto").randomBytes(18).toString("hex"); SESSIONS.set(sid, k); res.setHeader("Set-Cookie", "demo_sid=" + sid + "; Path=/; HttpOnly; SameSite=Lax"); return res.json({ ok: true, message: "Login successful." }); }
+  if (++l.fails >= 5) { l.until = Date.now() + 5 * 60 * 1000; l.fails = 0; }
+  res.status(401).json({ ok: false, message: "Invalid username or password." });
+});
+app.post("/api/forgot-password", (req, res) => {
+  const name = String(req.body?.username || req.body?.email || "");
+  if (!USERS[name]) return res.status(404).json({ ok: false, message: "No account with that name." });
+  res.json({ ok: true, message: "A reset link was sent to the account's email address." });
+});
+app.post("/api/forgot-password-safe", (req, res) => res.json({ ok: true, message: "If an account with that name exists, a reset link was sent." }));
+app.get("/reset-password", (req, res) => res.send(page("Choose a new password", "<form method=\"post\"><input type=\"password\" name=\"password\"><button>Save</button></form>")));
+const RESET_TOKENS = {};
+app.get("/reset-password-safe", (req, res) => { const t = RESET_TOKENS[String(req.query.token || "")]; if (!t || t.used || t.expires < Date.now()) return res.status(400).send(page("Link expired", "<p>This reset link has expired or was already used. Ask for a new one.</p>")); res.send(page("Choose a new password", "<form method=\"post\"><input type=\"password\" name=\"password\"><button>Save</button></form>")); });
+const REGISTERED = {};
+app.post("/api/register", (req, res) => { const u = String(req.body?.username || ""); if (!u) return res.status(400).json({ ok: false, message: "Username is required." }); REGISTERED[u] = true; res.status(201).json({ ok: true, username: u }); });
+const COMMON = ["123456", "12345678", "password", "password1", "qwerty", "111111", "abc123", "letmein", "admin123"];
+app.post("/api/register-safe", (req, res) => {
+  const u = String(req.body?.username || ""), p = String(req.body?.password || "");
+  if (!u) return res.status(400).json({ ok: false, message: "Username is required." });
+  if (p.length < 10 || !/[A-Za-z]/.test(p) || !/\d/.test(p) || COMMON.includes(p.toLowerCase()) || p.toLowerCase().includes(u.toLowerCase())) return res.status(400).json({ ok: false, message: "The password must have at least 10 characters with letters and digits, and must not be common or contain the user name." });
+  REGISTERED[u] = true; res.status(201).json({ ok: true, username: u });
+});
+const MFA_PENDING = new Set(), MFA_DONE = new Set();
+const sidOf = (req) => String(req.headers.cookie || "").match(/(?:^|;\s*)demo_sid=([^;]+)/)?.[1];
+app.post("/api/login-mfa", (req, res) => {
+  const { username, password } = req.body || {};
+  if (!USERS[username] || USERS[username].password !== password) return res.status(401).json({ ok: false, message: "Invalid username or password." });
+  const sid = require("crypto").randomBytes(18).toString("hex"); SESSIONS.set(sid, username); MFA_PENDING.add(sid);
+  res.setHeader("Set-Cookie", "demo_sid=" + sid + "; Path=/; HttpOnly; SameSite=Lax");
+  res.json({ ok: true, mfaRequired: true, message: "Enter the 6-digit verification code.", next: "/api/mfa" });
+});
+app.post("/api/mfa", (req, res) => { const sid = sidOf(req); if (!sid || !MFA_PENDING.has(sid)) return res.status(401).json({ ok: false }); if (String(req.body?.code) !== "123456") return res.status(401).json({ ok: false, message: "Wrong code." }); MFA_PENDING.delete(sid); MFA_DONE.add(sid); res.json({ ok: true }); });
+app.get("/mfa-area", (req, res) => { const u = currentUser(req); if (!u) return res.redirect("/"); res.send(page("Secure area", "<p>Account settings of " + htmlEscape(u.name) + ".</p>")); });
+app.get("/mfa-area-safe", (req, res) => { const u = currentUser(req), sid = sidOf(req); if (!u) return res.redirect("/"); if (!MFA_DONE.has(sid)) return res.status(401).send(page("Verification needed", "<p>Enter your verification code first.</p>")); res.send(page("Secure area", "<p>Account settings of " + htmlEscape(u.name) + ".</p>")); });
+
 app.get("/invoices/:id", needLogin, (req, res) => {
   const r = RECORDS[req.params.id];
   if (!r) return res.status(404).send(page("Not found", "<p>No such invoice.</p>"));
