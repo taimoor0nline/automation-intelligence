@@ -219,6 +219,9 @@ async function persistCompletedRun(sessionId, session, userId) {
     // Tasks of accepted passive security warnings: closed when this run no longer saw the problem, back to work when it did.
     try { await require('../services/securityTests').afterRun(session.projectId); }
     catch (securityTaskError) { console.error('[security-tasks] retest check failed', securityTaskError.message); }
+    // Tasks of accepted accessibility findings: closed when every page of the rule is fixed, back to work when not.
+    try { await require('../services/accessibility').afterRun(session.projectId); }
+    catch (a11yTaskError) { console.error('[accessibility-tasks] retest check failed', a11yTaskError.message); }
   } catch (err) {
     console.error('[isolated-execution] persistence failed', err);
   }
@@ -367,6 +370,7 @@ router.post('/api/test-runs/start', qaManagerOnly, async (req, res) => {
         loginPath: loginRuntime.path,
         loginSelectors: loginRuntime.selectors,
         securitySkip: await require('../services/securityPolicy').skipFor(session),
+        a11y: await require('../services/accessibility').settingsFor(session),
         // Security scenario test cases check their environment's permission and limits (sir section 6).
         projectId: session.projectId || null,
         environmentName: session.environment || null,

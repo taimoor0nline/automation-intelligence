@@ -473,6 +473,7 @@ router.post("/api/chat", async (req, res, next) => {
       loginPath: loginRuntime.path,
       loginSelectors: loginRuntime.selectors,
       securitySkip: await require('../services/securityPolicy').skipFor(session),
+      a11y: await require('../services/accessibility').settingsFor(session),
     };
     const modelTier = session.aiModelTier || "strong";
 

@@ -159,7 +159,7 @@
     const env=selectedEnvironment(story),mode=String(env?.security_mode||'PASSIVE').toUpperCase(),name=esc(env?.name||'this environment');
     const why=state.project?.security_stopped_at?'Security testing is <b>paused</b> for this project (Environments → toggle).'
       :mode==='ACTIVE'?'':name+' is set to <b>'+(mode==='OFF'?'Off':'Passive')+'</b> for security testing.';
-    const changing=(story?.security_scenarios||[]).filter(id=>['METHOD-001','MASS-001','UPLOAD-001','RATE-001','VALID-001','XXE-001','XSS-003','CSRF-002'].includes(id)||/^BIZ-/.test(id));
+    const changing=(story?.security_scenarios||[]).filter(id=>['METHOD-001','MASS-001','UPLOAD-001','RATE-001','VALID-001','XXE-001','XSS-003','CSRF-002'].includes(id)||/^BIZ-|^AUTH-00[345]$/.test(id));
     const destr=changing.length&&!env?.security_allow_destructive?'<div class="code-checks-note" style="color:#b91c1c;font-weight:600">⚠ '+esc(changing.join(', '))+' change data or send many requests: they run only when '+name+' has "Allow tests that change or delete data" switched on (Environments → Security testing → Advanced). Otherwise they are blocked.</div>':'';
     return (why?'<div class="code-checks-note" style="color:#b91c1c;font-weight:600">⚠ '+why+' These security tests will be blocked when run. Set the environment to Active (with recorded permission) in Environments first.</div>':'')+destr;
   }

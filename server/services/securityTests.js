@@ -129,11 +129,14 @@ async function removeRule({ projectId, userId, id }) {
 }
 
 // "/feedback", "feedback", "https://host/feedback" → absolute addresses on the environment's site (max 50).
+// Special lines of other tests ("logout:/logout", "login: POST …", "token: GET …", "schema:/openapi.json", "must work: …")
+// are not addresses, so tests that check plain addresses skip them (http:// and host:port stay addresses).
+const SPECIAL_LINE = /^[a-z][a-z ]*:(?!\/\/|\d)/i;
 function targetsFor(baseUrl, list) {
   const out = [];
   for (const raw of (Array.isArray(list) ? list : String(list || '').split(/[\n,]+/))) {
     const v = String(raw || '').trim();
-    if (!v) continue;
+    if (!v || SPECIAL_LINE.test(v)) continue;
     try { const u = new URL(/^https?:\/\//i.test(v) ? v : (v.startsWith('/') ? v : '/' + v), baseUrl); u.hash = ''; if (!out.includes(u.href)) out.push(u.href); } catch {}
   }
   return out.slice(0, 50);
@@ -357,11 +360,11 @@ const CHECKS = { 'AUTH-001': checkWithoutLogin, 'AUTH-002': checkInvalidToken, '
 // These need a real login, so they run in the browser: TestNexus writes a small spec that logs in through the login page
 // as the environment's test user of the chosen role (password passed as a hidden runtime value, never written in the
 // spec), then opens every address with that login (read-only GET, redirects not followed) and records the answer.
-const AUTHZ = new Set(['AUTHZ-001', 'AUTHZ-002', 'API-001', 'XSS-001', 'CSRF-001', 'METHOD-001', 'MASS-001', 'UPLOAD-001', 'SESS-001', 'VALID-001', 'PAGE-001', 'PARAM-001', 'SCHEMA-001', 'XSS-002', 'XSS-003', 'CSRF-002', 'SESS-002', 'SESS-003', 'BIZ-001', 'BIZ-002', 'BIZ-003', 'BIZ-004', 'RULE']);
+const AUTHZ = new Set(['AUTHZ-001', 'AUTHZ-002', 'API-001', 'XSS-001', 'CSRF-001', 'METHOD-001', 'MASS-001', 'UPLOAD-001', 'SESS-001', 'VALID-001', 'PAGE-001', 'PARAM-001', 'SCHEMA-001', 'XSS-002', 'XSS-003', 'CSRF-002', 'SESS-002', 'SESS-003', 'BIZ-001', 'BIZ-002', 'BIZ-003', 'BIZ-004', 'RULE', 'AUTH-003', 'AUTH-004', 'AUTH-005', 'AUTH-006']);
 const ROLE_OPTIONAL = new Set(['API-001', 'XSS-001', 'CSRF-001', 'METHOD-001', 'UPLOAD-001', 'VALID-001', 'PAGE-001', 'PARAM-001', 'SCHEMA-001', 'XSS-002', 'XSS-003']);
 // Sir 6: these change data or send many requests — only with "Allow tests that change or delete data" on the environment.
-const DESTRUCTIVE = new Set(['METHOD-001', 'MASS-001', 'UPLOAD-001', 'RATE-001', 'VALID-001', 'XXE-001', 'XSS-003', 'CSRF-002', 'BIZ-001', 'BIZ-002', 'BIZ-003', 'BIZ-004', 'RULE']);
-const SUMMARY = { 'XSS-001': 'a test script that really ran (XSS-001)', 'CSRF-001': 'forms without CSRF protection (CSRF-001)', 'METHOD-001': 'changes that should be refused (METHOD-001)', 'MASS-001': 'protected fields that were saved (MASS-001)', 'UPLOAD-001': 'dangerous files that were accepted (UPLOAD-001)', 'SESS-001': 'pages still open with the old session after logout (SESS-001)', 'VALID-001': 'invalid input that crashed the server or was accepted (VALID-001)', 'PAGE-001': 'paging without a limit (PAGE-001)', 'PARAM-001': 'hidden parameters that unlock more data (PARAM-001)', 'SCHEMA-001': 'answers that do not match the OpenAPI schema (SCHEMA-001)', 'XSS-002': 'a test script from # that really ran (XSS-002)', 'XSS-003': 'a saved test script that really ran (XSS-003)', 'CSRF-002': 'forms accepted without a valid CSRF token (CSRF-002)', 'SESS-002': 'a session kept from before the login (SESS-002)', 'SESS-003': 'long-lived login cookies (SESS-003)', 'BIZ-001': 'amounts changed by the browser that were accepted (BIZ-001)', 'BIZ-002': 'requests that were done twice (BIZ-002)', 'BIZ-003': 'workflow steps that should have been refused (BIZ-003)', 'BIZ-004': 'changes to a record of another user (BIZ-004)', 'RULE': 'steps where the business rule was broken' };
+const DESTRUCTIVE = new Set(['METHOD-001', 'MASS-001', 'UPLOAD-001', 'RATE-001', 'VALID-001', 'XXE-001', 'XSS-003', 'CSRF-002', 'BIZ-001', 'BIZ-002', 'BIZ-003', 'BIZ-004', 'RULE', 'AUTH-003', 'AUTH-004', 'AUTH-005']);
+const SUMMARY = { 'XSS-001': 'a test script that really ran (XSS-001)', 'CSRF-001': 'forms without CSRF protection (CSRF-001)', 'METHOD-001': 'changes that should be refused (METHOD-001)', 'MASS-001': 'protected fields that were saved (MASS-001)', 'UPLOAD-001': 'dangerous files that were accepted (UPLOAD-001)', 'SESS-001': 'pages still open with the old session after logout (SESS-001)', 'VALID-001': 'invalid input that crashed the server or was accepted (VALID-001)', 'PAGE-001': 'paging without a limit (PAGE-001)', 'PARAM-001': 'hidden parameters that unlock more data (PARAM-001)', 'SCHEMA-001': 'answers that do not match the OpenAPI schema (SCHEMA-001)', 'XSS-002': 'a test script from # that really ran (XSS-002)', 'XSS-003': 'a saved test script that really ran (XSS-003)', 'CSRF-002': 'forms accepted without a valid CSRF token (CSRF-002)', 'SESS-002': 'a session kept from before the login (SESS-002)', 'SESS-003': 'long-lived login cookies (SESS-003)', 'BIZ-001': 'amounts changed by the browser that were accepted (BIZ-001)', 'BIZ-002': 'requests that were done twice (BIZ-002)', 'BIZ-003': 'workflow steps that should have been refused (BIZ-003)', 'BIZ-004': 'changes to a record of another user (BIZ-004)', 'RULE': 'steps where the business rule was broken', 'AUTH-003': 'logins without lockout or slow-down (AUTH-003)', 'AUTH-004': 'password reset problems (AUTH-004)', 'AUTH-005': 'weak passwords that were accepted (AUTH-005)', 'AUTH-006': 'pages that open without the verification code (AUTH-006)' };
 function authzScript({ title, kind, role, loginPath, targets, logoutPath = '/logout', schemaUrl = '' }) {
   const J = JSON.stringify;
   return `// Written by TestNexus for a security test (${kind}). Read-only: it only logs in and opens pages.
@@ -824,6 +827,98 @@ describe('TestNexus security', () => {
       });
     };
 
+    // ---- Login security (sir 3.2): lockout, password reset, password policy, MFA. Lines: "METHOD /path {json}" with
+    // {user} / {password} (the test user's saved login, never written in the test), "login:" and "token:" lines.
+    const AUTH_RE = /^(?:(login|token):\\s*)?(?:(GET|POST|PUT|PATCH|DELETE)\\s+)?(\\S+)\\s*(.*)$/i;
+    const fill = (text, vals) => String(text || '').replace(/\\{(user|password|current|rand)\\}/g, (m, k) => JSON.stringify(String(vals[k] ?? '')).slice(1, -1));
+    const authParse = (line, vals) => {
+      const m = String(line).trim().match(AUTH_RE); if (!m) return null;
+      let body = null; if (m[4]) { try { body = JSON.parse(fill(m[4], vals)); } catch (e) { return { bad: true, text: String(line) }; } }
+      return { prefix: String(m[1] || '').toLowerCase(), method: (m[2] || 'GET').toUpperCase(), url: m[3], body, text: (m[1] ? m[1].toLowerCase() + ': ' : '') + (m[2] || 'GET').toUpperCase() + ' ' + new URL(m[3]).pathname + (m[4] ? ' ' + m[4] : '') };
+    };
+    const userVals = () => ({ user: Cypress.env('TEST_USERNAME') || '', password: Cypress.env('TEST_PASSWORD') || '', rand: Math.random().toString(36).slice(2, 8) });
+    const LOCKED = /lock|too many|try again later|temporar|blocked|suspend|captcha/i;
+    const said2 = (d, t) => { const m = d && typeof d === 'object' ? (d.message || d.error || '') : String(t || '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim(); return String(m).slice(0, 120); };
+    const sendT = (w, method, url, body) => { const t0 = Date.now(); return w.fetch(url, { method, credentials: 'include', headers: Object.assign({ 'Content-Type': 'application/json' }, authH()), body: body === null || method === 'GET' ? undefined : JSON.stringify(body) })
+      .then((r) => r.text().then((t) => { let d = null; try { d = JSON.parse(t); } catch (e) { d = null; } return { status: r.status, data: d, text: t, ms: Date.now() - t0, url: r.url }; })).catch((e) => ({ status: 0, data: null, text: String((e && e.message) || e), ms: Date.now() - t0 })); };
+    const worked2 = (r) => r.status >= 200 && r.status < 300 && !(r.data && typeof r.data === 'object' && (r.data.ok === false || r.data.success === false));
+    // AUTH-003: a few wrong passwords for the test user, then the right one. Locked / slowed down = SECURE.
+    const lockoutCheck = (line) => {
+      const v = userVals(), TRIES = 6;
+      cy.window().then((w) => {
+        const out = [];
+        const one = (i) => { const p = authParse(line, Object.assign({}, v, { password: 'tnx-wrong-' + i })); if (!p || p.bad) return Promise.resolve(); return sendT(w, p.method, p.url, p.body).then((r) => { out.push(r); }); };
+        let chain = Promise.resolve(), stop = false;
+        for (let i = 1; i <= TRIES; i++) chain = chain.then(() => (stop ? null : one(i).then(() => { const r = out[out.length - 1]; if (r && (r.status === 423 || r.status === 429 || LOCKED.test(said2(r.data, r.text)))) stop = true; })));
+        return chain.then(() => { const p = authParse(line, v); return p && !p.bad ? sendT(w, p.method, p.url, p.body) : { status: 0 }; }).then((good) => ({ out, good }));
+      }).then(({ out, good }) => {
+        const p = authParse(line, v), target = p ? p.text : String(line);
+        if (!p || p.bad) { results.push({ target, verdict: 'INCONCLUSIVE', evidence: { role }, message: 'Write the login request as: POST /api/login {"username":"{user}","password":"{password}"}.' }); return; }
+        const lockAt = out.findIndex((r) => r.status === 423 || r.status === 429 || LOCKED.test(said2(r.data, r.text)));
+        const slower = out.length > 2 && out[out.length - 1].ms - out[0].ms > 1500;
+        if (lockAt >= 0) results.push({ target, verdict: 'SECURE', evidence: { role, status: out[lockAt].status }, message: 'Blocked after ' + (lockAt + 1) + ' wrong password' + (lockAt ? 's' : '') + ' (HTTP ' + out[lockAt].status + (said2(out[lockAt].data, out[lockAt].text) ? ': "' + said2(out[lockAt].data, out[lockAt].text) + '"' : '') + '). Note: the ' + role + ' test user may now be locked for a while.' });
+        else if (slower) results.push({ target, verdict: 'SECURE', evidence: { role }, message: 'Not locked, but the answers became slower after wrong passwords (' + out[0].ms + ' ms to ' + out[out.length - 1].ms + ' ms): attempts are slowed down.' });
+        else if (worked2(good)) results.push({ target, verdict: 'VULNERABLE', evidence: { role, status: good.status }, message: 'No lockout or slow-down: ' + out.length + ' wrong passwords in a row were all answered (HTTP ' + [...new Set(out.map((r) => r.status))].join('/') + ') and the right password still logged in at once. Password guessing is not limited.' });
+        else results.push({ target, verdict: 'INCONCLUSIVE', evidence: { role, status: good.status }, message: 'The right password did not work either (HTTP ' + good.status + '): check the login request and the test user.' });
+      });
+    };
+    // AUTH-004: the reset request must answer the same for a real and an unknown account; an old reset link must be refused.
+    const resetCheck = (line) => {
+      const v = userVals(), p = authParse(line, v);
+      if (!p || p.bad) { results.push({ target: String(line), verdict: 'INCONCLUSIVE', evidence: { role }, message: 'Write the reset request as: POST /api/forgot-password {"username":"{user}"}, or token: GET /reset-password?token=<an old link>.' }); return; }
+      if (p.prefix === 'token') {
+        cy.window().then((w) => sendT(w, p.method, p.url, p.body)).then((r) => {
+          const refused = r.status >= 400 || /expired|invalid|used|no longer|not valid/i.test(said2(r.data, r.text));
+          results.push({ target: p.text, verdict: refused ? 'SECURE' : 'VULNERABLE', evidence: { role, status: r.status }, message: refused ? 'The old reset link is refused (HTTP ' + r.status + ').' : 'The old reset link still opens the reset page (HTTP ' + r.status + '): used or expired links must stop working.' });
+        });
+        return;
+      }
+      const other = authParse(line, Object.assign({}, v, { user: 'tnx-no-such-user-' + v.rand }));
+      cy.window().then((w) => sendT(w, p.method, p.url, p.body).then((a) => sendT(w, other.method, other.url, other.body).then((b) => ({ a, b })))).then(({ a, b }) => {
+        const norm = (r) => said2(r.data, r.text).split(v.user).join('#').split('tnx-no-such-user-' + v.rand).join('#');
+        const differs = a.status !== b.status || norm(a) !== norm(b);
+        results.push({ target: p.text, verdict: differs ? 'VULNERABLE' : 'SECURE', evidence: { role, status: b.status },
+          message: differs ? 'The reset answer shows whether an account exists: real account → HTTP ' + a.status + (norm(a) ? ' "' + norm(a) + '"' : '') + ', unknown name → HTTP ' + b.status + (norm(b) ? ' "' + norm(b) + '"' : '') + '. Attackers can find valid user names.' : 'Same answer for a real and an unknown account (HTTP ' + a.status + '): it does not show who has an account.' });
+      });
+    };
+    // AUTH-005: weak passwords must be refused. A change-password line ({current}) is put back to the real password afterwards.
+    const WEAK = ['123456', 'password', 'aaaaaaaa', 'abc12'];
+    const policyCheck = (line) => {
+      const v = userVals(), first = authParse(line, Object.assign({}, v, { password: 'x', current: v.password }));
+      if (!first || first.bad) { results.push({ target: String(line), verdict: 'INCONCLUSIVE', evidence: { role }, message: 'Write the request with {password} where the new password goes, e.g. POST /api/register {"username":"tnx-{rand}","password":"{password}"}.' }); return; }
+      const changesOwn = /\\{current\\}/.test(String(line));
+      cy.window().then((w) => {
+        const rows = [];
+        return [...WEAK, v.user].reduce((q, weak) => q.then(() => { const p = authParse(line, Object.assign({}, v, { password: weak, current: v.password, rand: Math.random().toString(36).slice(2, 8) })); return sendT(w, p.method, p.url, p.body).then((r) => {
+          rows.push({ weak, status: r.status, ok: worked2(r) });
+          if (worked2(r) && changesOwn) { const back = authParse(line, Object.assign({}, v, { password: v.password, current: weak })); return sendT(w, back.method, back.url, back.body); }
+          return null;
+        }); }), Promise.resolve()).then(() => rows);
+      }).then((rows) => {
+        const taken = rows.filter((x) => x.ok), label = (x) => (x.weak === v.user ? 'the user name' : '"' + x.weak + '"');
+        results.push({ target: first.text, verdict: taken.length ? 'VULNERABLE' : rows.every((x) => x.status >= 400 && x.status < 500) ? 'SECURE' : 'INCONCLUSIVE', evidence: { role, status: (taken[0] || rows[0] || {}).status },
+          message: taken.length ? 'Weak passwords were accepted: ' + taken.map(label).join(', ') + '.' + (changesOwn ? ' The real password was put back.' : '') : rows.every((x) => x.status >= 400 && x.status < 500) ? 'Every weak password was refused (' + rows.map((x) => label(x) + ' → HTTP ' + x.status).join(', ') + ').' : 'Unclear answers: ' + rows.map((x) => label(x) + ' → HTTP ' + x.status).join(', ') + '.' });
+      });
+    };
+    // AUTH-006: after the password step alone (no code), protected pages must not open.
+    let mfaLogin = null;
+    const mfaCheck = (line) => {
+      const v = userVals(), p = authParse(line, v);
+      if (!p || p.bad) { results.push({ target: String(line), verdict: 'INCONCLUSIVE', evidence: { role }, message: 'Write the password step as login: POST /api/login-mfa {"username":"{user}","password":"{password}"}, then the protected pages.' }); return; }
+      if (p.prefix === 'login') { cy.clearCookies({ log: false }); cy.visit(loginAt, { failOnStatusCode: false }); cy.window().then((w) => sendT(w, p.method, p.url, p.body)).then((r) => { mfaLogin = r; }); return; }
+      cy.then(() => {
+        if (!mfaLogin) { results.push({ target: p.text, verdict: 'INCONCLUSIVE', evidence: { role }, message: 'Add a login: line (the password step) before the protected pages.' }); return; }
+        const asks = /mfa|otp|two.?factor|2fa|verification|code/i.test(JSON.stringify(mfaLogin.data || '') + ' ' + said2(mfaLogin.data, mfaLogin.text));
+        if (!worked2(mfaLogin)) { results.push({ target: p.text, verdict: 'INCONCLUSIVE', evidence: { role, status: mfaLogin.status }, message: 'The password step did not work (HTTP ' + mfaLogin.status + '): check the login line and the test user.' }); return; }
+        if (!asks) { results.push({ target: p.text, verdict: 'INCONCLUSIVE', evidence: { role }, message: 'No verification-code step was seen after the password, so there is no MFA to test here.' }); return; }
+        cy.window().then((w) => sendT(w, p.method, p.url, p.body)).then((r) => {
+          const page2 = String(r.text || ''), wall = /type=["']?password|verification|enter (the|your) code|one.?time|otp/i.test(page2.replace(/<script[\\s\\S]*?<\\/script>/gi, ''));
+          const opened = r.status === 200 && !wall && !(r.url && new URL(r.url).pathname !== new URL(p.url).pathname && /login|mfa|verify|otp/i.test(new URL(r.url).pathname));
+          results.push({ target: p.text, verdict: opened ? 'VULNERABLE' : 'SECURE', evidence: { role, status: r.status }, message: opened ? 'Opened after the password alone (HTTP 200): the verification-code step can be skipped.' : 'Refused until the code is entered (HTTP ' + r.status + ').' });
+        });
+      });
+    };
+
     // API token (sir 3.8 "authentication configurations"): the test user's saved token, or else one the app itself keeps
     // in the browser after the login (a JWT in localStorage / sessionStorage). Sent as Authorization: Bearer.
     let bearer = Cypress.env('TEST_API_TOKEN') || '';
@@ -842,7 +937,7 @@ describe('TestNexus security', () => {
       return '';
     };
     cy.clearCookies({ log: false });
-    if (${J(Boolean(role))} && Cypress.env('TEST_PASSWORD')) {
+    if (${J(Boolean(role))} && Cypress.env('TEST_PASSWORD') && !['AUTH-003', 'AUTH-004', 'AUTH-005', 'AUTH-006'].includes(kind)) {
     cy.visit(${J(loginPath)});
     cy.getCookies().then((c) => { preLogin = c; });
     cy.get('input[type="password"]', { timeout: 15000 }).filter(':visible').first().then(($pw) => {
@@ -860,7 +955,7 @@ describe('TestNexus security', () => {
       if (pw) throw new Error('Could not log in as the ' + role + ' test user: the login page is still shown. Check its user name and password in Environments → test users.');
     });
     cy.window().then((w) => { if (!bearer) bearer = findToken(w); });
-    } else if (['METHOD-001', 'UPLOAD-001', 'VALID-001', 'SESS-002', 'SESS-003'].includes(kind)) cy.visit(${J(loginPath)}, { failOnStatusCode: false }); // the site's own page, so its requests are same-site
+    } else if (['METHOD-001', 'UPLOAD-001', 'VALID-001', 'SESS-002', 'SESS-003', 'AUTH-003', 'AUTH-004', 'AUTH-005', 'AUTH-006'].includes(kind)) cy.visit(${J(loginPath)}, { failOnStatusCode: false }); // the site's own page, so its requests are same-site
     if (kind === 'SESS-001') sessCheck();
     if (kind === 'SESS-002') fixationCheck();
     if (kind === 'SESS-003') lifetimeCheck();
@@ -882,6 +977,10 @@ describe('TestNexus security', () => {
       if (kind === 'CSRF-002') { asPage(target, tokenCheck); continue; }
       if (/^BIZ-/.test(kind)) { bizCheck(target); continue; }
       if (kind === 'RULE') { ruleStep(target); continue; }
+      if (kind === 'AUTH-003') { lockoutCheck(target); continue; }
+      if (kind === 'AUTH-004') { resetCheck(target); continue; }
+      if (kind === 'AUTH-005') { policyCheck(target); continue; }
+      if (kind === 'AUTH-006') { mfaCheck(target); continue; }
       if (kind === 'VALID-001') { validCheck(target); continue; }
       if (kind === 'PAGE-001') { pageCheck(target); continue; }
       if (kind === 'PARAM-001') { paramCheck(target); continue; }
@@ -919,7 +1018,7 @@ describe('TestNexus security', () => {
     cy.then(() => cy.task('testNexusSecurityResults', { testTitle: fullTitle, results }, { log: false }));
     cy.then(() => {
       const open = results.filter((x) => x.verdict === 'VULNERABLE').map((x) => x.target);
-      expect(open, open.length + ' of ' + results.length + (kind === 'RULE' || /^BIZ-/.test(kind) ? ' step(s) ' : ' address(es) ') + ({ 'API-001': 'return secret fields', 'XSS-001': 'ran a test script (XSS)', 'CSRF-001': 'have forms without CSRF protection', 'METHOD-001': 'accepted changes they should refuse', 'MASS-001': 'saved protected fields', 'UPLOAD-001': 'accepted dangerous files', 'SESS-001': 'still open after logout', 'VALID-001': 'mishandled invalid input', 'PAGE-001': 'have no paging limit', 'PARAM-001': 'unlock more data with hidden parameters', 'SCHEMA-001': 'do not match the OpenAPI schema', 'XSS-002': 'ran a test script from # (DOM XSS)', 'XSS-003': 'ran a saved test script (stored XSS)', 'CSRF-002': 'accept forms without a valid CSRF token', 'SESS-002': 'kept the pre-login session', 'SESS-003': 'have long-lived login cookies', 'BIZ-001': 'accepted amounts changed by the browser', 'BIZ-002': 'were done twice', 'BIZ-003': 'accepted a step that should be refused', 'BIZ-004': 'changed a record of another user', 'RULE': 'broke the business rule' }[kind] || 'opened as ' + role) + ' (' + kind + ')').to.deep.equal([]);
+      expect(open, open.length + ' of ' + results.length + (kind === 'RULE' || /^BIZ-|^AUTH-00[3-6]$/.test(kind) ? ' check(s) ' : ' address(es) ') + ({ 'API-001': 'return secret fields', 'XSS-001': 'ran a test script (XSS)', 'CSRF-001': 'have forms without CSRF protection', 'METHOD-001': 'accepted changes they should refuse', 'MASS-001': 'saved protected fields', 'UPLOAD-001': 'accepted dangerous files', 'SESS-001': 'still open after logout', 'VALID-001': 'mishandled invalid input', 'PAGE-001': 'have no paging limit', 'PARAM-001': 'unlock more data with hidden parameters', 'SCHEMA-001': 'do not match the OpenAPI schema', 'XSS-002': 'ran a test script from # (DOM XSS)', 'XSS-003': 'ran a saved test script (stored XSS)', 'CSRF-002': 'accept forms without a valid CSRF token', 'SESS-002': 'kept the pre-login session', 'SESS-003': 'have long-lived login cookies', 'BIZ-001': 'accepted amounts changed by the browser', 'BIZ-002': 'were done twice', 'BIZ-003': 'accepted a step that should be refused', 'BIZ-004': 'changed a record of another user', 'RULE': 'broke the business rule', 'AUTH-003': 'allow unlimited password guessing', 'AUTH-004': 'have a password reset problem', 'AUTH-005': 'accept weak passwords', 'AUTH-006': 'open without the verification code' }[kind] || 'opened as ' + role) + ' (' + kind + ')').to.deep.equal([]);
     });
   });
 });
@@ -952,12 +1051,14 @@ async function runAuthzForTestCase({ sc, ref, env, controls, projectId, out, exe
   const methodOf = (x) => (String(x).trim().match(/^(POST|PUT|PATCH)\s+/i) || [])[1];
   const bizLine = (x) => { const m = String(x).trim().match(/^((?:create|cleanup):\s*)?(GET|POST|PUT|PATCH|DELETE)\s+(\S+)\s*(.*)$/i); if (!m) return null; const u = targetsFor(env.base_url, [m[3].replace(/\{id\}/gi, '__TNID__')])[0]; return u ? (m[1] ? m[1].trim().toLowerCase() + ' ' : '') + m[2].toUpperCase() + ' ' + u.replace(/__TNID__/g, '{id}') + (m[4] ? ' ' + m[4].trim() : '') : null; };
   const ruleLine = (x) => { const m = String(x).trim().match(RULE_LINE); if (!m) return null; const u = targetsFor(env.base_url, [m[3].replace(/\{id\}/gi, '__TNID__')])[0]; return u ? m[1] + m[2].toUpperCase() + ' ' + u.replace(/__TNID__/g, '{id}') + (m[4] ? ' ' + m[4].trim() : '') : null; };
+  const authLine = (x) => { const m = String(x).trim().match(/^((?:login|token):\s*)?(?:(GET|POST|PUT|PATCH|DELETE)\s+)?(\S+)\s*(.*)$/i); if (!m) return null; const u = targetsFor(env.base_url, [m[3]])[0]; return u ? (m[1] ? m[1].trim().toLowerCase() + ' ' : '') + (m[2] || 'GET').toUpperCase() + ' ' + u + (m[4] ? ' ' + m[4].trim() : '') : null; };
+  const AUTH_LINES = ['AUTH-003', 'AUTH-004', 'AUTH-005', 'AUTH-006'].includes(kind);
   if (kind === 'RULE' && plain.some((x) => !ruleLine(x))) return out(false, 'The rule ' + sc.id + ' has a step TestNexus cannot read: ' + plain.filter((x) => !ruleLine(x)).slice(0, 3).join(' | ') + '. Edit the rule on the Security tests tab.');
   if (/^BIZ-/.test(kind) && plain.some((x) => !bizLine(x))) return out(false, kind + ': write each line as METHOD /path {json body}, e.g. POST /api/orders {"productId":1,"quantity":1}. Not understood: ' + plain.filter((x) => !bizLine(x)).slice(0, 3).join(' | '));
-  const urls = (kind === 'RULE' ? plain.map(ruleLine).filter(Boolean) : /^BIZ-/.test(kind) ? plain.map(bizLine).filter(Boolean) : kind === 'VALID-001' ? plain.map((x) => { const m = methodOf(x); const u = targetsFor(env.base_url, [m ? String(x).trim().slice(m.length).trim() : x])[0]; return u ? (m ? m.toUpperCase() + ' ' : '') + u : null; }).filter(Boolean) : targetsFor(env.base_url, plain)).slice(0, Math.max(1, Number(controls?.limits?.maxRequests) || 50));
+  const urls = (AUTH_LINES ? plain.map(authLine).filter(Boolean) : kind === 'RULE' ? plain.map(ruleLine).filter(Boolean) : /^BIZ-/.test(kind) ? plain.map(bizLine).filter(Boolean) : kind === 'VALID-001' ? plain.map((x) => { const m = methodOf(x); const u = targetsFor(env.base_url, [m ? String(x).trim().slice(m.length).trim() : x])[0]; return u ? (m ? m.toUpperCase() + ' ' : '') + u : null; }).filter(Boolean) : targetsFor(env.base_url, plain)).slice(0, Math.max(1, Number(controls?.limits?.maxRequests) || 50));
   if (!urls.length && ['SESS-002', 'SESS-003'].includes(kind)) urls.push(targetsFor(env.base_url, ['/'])[0]);
   if (!urls.length) return out(false, 'Security scenario ' + sc.id + ' has no address to check.');
-  for (const u of [...urls.map((x) => (/^BIZ-/.test(kind) || kind === 'RULE' ? (String(x).match(/(?:GET|POST|PUT|PATCH|DELETE)\s+(\S+)/i) || [])[1].replace(/\{id\}/g, '1') : String(x).replace(/^(POST|PUT|PATCH)\s+/i, ''))), ...(schemaUrl ? [schemaUrl] : [])]) await policy.assertAllowed({ projectId, environmentId: env.id, url: u, level: 'ACTIVE', destructive: DESTRUCTIVE.has(kind) });
+  for (const u of [...urls.map((x) => (/^BIZ-/.test(kind) || kind === 'RULE' || AUTH_LINES ? (String(x).match(/(?:GET|POST|PUT|PATCH|DELETE)\s+(\S+)/i) || [])[1].replace(/\{id\}/g, '1') : String(x).replace(/^(POST|PUT|PATCH)\s+/i, ''))), ...(schemaUrl ? [schemaUrl] : [])]) await policy.assertAllowed({ projectId, environmentId: env.id, url: u, level: 'ACTIVE', destructive: DESTRUCTIVE.has(kind) });
   const base = new URL(env.base_url);
   const title = (ref.caseId || 'TC-S') + ' — ' + sc.title + (role ? ' (as ' + role + ')' : '');
   const { executeSingleGeneratedSpec } = require('./singleSpecRunner');

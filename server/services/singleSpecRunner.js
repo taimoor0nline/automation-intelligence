@@ -107,6 +107,7 @@ function summarizeReporterResult(raw, browser, forcedTeardown) {
       evidence: {},
       sensitiveData: Array.isArray(test.sensitiveData) ? test.sensitiveData.slice(0, 80) : [],
       securityResults: Array.isArray(test.securityResults) ? test.securityResults.slice(0, 50) : null,
+      accessibility: Array.isArray(test.accessibility) ? test.accessibility.slice(0, 10) : null,
     };
   });
 
@@ -120,8 +121,10 @@ function summarizeReporterResult(raw, browser, forcedTeardown) {
       ...(test.sensitiveData.length ? { sensitiveData: test.sensitiveData } : {}),
       // Access-control security results (role, address, verdict) of a security test run in the browser.
       ...(test.securityResults ? { securityResults: test.securityResults } : {}),
+      // Accessibility (WCAG, axe-core) of the pages this test ended on: rule ids, counts and selectors only.
+      ...(test.accessibility ? { accessibility: test.accessibility } : {}),
     };
-    delete test.sensitiveData; delete test.securityResults;
+    delete test.sensitiveData; delete test.securityResults; delete test.accessibility;
   }
 
   return {
@@ -246,7 +249,7 @@ function validateRuntimeContext(executionContext = {}) {
   }
 }
 
-async function runAutomationCli({ prepared, executionContext, browser, headed, demoStepDelayMs, video, screenshotOnRunFailure, screenshotEachTest, completionPauseMs, runId, progressFile, expectedTotal, onProgress, control }) {
+async function runAutomationCli({ prepared, executionContext, browser, headed, demoStepDelayMs, video, screenshotOnRunFailure, screenshotEachTest, completionPauseMs, runId, progressFile, expectedTotal, onProgress, control, timeoutMs }) {
   const cypressBin = path.join(AUTOMATION_DIR, "node_modules", "cypress", "bin", "cypress");
   if (!fs.existsSync(cypressBin)) throw new Error("Automation engine dependency is not installed inside automation-system/. Run: cd automation-system && npm install.");
   if (!fs.existsSync(REPORTER_PATH)) throw new Error(`Automation result reporter is missing: ${REPORTER_PATH}`);
@@ -283,6 +286,8 @@ async function runAutomationCli({ prepared, executionContext, browser, headed, d
     TEST_ACTORS_JSON: JSON.stringify(executionContext.actorCredentials || executionContext.securityActors || {}),
     // Security header / cookie checks this environment skips (environment setting, sir 3.5 exceptions).
     SECURITY_SKIP_CHECKS: (Array.isArray(executionContext.securitySkip) ? executionContext.securitySkip : []).join(","),
+    // Accessibility checks of the environment ({on, level, skip}); empty = off (e.g. security test runs).
+    A11Y_CONFIG_JSON: executionContext.a11y?.on ? JSON.stringify(executionContext.a11y) : "",
     // API token of a security test user (Authorization: Bearer); empty for normal runs.
     TEST_API_TOKEN: executionContext.apiToken || "",
     LOGIN_PATH: executionContext.loginPath || "/",
@@ -312,7 +317,7 @@ async function runAutomationCli({ prepared, executionContext, browser, headed, d
     child.stderr.on("data", (chunk) => process.stderr.write(chunk));
     child.on("close", (code) => { closed = true; exitCode = code; });
 
-    const overallTimeoutMs = Math.max(30000, Math.min(numberEnv(process.env.AUTOMATION_ENGINE_TIMEOUT_MS, 120000), 600000));
+    const overallTimeoutMs = Math.max(30000, Math.min(numberEnv(timeoutMs, numberEnv(process.env.AUTOMATION_ENGINE_TIMEOUT_MS, 120000)), 600000)); // a longer limit for an accessibility scan
     const exitGraceMs = Math.max(1000, Math.min(numberEnv(process.env.AUTOMATION_ENGINE_EXIT_GRACE_MS, 5000), 30000));
     const startedAt = Date.now();
     let reporterResult = null;
@@ -427,6 +432,7 @@ async function executeSingleGeneratedSpec(generated, executionContext = {}, opti
       expectedTotal,
       onProgress: options.onProgress,
       control,
+      timeoutMs: options.timeoutMs,
     });
     const summarized = summarizeReporterResult(run.reporterResult, browser, run.forcedTeardown);
     // The passive security checks really ran for these tests (not switched off / skipped / security testing paused):

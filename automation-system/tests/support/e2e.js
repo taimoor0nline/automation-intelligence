@@ -442,6 +442,51 @@ beforeEach(function () {
   }, { log: false });
 });
 
+// ---- Accessibility (WCAG 2.2, axe-core) ----
+// When the environment has accessibility checks on, the page each test ends on is checked once per spec (pages of the
+// website under test only). Only rule ids, counts and element selectors are recorded, never the page text. A problem
+// in the check itself never fails the test.
+let axeSource = null;
+const A11Y_CHECKED = new Set();
+const a11yConfig = () => { try { const c = JSON.parse(String(Cypress.env("A11Y_CONFIG_JSON") || "")); return c && c.on ? c : null; } catch { return null; } };
+const A11Y_TAGS = { A: ["wcag2a", "wcag21a", "wcag22a"], AA: ["wcag2a", "wcag21a", "wcag22a", "wcag2aa", "wcag21aa", "wcag22aa"] };
+// "wcag143" → "1.4.3", "wcag1412" → "1.4.12"
+const wcagNumbers = (tags) => tags.filter((t) => /^wcag\d{3,5}$/.test(t)).map((t) => { const d = t.slice(4); return d[0] + "." + d[1] + "." + d.slice(2); });
+function runAxe(win, cfg) {
+  return new Cypress.Promise((resolve) => {
+    try {
+      const site = siteOrigin(), loc = win.location;
+      if (!loc || !/^https?:$/.test(loc.protocol) || (site && loc.origin !== site) || !win.document || !win.document.body) return resolve(null);
+      if (A11Y_CHECKED.has(loc.pathname)) return resolve(null);
+      if (!win.axe) { if (!axeSource) return resolve(null); win.eval(axeSource); }
+      const skip = new Set(Array.isArray(cfg.skip) ? cfg.skip : []);
+      const timer = setTimeout(() => resolve(null), 20000);
+      win.axe.run(win.document, { runOnly: { type: "tag", values: A11Y_TAGS[cfg.level] || A11Y_TAGS.AA }, resultTypes: ["violations", "incomplete"] }).then((r) => {
+        clearTimeout(timer);
+        const map = (x, status) => ({ rule: x.id, status, impact: x.impact || (status === "REVIEW" ? "moderate" : "serious"), help: x.help, helpUrl: x.helpUrl,
+          wcag: wcagNumbers(x.tags || []), level: (x.tags || []).some((t) => /^wcag2\d?aa$/.test(t)) ? "AA" : "A", count: (x.nodes || []).length || 1,
+          targets: (x.nodes || []).slice(0, 5).map((n) => [].concat(n.target || []).join(" ")) });
+        A11Y_CHECKED.add(loc.pathname);
+        resolve({ page: loc.pathname, pageTitle: win.document.title, passes: (r.passes || []).length,
+          results: [...(r.violations || []).filter((x) => !skip.has(x.id)).map((x) => map(x, "FAIL")), ...(r.incomplete || []).filter((x) => !skip.has(x.id)).map((x) => map(x, "REVIEW"))] });
+      }, () => { clearTimeout(timer); resolve(null); });
+    } catch { resolve(null); }
+  });
+}
+// Accessibility scan (Accessibility tab → New scan): the scan spec checks every page it opens with the same check.
+Cypress.testNexusA11yCheck = (win) => { const cfg = a11yConfig(); return cfg ? runAxe(win, cfg) : Cypress.Promise.resolve(null); };
+before(function () {
+  if (a11yConfig()) cy.task("testNexusAxeSource", null, { log: false }).then((src) => { axeSource = src || null; });
+});
+afterEach(function () {
+  const cfg = a11yConfig();
+  if (!cfg) return;
+  const title = this.currentTest?.fullTitle?.() || this.currentTest?.title || "test";
+  cy.window({ log: false }).then((win) => runAxe(win, cfg)).then((res) => {
+    if (res) cy.task("testNexusAccessibility", { testTitle: String(title), ...res }, { log: false });
+  });
+});
+
 afterEach(function () {
   const screenshotEachTest = boolEnv("SCREENSHOT_EACH_TEST", true);
   const completionPauseMs = getCompletionPauseMs();
