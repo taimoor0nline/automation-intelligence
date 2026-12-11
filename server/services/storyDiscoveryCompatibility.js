@@ -65,7 +65,9 @@ const CONCEPTS = [
   },
   {
     key: 'website/URL field',
-    requested: /\bwebsite\b|\burl\b/i,
+    // Only when the story asks for a website/URL input, e.g. "website field", "website URL format", "enter a valid URL".
+    // Not when "website" just means the site itself, e.g. "log in to the website".
+    requested: /\b(?:website|homepage|url)\s+(?:url\s+)?(?:field|input|box|textbox|format|value)\b|\bwebsite\s+url\b|\b(?:valid|invalid|enter|enters|entered|type|types|fill|fills|provide|provides|optional|required)\s+(?:a\s+|an\s+|the\s+|their\s+|your\s+|his\s+|her\s+)?(?:website|homepage|url)\b|\b(?:website|homepage|url)\s+(?:is|must be|should be)\s+(?:a\s+)?(?:valid|invalid|optional|required)\b/i,
     evidenced: ({ elements }) => hasElement(elements, (item, t) => text(item?.type) === 'url' || /website|\burl\b|homepage/.test(t)),
   },
   {

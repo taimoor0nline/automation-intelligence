@@ -29,9 +29,14 @@ const iconPaths={
  accept:'<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/>',
  reject:'<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
  ai:'<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+ sync:'<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/>',
  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
  home:'<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/>'
 };
+// Shared table rules (same on every tab): long text (URLs, paths, names) wraps onto at most 2 lines with the full
+// text on hover, so a table never grows wider than the screen; database codes are shown as words (PRODUCTION → Production).
+function longText(v){const x=String(v??'').trim();return x?'<span class="tn-long" title="'+esc(x)+'">'+esc(x)+'</span>':'—';}
+function codeLabel(v){return v?String(v).toLowerCase().replace(/_/g,' ').replace(/^./,c=>c.toUpperCase()):'—';}
 // The 🗑 delete icon is always red (tn-icon-danger), everywhere in TestNexus.
 function actionIcon(name,attributes,label){
  return '<button type="button" class="tn-icon-action'+(name==='remove'?' tn-icon-danger':'')+'" '+attributes+' aria-label="'+esc(label)+'" title="'+esc(label)+'"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+(iconPaths[name]||iconPaths.eye)+'</svg></button>';
@@ -86,6 +91,7 @@ function auditDetails(e){
  switch(e.event_type){
   case 'MEMBER_ADDED':return (m.memberName||'User')+' added as '+role(m.projectRole);
   case 'MEMBER_ROLE_CHANGED':return (m.memberName||'User')+': '+(m.previousRole?role(m.previousRole)+' → ':'')+role(m.projectRole);
+  case 'ASSIGNMENT_RULES_UPDATED':return (m.changes||[]).map(c=>c.kind+': '+c.fromRole+' → '+c.toRole).join(' · ');
   case 'MEMBER_REMOVED':return (m.memberName||'User')+' removed'+(m.previousRole?' (was '+role(m.previousRole)+')':'');
   case 'TEAM_ATTACHED':return 'Team '+(m.teamName||'')+' attached';
   case 'TEAM_CREATED':return 'Team '+(m.teamName||'')+' created';
@@ -1123,7 +1129,7 @@ function personCell(name,when){
  return '<span class="tn-who">'+(name?esc(name):'<span class="tn-muted">Not recorded</span>')+'</span><div class="tn-when">'+esc(dateTime(when))+'</div>';
 }
 function statusTag(s){const x=String(s||'PENDING');const c=x==='COMPLETED'?'success':x==='ON_HOLD'?'warn':x==='PENDING'?'':'danger';return '<span class="tn-tag '+c+'">'+esc(x.replaceAll('_',' '))+'</span>';}
-const detailViews=new Set(['details','stories','inventory','audit','learning','executions','tasks','team','attachments','environments','source','scans','scan','run','security','secreport','a11y','a11yreport']);
+const detailViews=new Set(['details','stories','inventory','audit','learning','executions','tasks','team','attachments','environments','source','jira','scans','scan','run','security','secreport','a11y','a11yreport']);
 const regularViews=new Set(['overview','projects','reports','users','teams']);
 function show(view,historyMode='push'){
  if(!regularViews.has(view)&&!detailViews.has(view))view='projects';
@@ -1140,7 +1146,7 @@ function show(view,historyMode='push'){
   else if(active)el.setAttribute('aria-current','page');
   else el.removeAttribute('aria-current');
  });
- const labels={teams:'Teams',run:'Run details',secreport:'Security report',a11yreport:'Accessibility report',scan:'Scan details',environments:'Project environments',source:'Project source code',scans:'Project code scans',security:'Project security findings',overview:'Home',projects:'Projects',users:'Administration',details:'Project context & scope',stories:'Project stories',tasks:'Project tasks',reports:'Test reports & evidence',executions:'Project runs & reports',inventory:'Project test cases',audit:'Project audit',learning:'Project AI learning',team:'Project team',attachments:'Project attachments'};
+ const labels={teams:'Teams',run:'Run details',secreport:'Security report',a11yreport:'Accessibility report',scan:'Scan details',environments:'Project environments',source:'Project source code',jira:'Project Jira',scans:'Project code scans',security:'Project security findings',overview:'Home',projects:'Projects',users:'Administration',details:'Project context & scope',stories:'Project stories',tasks:'Project tasks',reports:'Test reports & evidence',executions:'Project runs & reports',inventory:'Project test cases',audit:'Project audit',learning:'Project AI learning',team:'Project team',attachments:'Project attachments'};
  const project=state.context?.project;
  if(inDetails&&project){
   // Project pages: the project's name is the title, with its key facts underneath.
@@ -1166,6 +1172,7 @@ function show(view,historyMode='push'){
  if(view==='source'&&state.projectId)loadRepos().catch(()=>{});
  if(view==='scans'&&state.projectId)loadScansTab().catch(()=>{});
  if(view==='security'&&state.projectId)loadSecurityTab().catch(e=>notice(e.message));
+ if((view==='stories'||view==='tasks'||view==='jira')&&state.projectId)loadJira();
  if(view==='a11y'&&state.projectId)loadA11yTab().catch(e=>notice(e.message));
  if(view==='secreport'&&state.projectId)openSecReport();
  if(view==='a11yreport'&&state.projectId)openA11yReport();
@@ -1240,6 +1247,7 @@ async function loadWorkspace(){
  state.tasks=results[1].status==='fulfilled'?results[1].value.workItems||[]:[];
  state.evidence=results[2].status==='fulfilled'?results[2].value.results||[]:[];
  renderAll();
+ if(['stories','tasks','jira'].includes(state.view))loadJira();
  try{await loadWorkflow();}catch(err){console.warn('Project workflow settings unavailable:',err.message);}
  if(results[1].status!=='fulfilled'||results[2].status!=='fulfilled')notice('Some project data could not be loaded. Check your access and database configuration.','warning');
  }finally{$('workspaceLoading').classList.add('d-none');document.querySelector('.tn-container').removeAttribute('aria-busy');}
@@ -1287,7 +1295,7 @@ function renderOverview(){
 }
 function renderStoryList(){
  const c=state.context;
- $('storyList').innerHTML=c.stories.map(x=>'<tr><td><strong>'+esc(x.title)+'</strong><div class="tn-muted">'+esc(x.reference_no||'')+'</div>'+storyTypeTags(x)+'</td><td data-sort="'+Number(x.story_points||0)+'">'+(x.story_points?'<span class="tn-points" title="Story points">'+Number(x.story_points)+' pts</span>':'<span class="tn-muted">—</span>')+'</td><td>'+priorityTag(x.priority||'MEDIUM')+'</td>'+createdCell(x.created_by_name,x.created_at)+updatedCell(x.updated_by_name,x.updated_at,x.created_by_name,x.created_at)+'<td><span class="tn-icon-actions">'+actionIcon('edit','data-story="'+esc(x.id)+'"','Edit story '+x.title)+(isCodeStory(x)?actionIcon('scan','data-scan-story="'+esc(x.id)+'"','Scan code for story '+x.title):actionIcon('play','data-start-story="'+esc(x.id)+'"','Start testing story '+x.title))+(state.context?.projectRole==='PROJECT_MANAGER'?actionIcon('remove','data-delete-story="'+esc(x.id)+'"','Delete story '+x.title):'')+'</span></td></tr>').join('')||'<tr><td colspan="6" class="tn-empty">No stories yet. Use + Create to add one.</td></tr>';
+ $('storyList').innerHTML=c.stories.map(x=>'<tr><td><strong>'+esc(x.title)+'</strong>'+jiraStoryRef(x)+storyTypeTags(x)+'</td><td data-sort="'+Number(x.story_points||0)+'">'+(x.story_points?'<span class="tn-points" title="Story points">'+Number(x.story_points)+' pts</span>':'<span class="tn-muted">—</span>')+'</td><td>'+priorityTag(x.priority||'MEDIUM')+'</td>'+createdCell(x.created_by_name,x.created_at)+updatedCell(x.updated_by_name,x.updated_at,x.created_by_name,x.created_at)+'<td><span class="tn-icon-actions">'+actionIcon('edit','data-story="'+esc(x.id)+'"','Edit story '+x.title)+(isCodeStory(x)?actionIcon('scan','data-scan-story="'+esc(x.id)+'"','Scan code for story '+x.title):actionIcon('play','data-start-story="'+esc(x.id)+'"','Start testing story '+x.title))+(state.context?.projectRole==='PROJECT_MANAGER'?actionIcon('remove','data-delete-story="'+esc(x.id)+'"','Delete story '+x.title):'')+'</span></td></tr>').join('')||'<tr><td colspan="6" class="tn-empty">No stories yet. Use + Create to add one.</td></tr>';
  $('storyEnvironment').innerHTML='<option value="">Select environment</option>'+c.environments.filter(e=>e.is_active!==false).map(e=>'<option value="'+esc(e.id)+'">'+esc(e.name)+(e.is_default?' (default)':'')+'</option>').join('');
 }
 
@@ -1571,7 +1579,7 @@ function renderTasks(){
   for(const t of tasks)if(!t.parent_work_item_id||!tasks.some(x=>x.id===t.parent_work_item_id))walk(t);
   for(const t of tasks)walk(t);tasks=order;
  }
- $('tasksBody').innerHTML=tasks.map(x=>'<tr><td><input type="checkbox" class="task-select" value="'+esc(x.id)+'" aria-label="Select '+esc(x.title)+'"></td><td><div class="tn-task-name" style="--task-depth:'+Math.min(x._depth||0,8)+'">'+(x._depth?' <span class="tn-tree-mark" aria-hidden="true">↳</span>':'')+'<div><span class="tn-task-no">'+taskNo(x.task_number)+'</span>'+(x.story_points?' <span class="tn-points" title="Story points">'+Number(x.story_points)+' pts</span>':'')+' <button class="tn-link tn-task-title" data-task="'+esc(x.id)+'">'+esc(x.title)+'</button><div class="tn-muted">'+esc(workTypeLabel(x.work_type))+(x.origin==='FAILED_TEST'?' · from a failed test':x.origin==='CODE_FINDING'?' · from a code scan':x.origin==='SECURITY_FINDING'?' · from a security finding':x.origin==='ACCESSIBILITY_FINDING'?' · from an accessibility finding':'')+'</div></div></div></td><td>'+(x.parent_task_number?'<button class="tn-link" data-task="'+esc(x.parent_work_item_id)+'" title="'+esc(x.parent_title||'')+'">'+taskNo(x.parent_task_number)+'</button>':'—')+'</td><td>'+(x.story_ref?'<button class="tn-link" data-story="'+esc(x.story_id)+'" title="'+esc(x.story_title||'')+'">'+esc(x.story_ref)+'</button>'+(x.story_story_points?'<div class="tn-muted">'+Number(x.story_story_points)+' pts</div>':''):'—')+'</td><td>'+display(x.team_name)+'</td><td>'+(x.assigned_to_name?'<strong>'+esc(x.assigned_to_name)+'</strong>'+(x.assigned_role?'<div class="tn-muted">'+esc(ROLE_NAMES[x.assigned_role]||x.assigned_role)+(x.assigned_by_system?' · by system':'')+'</div>':''):'<span class="tn-muted">Not assigned</span>')+'</td><td>'+statusTag(x.status)+'</td><td data-sort="'+Number(x.progress_percent||0)+'"><div class="tn-progress" title="'+Number(x.progress_percent||0)+'% · time spent '+esc(hoursText(x.time_spent_minutes))+'"><span style="width:'+Number(x.progress_percent||0)+'%"></span></div><div class="tn-muted">'+Number(x.progress_percent||0)+'%'+(x.time_spent_minutes?' · '+esc(hoursText(x.time_spent_minutes)):'')+'</div></td>'+updatedCell(x.updated_by_name,x.updated_at,x.created_by_name,x.created_at)+'<td><span class="tn-icon-actions">'+actionIcon('eye','data-task="'+esc(x.id)+'"','Open task '+x.title)+actionIcon('edit','data-edit-task="'+esc(x.id)+'"','Edit task '+x.title)+(x.origin==='CODE_FINDING'?(['PROJECT_MANAGER','QA'].includes(state.context?.projectRole)?actionIcon('scan','data-scan-task="'+esc(x.id)+'"','Scan again for task '+x.title):''):x.origin==='ACCESSIBILITY_FINDING'?(['PROJECT_MANAGER','QA'].includes(state.context?.projectRole)?actionIcon('scan','data-a11y-scan-task="'+esc(x.id)+'"','Scan the pages of task '+x.title+' again'):''):actionIcon('play','data-start-task="'+esc(x.id)+'"','Start testing task '+x.title))+(state.context?.projectRole==='PROJECT_MANAGER'?actionIcon('remove','data-delete-task="'+esc(x.id)+'"','Delete task '+x.title):'')+'</span></td></tr>').join('')||'<tr><td colspan="10" class="tn-empty">No tasks match your filters. Clear the search or change the filters.</td></tr>';
+ $('tasksBody').innerHTML=tasks.map(x=>'<tr><td><input type="checkbox" class="task-select" value="'+esc(x.id)+'" aria-label="Select '+esc(x.title)+'"></td><td><div class="tn-task-name" style="--task-depth:'+Math.min(x._depth||0,8)+'">'+(x._depth?' <span class="tn-tree-mark" aria-hidden="true">↳</span>':'')+'<div><span class="tn-task-no">'+taskNo(x.task_number)+'</span>'+(x.story_points?' <span class="tn-points" title="Story points">'+Number(x.story_points)+' pts</span>':'')+' <button class="tn-link tn-task-title" data-task="'+esc(x.id)+'">'+esc(x.title)+'</button>'+jiraTaskRef(x)+'<div class="tn-muted">'+esc(workTypeLabel(x.work_type))+(x.origin==='FAILED_TEST'?' · from a failed test':x.origin==='CODE_FINDING'?' · from a code scan':x.origin==='SECURITY_FINDING'?' · from a security finding':x.origin==='ACCESSIBILITY_FINDING'?' · from an accessibility finding':'')+'</div></div></div></td><td>'+(x.parent_task_number?'<button class="tn-link" data-task="'+esc(x.parent_work_item_id)+'" title="'+esc(x.parent_title||'')+'">'+taskNo(x.parent_task_number)+'</button>':'—')+'</td><td>'+(x.story_ref?'<button class="tn-link" data-story="'+esc(x.story_id)+'" title="'+esc(x.story_title||'')+'">'+esc(x.story_ref)+'</button>'+(x.story_story_points?'<div class="tn-muted">'+Number(x.story_story_points)+' pts</div>':''):'—')+'</td><td>'+display(x.team_name)+'</td><td>'+(x.assigned_to_name?'<strong>'+esc(x.assigned_to_name)+'</strong>'+(x.assigned_role?'<div class="tn-muted">'+esc(ROLE_NAMES[x.assigned_role]||x.assigned_role)+(x.assigned_by_system?' · by system':'')+'</div>':''):'<span class="tn-muted">Not assigned</span>')+'</td><td>'+statusTag(x.status)+'</td><td data-sort="'+Number(x.progress_percent||0)+'"><div class="tn-progress" title="'+Number(x.progress_percent||0)+'% · time spent '+esc(hoursText(x.time_spent_minutes))+'"><span style="width:'+Number(x.progress_percent||0)+'%"></span></div><div class="tn-muted">'+Number(x.progress_percent||0)+'%'+(x.time_spent_minutes?' · '+esc(hoursText(x.time_spent_minutes)):'')+'</div></td>'+updatedCell(x.updated_by_name,x.updated_at,x.created_by_name,x.created_at)+'<td><span class="tn-icon-actions">'+actionIcon('eye','data-task="'+esc(x.id)+'"','Open task '+x.title)+actionIcon('edit','data-edit-task="'+esc(x.id)+'"','Edit task '+x.title)+(x.origin==='CODE_FINDING'?(['PROJECT_MANAGER','QA'].includes(state.context?.projectRole)?actionIcon('scan','data-scan-task="'+esc(x.id)+'"','Scan again for task '+x.title):''):x.origin==='ACCESSIBILITY_FINDING'?(['PROJECT_MANAGER','QA'].includes(state.context?.projectRole)?actionIcon('scan','data-a11y-scan-task="'+esc(x.id)+'"','Scan the pages of task '+x.title+' again'):''):actionIcon('play','data-start-task="'+esc(x.id)+'"','Start testing task '+x.title))+(state.context?.projectRole==='PROJECT_MANAGER'?actionIcon('remove','data-delete-task="'+esc(x.id)+'"','Delete task '+x.title):'')+'</span></td></tr>').join('')||'<tr><td colspan="10" class="tn-empty">No tasks match your filters. Clear the search or change the filters.</td></tr>';
  $('taskVisibleCount').textContent=tasks.length;updateTaskSelection();
 }
 const canRerun=()=>['QA','PROJECT_MANAGER'].includes(state.context?.projectRole);
@@ -1703,6 +1711,36 @@ function teamChips(userId){
  if(!names.length)return '<span class="tn-muted">'+(state.hasTeams?'No team (cannot be assigned tasks)':'—')+'</span>';
  return names.map(n=>'<span class="tn-team-chip">'+esc(String(n).replace(/^[A-Z0-9-]+ \/ /,''))+'</span>').join(' ');
 }
+// Team tab -> Task assignment rules: per kind of failed task, the role (and optionally the team) the system assigns it to.
+const RULE_ROLES=[['DEVELOPER','Developer'],['QA','QA'],['PROJECT_MANAGER','Project Manager']];
+let rulesInfo=null;
+async function loadRules(){
+ const pid=state.projectId;
+ $('rulesBody').innerHTML='<tr><td colspan="4" class="tn-empty">Loading…</td></tr>';$('rulesSave').hidden=true;
+ try{const d=await api('/api/projects/'+encodeURIComponent(pid)+'/assignment-rules');if(pid!==state.projectId)return;rulesInfo=d;}
+ catch(err){rulesInfo=null;$('rulesBody').innerHTML='<tr><td colspan="4" class="text-danger">Could not load the rules: '+esc(err.message)+'</td></tr>';$('rulesSave').hidden=true;return;}
+ renderRules();
+}
+function renderRules(){
+ const d=rulesInfo;if(!d)return;
+ const roleName=v=>(RULE_ROLES.find(r=>r[0]===v)||[v,v])[1];
+ $('rulesBody').innerHTML=d.rules.map(r=>{
+  const team=d.canEdit?'<select class="form-select form-select-sm" data-rule-team="'+esc(r.reason)+'" aria-label="Team for '+esc(r.label)+'"><option value="">Team that handles this test type</option>'+d.teams.map(t=>'<option value="'+esc(t.id)+'"'+(String(t.id)===String(r.teamId||'')?' selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select>':esc(r.teamName||'Team that handles this test type');
+  const role=d.canEdit?'<select class="form-select form-select-sm" data-rule-role="'+esc(r.reason)+'" aria-label="Role for '+esc(r.label)+'">'+RULE_ROLES.map(([v,l])=>'<option value="'+v+'"'+(v===r.role?' selected':'')+'>'+l+(v===r.defaultRole?' (default)':'')+'</option>').join('')+'</select>':esc(roleName(r.role));
+  return '<tr><td><strong>'+esc(r.label)+'</strong></td><td>'+team+'</td><td>'+role+'</td>'+(r.custom?updatedCell(r.updatedByName,r.updatedAt):'<td><span class="tn-muted">Default</span></td>')+'</tr>';
+ }).join('');
+ $('rulesSave').hidden=!d.canEdit;$('rulesSave').disabled=true;
+ $('rulesNote').textContent=d.canEdit?'New failed tasks follow these rules.':'Only the project manager can change these rules.';
+}
+$('rulesOpen')?.addEventListener('click',()=>{$('rulesDialog').showModal();loadRules();});
+['rulesClose','rulesCancel'].forEach(id=>$(id)?.addEventListener('click',()=>$('rulesDialog').close()));
+document.addEventListener('change',e=>{if(e.target.closest('[data-rule-team],[data-rule-role]'))$('rulesSave').disabled=false;});
+$('rulesSave')?.addEventListener('click',async()=>{
+ const btn=$('rulesSave');btn.disabled=true;
+ const rules=(rulesInfo?.rules||[]).map(r=>({reason:r.reason,role:document.querySelector('[data-rule-role="'+r.reason+'"]')?.value||r.role,teamId:document.querySelector('[data-rule-team="'+r.reason+'"]')?.value||null}));
+ try{const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/assignment-rules',{method:'PUT',body:JSON.stringify({rules})});rulesInfo=d;renderRules();$('rulesDialog').close();notice(d.changed?'Saved. New failed tasks follow these rules.':'Nothing changed.','success');}
+ catch(err){notice(err.message);btn.disabled=false;}
+});
 function renderTeam(){
  $('teamBody').innerHTML=state.context.members.map(m=>'<tr><td><span class="tn-row-person tn-person-sm"><span class="tn-avatar tn-avatar-0" aria-hidden="true">'+esc(initialsOf(m.display_name||m.email))+'</span><span><strong>'+esc(m.display_name)+'</strong><span class="tn-member-email">'+esc(m.email)+'</span></span></span></td><td>'+roleCell(m)+'</td><td>'+teamCell(m)+'</td>'+createdCell(m.added_by_name,m.created_at)+'<td><span class="tn-icon-actions">'+(state.view==='teams'&&state.context?.projectRole==='PROJECT_MANAGER'?actionIcon('remove','data-remove-project-member="'+esc(m.user_id)+'"','Remove project member '+m.display_name):'')+'</span></td></tr>').join('')||'<tr><td colspan="5" class="tn-empty">No members.</td></tr>';
  const list=state.users||state.context.members;
@@ -1718,7 +1756,7 @@ function renderTeam(){
 function renderDetailEnvironments(c){
  const box=$('detailEnvironments');if(!box)return;
  if($('detailEnvManage'))$('detailEnvManage').href=projectRoute(state.projectId,'environments');
- box.innerHTML=c.environments.map(e=>'<div class="tn-env-row'+(e.is_active===false?' is-disabled':'')+'"><div><div class="tn-env-name">'+esc(e.name)+(e.is_default?'<span class="tn-chip tn-chip-blue">Default</span>':'')+(e.is_active===false?'<span class="tn-chip">Disabled</span>':'')+'</div><div class="tn-env-meta">'+esc(e.stage_type||'')+' · '+esc(e.base_url)+'</div></div><span class="tn-env-login'+(e.login_required?' is-on':'')+'">'+(e.login_required?'Login ✓'+(e.test_user_count>1?' · '+e.test_user_count+' users':''):'No login')+'</span></div>').join('')||'<div class="tn-muted">No environment configured yet.</div>';
+ box.innerHTML=c.environments.map(e=>'<div class="tn-env-row'+(e.is_active===false?' is-disabled':'')+'"><div><div class="tn-env-name">'+esc(e.name)+(e.is_default?'<span class="tn-chip tn-chip-blue">Default</span>':'')+(e.is_active===false?'<span class="tn-chip">Disabled</span>':'')+'</div><div class="tn-env-meta">'+(e.stage_type?codeLabel(e.stage_type)+' · ':'')+esc(e.base_url)+'</div></div><span class="tn-env-login'+(e.login_required?' is-on':'')+'">'+(e.login_required?'Login ✓'+(e.test_user_count>1?' · '+e.test_user_count+' users':''):'No login')+'</span></div>').join('')||'<div class="tn-muted">No environment configured yet.</div>';
 }
 const ROLE_LABELS={PROJECT_MANAGER:'Project manager',QA:'QA',DEVELOPER:'Developer',VIEWER:'Viewer'};
 function initialsOf(name){return String(name||'?').split(/[\s@._-]+/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join('')||'?';}
@@ -1883,6 +1921,9 @@ async function openTask(id,mode){
    +'<div class="tn-kv"><span>Rule</span><span>'+esc(m.rule||'—')+(m.wcag?.length?' · WCAG '+esc(m.wcag.join(', ')):'')+(m.level?' · '+esc(m.level):'')+'</span></div>';
   const sf=$('taskStorySearch')?.closest('.tn-edit-field');if(sf)sf.style.display='none';
  }
+ // Jira issue of the task (only when the project is connected to Jira).
+ if(jiraInfo?.projectId!==state.projectId)await loadJira();
+ {const row=jiraTaskRow(t,d.projectRole,mode==='edit');if(row){const kvs=[...$('drawerInfo').querySelectorAll('.tn-kv')];const after=kvs.find(k=>k.firstElementChild?.textContent==='Rule')||kvs.find(k=>k.firstElementChild?.textContent==='Story')||kvs[kvs.length-1];if(after)after.insertAdjacentHTML('afterend',row);else $('drawerInfo').insertAdjacentHTML('beforeend',row);}}
  loadTaskFailure(t).catch(err=>{if($('taskFailureBox'))$('taskFailureBox').innerHTML='<p class="tn-muted">Failure details are not available: '+esc(err.message)+'</p>';});
  if(t.origin==='CODE_FINDING')loadTaskCodeProblem(t).catch(err=>{if($('taskFailureBox'))$('taskFailureBox').innerHTML='<p class="tn-muted">Code problem details are not available: '+esc(err.message)+'</p>';});
  $('linkSession').value=t.session_id||'';$('linkCase').value=t.external_case_id||'';
@@ -1908,7 +1949,7 @@ async function openTask(id,mode){
  const history=failedTask?{results:[]}:await api('/api/projects/'+encodeURIComponent(requireProject())+'/task-test-history?taskId='+encodeURIComponent(id));if(serial!==taskOpenSerial)return;
  if(!failedTask)$('drawerInfo').insertAdjacentHTML('beforeend','<h3 class="mt-3">Task test history</h3>'+(history.results.length?history.results.map(r=>'<div class="tn-sub">Run #'+esc(r.run_number)+' · '+esc(r.tester||'Unknown tester')+' · '+dateTime(r.completed_at)+' · '+(r.passed?'Passed':'Failed')+'<div>'+evidenceButtons(r.evidence_json)+'</div></div>').join(''):'<p class="tn-muted">No linked execution history yet.</p>'));
  // Activity history in plain words, one line each (comments too). Only the latest AI line is kept, so repeated AI checks do not fill the list.
- {const labels={WORK_ITEM_CREATED:'Task created',WORKFLOW_FAILED_TEST:'Created from failed test',SECURITY_TASK_CREATED:'Created from security finding',SECURITY_REJECTED:'Rejected in Security tab',SECURITY_FIXED:'Fixed',SECURITY_STILL_FOUND:'Still found',TEST_FAILED_AGAIN:'Failed again',TEST_PASSED:'Passed',AI_ROUTED:'AI check',AI_ANALYSED:'AI check',ROUTING_CHANGED:'Team or type changed',PROGRESS_UPDATED:'Progress',COMMENT_ADDED:'Comment',STATUS_CHANGED:'Status changed',WORK_ITEM_ASSIGNED:'Assigned',ASSIGNED:'Assigned',SUBTASK_CREATED:'Subtask added',VERIFIED_RETEST_PASSED:'Closed after passing retest',CODE_TASK_CREATED:'Created from code scan',CODE_DECISION:'Decision',CODE_REJECTED:'Rejected',AI_TASK_WRITTEN:'Written by AI',AI_TASK_CHECKED:'AI checked',CODE_STILL_FOUND:'Still found by scan',CODE_FIXED:'Fixed (checked by scan)',TASK_DELETE:'Deleted',TASK_RESTORE:'Restored',LINKS_CHANGED:'Details changed'};
+ {const labels={JIRA_MOVED:'Moved in Jira',JIRA_NOT_MOVED:'Not moved in Jira',JIRA_CLOSED:'Closed in Jira',JIRA_NOT_CLOSED:'Not closed in Jira',JIRA_BUG_CREATED:'Jira Bug created',JIRA_REOPENED:'Reopened in Jira',JIRA_NOT_REOPENED:'Not reopened in Jira',JIRA_LINKED:'Linked to Jira',JIRA_UNLINKED:'Unlinked from Jira',JIRA_DONE:'Done in Jira',JIRA_COMMENTED:'Result sent to Jira',WORK_ITEM_CREATED:'Task created',WORKFLOW_FAILED_TEST:'Created from failed test',SECURITY_TASK_CREATED:'Created from security finding',SECURITY_REJECTED:'Rejected in Security tab',SECURITY_FIXED:'Fixed',SECURITY_STILL_FOUND:'Still found',TEST_FAILED_AGAIN:'Failed again',TEST_PASSED:'Passed',AI_ROUTED:'AI check',AI_ANALYSED:'AI check',ROUTING_CHANGED:'Team or type changed',PROGRESS_UPDATED:'Progress',COMMENT_ADDED:'Comment',STATUS_CHANGED:'Status changed',WORK_ITEM_ASSIGNED:'Assigned',ASSIGNED:'Assigned',SUBTASK_CREATED:'Subtask added',VERIFIED_RETEST_PASSED:'Closed after passing retest',CODE_TASK_CREATED:'Created from code scan',CODE_DECISION:'Decision',CODE_REJECTED:'Rejected',AI_TASK_WRITTEN:'Written by AI',AI_TASK_CHECKED:'AI checked',CODE_STILL_FOUND:'Still found by scan',CODE_FIXED:'Fixed (checked by scan)',TASK_DELETE:'Deleted',TASK_RESTORE:'Restored',LINKS_CHANGED:'Details changed'};
   let aiSeen=false;const rows=d.history.filter(h=>{if(!/^AI_/.test(h.event_type))return true;if(aiSeen)return false;aiSeen=true;return true;});
   $('drawerHistory').innerHTML=rows.map(h=>'<div class="tn-activity"><strong>'+esc(labels[h.event_type]||titleCase(h.event_type))+'</strong> · '+dateTime(h.created_at)+(h.by_name?' · '+esc(h.by_name):' · System')+(h.comment?' — '+esc(h.comment):'')+'</div>').join('')||'No activity';}
  const related=state.evidence.filter(x=>String(x.session_id)===String(t.session_id)&&String(x.external_case_id)===String(t.external_case_id)).slice(0,2);
@@ -2773,7 +2814,7 @@ function renderEnvironments(){
    +actionIcon(e.is_active?'pause':'play','data-env-toggle="'+esc(e.id)+'"',(e.is_active?'Disable':'Enable')+' environment '+name)
    +actionIcon('remove','data-env-open="delete" data-env-id="'+esc(e.id)+'"','Delete environment '+name):'');
   const updatedBy=e.updated_by_name||(Math.abs(new Date(e.updated_at)-new Date(e.created_at))<2000?e.created_by_name:'');
-  return '<tr><td><strong>'+esc(name)+'</strong></td><td>'+esc(e.stage_type||'—')+'</td><td class="tn-env-url">'+esc(e.base_url||'—')+'</td><td><span class="tn-env-status'+(e.is_active?'':' off')+'">'+(e.is_active?'Active':'Disabled')+'</span></td><td>'+securityModeTag(stop?'STOPPED':e.security_mode)+'</td><td>'+(a11yPause?'<span class="tn-tag warn" title="Accessibility testing is paused for this project">Paused</span>':e.a11y_mode==='OFF'?'<span class="tn-tag" title="No accessibility checks">Off</span>':'<span class="tn-tag success" title="WCAG checks while the tests run; only reads pages">On · '+esc(e.a11y_level||'AA')+'</span>')+'</td><td>'+Number(e.usage?.total||0)+' reference(s)</td><td>'+(e.is_default?'Yes':'—')+'</td>'+createdCell(e.created_by_name,e.created_at)+updatedCell(updatedBy,e.updated_at||e.created_at)+'<td><span class="tn-icon-actions">'+actions+'</span></td></tr>';
+  return '<tr><td><strong>'+esc(name)+'</strong></td><td>'+codeLabel(e.stage_type)+'</td><td>'+longText(e.base_url)+'</td><td><span class="tn-env-status'+(e.is_active?'':' off')+'">'+(e.is_active?'Active':'Disabled')+'</span></td><td>'+securityModeTag(stop?'STOPPED':e.security_mode)+'</td><td>'+(a11yPause?'<span class="tn-tag warn" title="Accessibility testing is paused for this project">Paused</span>':e.a11y_mode==='OFF'?'<span class="tn-tag" title="No accessibility checks">Off</span>':'<span class="tn-tag success" title="WCAG checks while the tests run; only reads pages">On · '+esc(e.a11y_level||'AA')+'</span>')+'</td><td>'+Number(e.usage?.total||0)+' reference(s)</td><td>'+(e.is_default?'Yes':'—')+'</td>'+createdCell(e.created_by_name,e.created_at)+updatedCell(updatedBy,e.updated_at||e.created_at)+'<td><span class="tn-icon-actions">'+actions+'</span></td></tr>';
  }).join('')||'<tr><td colspan="11" class="tn-empty">No environments yet.'+(manage?' Create the first one.':'')+'</td></tr>';
 }
 function envFormUrl(id,mode){
@@ -3552,5 +3593,231 @@ document.addEventListener('click',async e=>{
   return;
  }
 });
+// ── Jira: connection (Jira tab), import stories, Sync, and a Jira issue on a task ──
+let jiraInfo=null;
+const jiraOn=()=>!!(jiraInfo&&jiraInfo.projectId===state.projectId&&jiraInfo.connection);
+const jiraKeys=c=>String(c?.projectKey||'').split(',').filter(Boolean);
+async function loadJira(){
+ if(!state.projectId)return;
+ const pid=state.projectId;
+ try{const d=await api('/api/projects/'+encodeURIComponent(pid)+'/jira');if(pid!==state.projectId)return;jiraInfo={...d,projectId:pid};}catch(err){if(pid!==state.projectId)return;jiraInfo={projectId:pid,connection:null,stories:{},tasks:{},error:err.message||'Request failed'};}
+ renderJiraHead();renderJiraTab();if(state.context)renderStoryList();if(state.tasks)renderTasks();
+}
+// Jira tab: one row, the project's Jira connection (like a repository in Source code).
+function renderJiraTab(){
+ if(!$('jiraRows'))return;
+ const c=jiraOn()?jiraInfo.connection:null,manager=state.context?.projectRole==='PROJECT_MANAGER';
+ // Not connected: "+ Connect Jira". Connected: "+ Add space" (same login, tick one more space).
+ $('jiraConnect').textContent=c?'+ Add space':'+ Connect Jira';$('jiraConnect').hidden=!manager;
+ // Shared settings (login, work types): one button at the top. Others can open it to view.
+ const keys=c?jiraKeys(c):[];
+ $('jiraCount').textContent=keys.length;
+ // Could not load (e.g. the server was restarting): say so, and do not offer "+ Connect Jira" over a saved connection.
+ if(jiraInfo?.projectId===state.projectId&&jiraInfo.error){$('jiraConnect').hidden=true;$('jiraConnLine').hidden=true;$('jiraRows').innerHTML='<tr><td colspan="8" class="text-danger">Could not load the Jira connection: '+esc(jiraInfo.error)+'. Refresh the page.</td></tr>';return;}
+ if(!c){$('jiraConnLine').hidden=true;$('jiraRows').innerHTML='<tr><td colspan="8" class="tn-empty">Jira is not connected.'+(manager?' Use + Connect Jira if the client uses Jira.':' A project manager can connect it.')+'</td></tr>';return;}
+ const site=c.siteUrl.replace(/^https:\/\//,''),typesOfSpace=k=>esc(String(c.spaces?.[k]?.types||c.issueType||'Story').split(',').join(', '));
+ const inSpace=(o,k)=>Object.values(o||{}).filter(x=>String(x.key||'').toUpperCase().startsWith(k.toUpperCase()+'-')).length;
+ // Last sync of a space: its own sync (row Sync) or the whole project's, whichever is newer.
+ const syncOf=k=>{const sp=c.spaces?.[k]||{},own=sp.syncedAt&&(!c.lastSyncAt||new Date(sp.syncedAt)>=new Date(c.lastSyncAt));const at=own?sp.syncedAt:c.lastSyncAt,err=own?sp.error:c.lastSyncError;
+  return err?'<span class="text-danger" title="'+esc(err)+'">Failed</span><div class="tn-muted small">'+esc(dateTime(at))+'</div>':at?esc(dateTime(at)):'<span class="tn-muted">Not yet</span>';};
+ // One row per Jira space. Site, login and sync are shared by the project's spaces.
+ // Shared connection (site, login) once at the top; each row is one space.
+ $('jiraConnLine').hidden=false;
+ $('jiraConnLine').innerHTML='Connected to <a class="tn-link" href="'+esc(c.siteUrl)+'" target="_blank" rel="noopener noreferrer">'+esc(site)+'</a> as '+esc(c.email);
+ $('jiraRows').innerHTML=keys.map(k=>{
+  // Created / Last updated of this space (when it was added, when its settings changed); older spaces fall back to the connection's.
+  const s=inSpace(jiraInfo.stories,k),tk=inSpace(jiraInfo.tasks,k),sp=c.spaces?.[k]||{},name=sp.name;
+  const actions=(manager?actionIcon('edit','data-jira-space-edit="'+esc(k)+'"','Edit space '+k):'')+(canRerun()?actionIcon('sync','data-jira-sync="'+esc(k)+'"','Sync space '+k+' now'):'')
+   +(manager?actionIcon('remove','data-jira-remove-space="'+esc(k)+'"',keys.length>1?'Remove space '+k:'Disconnect Jira'):'');
+  return '<tr><td>'+(name?'<strong>'+longText(name)+'</strong> ':'')+'<a class="tn-jira-key" href="'+esc(c.siteUrl+'/browse/'+encodeURIComponent(k))+'" target="_blank" rel="noopener noreferrer" title="Open '+esc(k)+' in Jira">'+esc(k)+'</a></td><td>'+typesOfSpace(k)+(sp.autoBug?'<div class="tn-muted small">Failed tests → Jira Bug</div>':'')+'</td><td data-sort="'+s+'">'+s+'</td><td data-sort="'+tk+'">'+tk+'</td><td>'+syncOf(k)+'</td>'+createdCell(sp.addedByName||c.createdByName,sp.addedAt||c.createdAt)+updatedCell(sp.updatedByName||sp.addedByName||c.createdByName,sp.updatedAt||sp.addedAt||c.createdAt,sp.addedByName||c.createdByName,sp.addedAt||c.createdAt)+'<td><span class="tn-icon-actions">'+actions+'</span></td></tr>';
+ }).join('');
+}
+function renderJiraHead(){
+ const on=jiraOn(),c=jiraInfo?.connection;
+ ['jiraImportOpen'].forEach(x=>{if($(x))$(x).hidden=!on||!canRerun();});
+ if($('jiraSyncInfo'))$('jiraSyncInfo').innerHTML=on?(c.lastSyncError?'<span class="text-danger" title="'+esc(c.lastSyncError)+'">Last Jira sync failed</span>':c.lastSyncAt?'Synced with Jira '+esc(dateTime(c.lastSyncAt)):''):'';
+}
+// The Jira key of an imported story (a link to Jira), shown under the story title.
+function jiraStoryRef(x){
+ const j=jiraOn()?jiraInfo.stories[x.id]:null;
+ if(!j)return '<div class="tn-muted">'+esc(x.reference_no||'')+'</div>';
+ return '<div class="tn-muted"><a class="tn-jira-key" href="'+esc(j.url)+'" target="_blank" rel="noopener noreferrer" title="Open '+esc(j.key)+' in Jira">Jira · '+esc(j.key)+'</a>'+(j.status?' · '+esc(j.status):'')+(j.changedAt?' · <span title="Text copied from Jira">updated from Jira '+esc(date(j.changedAt))+'</span>':'')+'</div>';
+}
+function jiraTaskRef(t){
+ const j=jiraOn()?jiraInfo.tasks[t.id]:null;
+ return j?' <a class="tn-jira-key" href="'+esc(j.url)+'" target="_blank" rel="noopener noreferrer" title="Jira issue '+esc(j.key)+(j.status?' · '+esc(j.status):'')+'">'+esc(j.key)+'</a>':'';
+}
+// Task popup: the Jira issue row (view), with a box to link / change / unlink it for QA and project managers.
+function jiraTaskRow(t,role,editing){
+ if(!jiraOn())return '';
+ const j=jiraInfo.tasks[t.id],can=editing&&['PROJECT_MANAGER','QA'].includes(role);
+ const shown=j?'<a class="tn-jira-key" href="'+esc(j.url)+'" target="_blank" rel="noopener noreferrer">'+esc(j.key)+'</a>'+(j.status?' · '+esc(j.status):''):'<span class="tn-muted">Not linked</span>';
+ const edit=can?'<span class="tn-jira-link"><input id="taskJiraKey" class="form-control form-control-sm" maxlength="40" placeholder="'+esc(jiraKeys(jiraInfo.connection)[0]||'DEMO')+'-12" value="'+esc(j?.key||'')+'" aria-label="Jira issue key"><button type="button" class="btn btn-sm btn-outline-primary" data-task-jira="'+esc(t.id)+'">'+(j?'Change':'Link')+'</button>'+(j?'<button type="button" class="btn btn-sm btn-outline-secondary" data-task-jira-unlink="'+esc(t.id)+'">Unlink</button>':'')+'</span>':'';
+ return '<div class="tn-kv"><span>Jira issue</span><span>'+shown+edit+(can?'<div class="tn-muted small">When this issue is Done in Jira, the task becomes Ready for retest. The retest result is written back to Jira.</div>':'')+'</span></div>';
+}
+// mode: 'connect' (first time), 'add' ("+ Add space": only new spaces can be ticked; login and work types locked),
+// 'edit' ("Edit connection": login and work types only; spaces are added with + Add space and removed on their row).
+let jiraAddMode=false,jiraEditMode=false,jiraSpaceKey='';
+function openJiraSettings(mode='connect',spaceKey=''){
+ if(jiraInfo?.projectId!==state.projectId||jiraInfo?.error){notice('The Jira connection is still loading or could not be loaded. Refresh the page and try again.');loadJira();return;}
+ const c=jiraOn()?jiraInfo.connection:null,manager=state.context?.projectRole==='PROJECT_MANAGER';
+ jiraAddMode=!!(mode==='add'&&c&&manager);jiraEditMode=!!(mode==='edit'&&c);jiraSpaceKey=mode==='space'&&c?spaceKey:'';
+ // Intro text that fits what the popup is for.
+ $('jiraSettingsIntro').textContent=jiraSpaceKey?'Choose which work types of '+jiraSpaceKey+' are imported as stories. Other spaces are not changed.':jiraAddMode?'Tick the new Jira spaces of this product. Spaces already connected stay as they are.':jiraEditMode?'Change the Jira login used for all spaces of this project.':'Connect this project\'s Jira Cloud site to import stories and link tasks to Jira issues. Optional: without Jira, everything works as before.';
+ $('jiraSettingsTitle').textContent=jiraSpaceKey?'Edit space '+jiraSpaceKey:jiraAddMode?'Add Jira space':jiraEditMode?'Edit Jira connection':'Jira connection';
+ // Space edit: only that space's work types. Edit connection: only the login. Other parts of the popup are hidden.
+ ['jiraSite','jiraEmail','jiraToken'].forEach(x=>$(x).closest('.tn-a11y-field').hidden=!!jiraSpaceKey);
+ $('jiraTest').hidden=!!jiraSpaceKey;
+ // Space edit only: "Create a Jira Bug for each failed test".
+ $('jiraBugField').hidden=!jiraSpaceKey;$('jiraAutoBug').checked=!!(jiraSpaceKey&&c?.spaces?.[jiraSpaceKey]?.autoBug);$('jiraAutoBug').disabled=!manager;
+ $('jiraSave').textContent=jiraAddMode?'Add space':'Save';
+ $('jiraSite').value=c?.siteUrl?.replace(/^https:\/\//,'')||'';$('jiraEmail').value=c?.email||'';$('jiraToken').value='';
+ $('jiraToken').placeholder=c?'Saved. Leave empty to keep it':'';
+ ['jiraSite','jiraEmail','jiraToken','jiraLoadSpaces','jiraTest','jiraSave'].forEach(x=>$(x).disabled=!manager);
+ if(jiraAddMode)['jiraSite','jiraEmail','jiraToken'].forEach(x=>$(x).disabled=true);
+ $('jiraSettingsNote').className='tn-muted small';
+ $('jiraSettingsNote').textContent=manager?'':'Only a project manager can change the Jira connection.';
+ $('jiraLoadSpaces').closest('.tn-a11y-field').hidden=jiraEditMode||!!jiraSpaceKey;
+ // Saved choices: spaces and work types. A manager sees them as ticked boxes (loaded from Jira), others as a list.
+ jiraPick={keys:jiraKeys(c),types:String((jiraSpaceKey&&c?.spaces?.[jiraSpaceKey]?.types)||c?.issueType||'').split(',').filter(Boolean)};jiraSpaceList=[];
+ $('jiraSpacesField').hidden=!c||jiraEditMode||!!jiraSpaceKey;$('jiraTypesField').hidden=!c||jiraEditMode;
+ $('jiraSpaces').innerHTML=c?jiraPick.keys.map(k=>'<span class="tn-jira-key">'+esc(k)+'</span>').join(' '):'';
+ $('jiraTypes').innerHTML=c?esc(jiraPick.types.join(', ')):'';
+ $('jiraSettingsDialog').showModal();
+ if(c&&manager)loadJiraSpaces();
+}
+// Load spaces: every Jira space the user can see, as checkboxes; then the work types of the ticked spaces.
+let jiraSpaceList=[],jiraPick={keys:[],types:[]};
+async function loadJiraSpaces(){
+ const btn=$('jiraLoadSpaces');btn.disabled=true;$('jiraSettingsNote').className='tn-muted small';$('jiraSettingsNote').textContent='Loading spaces from Jira…';
+ try{
+  const f=jiraForm();
+  const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/jira/spaces',{method:'POST',body:JSON.stringify({siteUrl:f.siteUrl,email:f.email,apiToken:f.apiToken})});
+  jiraSpaceList=d.spaces||[];
+  const keep=new Set(jiraPick.keys);
+  $('jiraSpaces').innerHTML=jiraSpaceList.map(x=>{const on=keep.has(x.key),lock=jiraAddMode&&on;return '<label'+(lock?' title="Already connected"':'')+'><input type="checkbox" class="jira-space" value="'+esc(x.key)+'"'+(on||(!jiraAddMode&&jiraSpaceList.length===1)?' checked':'')+(lock?' disabled':'')+'> '+esc(x.name)+' <span class="tn-jira-key">'+esc(x.key)+'</span>'+(lock?' <span class="tn-muted small">Connected</span>':'')+'</label>';}).join('');
+  $('jiraSpacesField').hidden=jiraEditMode||!!jiraSpaceKey;renderJiraTypes();$('jiraTypesField').hidden=jiraEditMode;
+  const fresh=jiraSpaceList.filter(x=>!keep.has(x.key)).length;
+  $('jiraSettingsNote').textContent=jiraSpaceKey?'':jiraEditMode?'Change the login (site, email, token). Spaces and their work types are on each row.':jiraAddMode?(fresh?fresh+' space'+(fresh===1?'':'s')+' not connected yet. Tick the ones of this product.':'All spaces this Jira user can see are already connected. Create the space in Jira first.'):jiraSpaceList.length+' space'+(jiraSpaceList.length===1?'':'s')+' found. Tick the spaces of this product.';
+ }catch(err){jiraNote(err.message,false);}finally{btn.disabled=state.context?.projectRole!=='PROJECT_MANAGER';}
+}
+function renderJiraTypes(){
+ if(jiraSpaceKey){
+  const sp=jiraSpaceList.find(x=>x.key===jiraSpaceKey),types=sp?.types||jiraPick.types,pick=new Set(jiraPick.types);
+  $('jiraTypes').innerHTML=types.map(t=>'<label><input type="checkbox" class="jira-type" value="'+esc(t)+'"'+(pick.has(t)?' checked':'')+'> '+esc(t)+'</label>').join('');$('jiraTypesField').hidden=false;return;
+ }
+ // Adding a space keeps the connection's work types (shown ticked and locked).
+ if(jiraAddMode){$('jiraTypes').innerHTML=jiraPick.types.map(t=>'<label><input type="checkbox" class="jira-type" value="'+esc(t)+'" checked disabled> '+esc(t)+'</label>').join('');$('jiraTypesField').hidden=false;return;}
+ const keys=[...document.querySelectorAll('.jira-space:checked')].map(x=>x.value);
+ const shown=[...document.querySelectorAll('.jira-type')];
+ const before=shown.length?shown.filter(x=>x.checked).map(x=>x.value):jiraPick.types;
+ const types=[...new Set(jiraSpaceList.filter(x=>keys.includes(x.key)).flatMap(x=>x.types))];
+ // Ticked: what was ticked before; otherwise Story, or Task when there is no Story.
+ let pick=new Set(before.filter(t=>types.includes(t)));
+ if(!pick.size)pick=new Set(types.includes('Story')?['Story']:types.includes('Task')?['Task']:[]);
+ $('jiraTypes').innerHTML=types.length?types.map(t=>'<label><input type="checkbox" class="jira-type" value="'+esc(t)+'"'+(pick.has(t)?' checked':'')+'> '+esc(t)+'</label>').join(''):'<span class="tn-muted small">Tick a space first.</span>';
+ $('jiraTypesField').hidden=false;
+}
+const jiraForm=()=>({siteUrl:$('jiraSite').value,email:$('jiraEmail').value,apiToken:$('jiraToken').value,
+ projectKey:jiraEditMode?jiraPick.keys.join(','):document.querySelector('.jira-space')?[...document.querySelectorAll('.jira-space:checked')].map(x=>x.value).join(','):jiraPick.keys.join(','),
+ issueType:jiraEditMode?jiraPick.types.join(','):document.querySelector('.jira-type')?[...document.querySelectorAll('.jira-type:checked')].map(x=>x.value).join(','):jiraPick.types.join(',')});
+function jiraNote(text,ok){$('jiraSettingsNote').className='small '+(ok?'text-success':'text-danger');$('jiraSettingsNote').textContent=text;}
+async function jiraSaveOrTest(save){
+ if(jiraSpaceKey){
+  const types=[...document.querySelectorAll('.jira-type:checked')].map(x=>x.value);
+  if(!types.length){jiraNote('Tick at least one work type to import as stories.',false);return;}
+  const btn=$('jiraSave');btn.disabled=true;jiraNote('Checking with Jira…',true);
+  try{await api('/api/projects/'+encodeURIComponent(requireProject())+'/jira/spaces/'+encodeURIComponent(jiraSpaceKey),{method:'PUT',body:JSON.stringify({issueType:types.join(','),autoBug:$('jiraAutoBug').checked})});$('jiraSettingsDialog').close();notice('Space '+jiraSpaceKey+' saved: imports '+types.join(', ')+($('jiraAutoBug').checked?'. Failed tests create a Jira Bug.':'.'),'success');await loadJira();}
+  catch(err){jiraNote(err.message,false);}finally{btn.disabled=false;}
+  return;
+ }
+ if(jiraAddMode){const added=jiraForm().projectKey.split(',').filter(k=>k&&!jiraPick.keys.includes(k));if(!added.length){jiraNote('Tick a new space to add.',false);return;}}
+ {const f=jiraForm();if(!f.projectKey){jiraNote('Click Load spaces and tick at least one space.',false);return;}if(!f.issueType){jiraNote('Tick at least one work type to import as stories.',false);return;}}
+ const btn=$(save?'jiraSave':'jiraTest');btn.disabled=true;jiraNote('Checking with Jira…',true);$('jiraSettingsNote').className='tn-muted small';
+ try{
+  const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/jira'+(save?'':'/test'),{method:save?'PUT':'POST',body:JSON.stringify(jiraForm())});
+  jiraNote('Connected as '+d.user+' · Jira project '+d.project+'.',true);
+  if(save){const added=jiraAddMode?jiraForm().projectKey.split(',').filter(k=>k&&!jiraPick.keys.includes(k)):[];$('jiraSettingsDialog').close();notice(added.length?'Space '+added.join(', ')+' added.':'Jira connected: '+d.project+'.','success');await loadJira();}
+ }catch(err){jiraNote(err.message,false);}finally{btn.disabled=false;}
+}
+let jiraIssues=[],jiraFindSeq=0;
+async function findJiraIssues(){
+ const seq=++jiraFindSeq;
+ $('jiraImportRows').innerHTML='<tr><td colspan="6" class="tn-empty">Loading stories from Jira…</td></tr>';$('jiraImportAll').checked=false;jiraImportCount();
+ try{
+  const q=new URLSearchParams({filter:$('jiraImportFilter').value,q:$('jiraImportSearch').value.trim(),space:$('jiraImportSpace').value||''});
+  const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/jira/issues?'+q);if(seq!==jiraFindSeq)return;jiraIssues=d.issues||[];
+  $('jiraImportMeta').textContent='Jira '+String(d.projectKey||'').split(',').join(', ')+' · '+jiraIssues.length+' stor'+(jiraIssues.length===1?'y':'ies')+' found.';
+  $('jiraImportRows').innerHTML=jiraIssues.map(x=>'<tr><td>'+(x.storyId?'':'<input type="checkbox" class="jira-pick" value="'+esc(x.key)+'" aria-label="Import '+esc(x.key)+'" checked>')+'</td><td><a class="tn-jira-key" href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">'+esc(x.key)+'</a> <strong>'+esc(x.title)+'</strong></td><td>'+esc(x.status||'—')+'</td><td>'+priorityTag(x.priority)+'</td><td>'+(x.hasCriteria?'Yes':'<span class="tn-muted" title="Add an Acceptance criteria heading in the Jira description for better tests">None</span>')+'</td><td>'+(x.storyId?'<span class="tn-rpt-badge pass">Imported</span>':'<span class="tn-muted">—</span>')+'</td></tr>').join('')||'<tr><td colspan="6" class="tn-empty">No Jira stories match.</td></tr>';
+  jiraImportCount();
+ }catch(err){if(seq!==jiraFindSeq)return;$('jiraImportRows').innerHTML='<tr><td colspan="6" class="text-danger">'+esc(err.message)+'</td></tr>';}
+}
+function jiraImportCount(){
+ const all=document.querySelectorAll('.jira-pick').length,n=document.querySelectorAll('.jira-pick:checked').length;
+ $('jiraImportCount').textContent=all?n+' of '+all+' new stor'+(all===1?'y':'ies')+' selected':'No new stories to import';
+ $('jiraImportGo').textContent=n?'Import '+n+' stor'+(n===1?'y':'ies'):'Import';$('jiraImportGo').disabled=!n;
+ $('jiraImportAll').checked=!!all&&n===all;$('jiraImportAll').indeterminate=n>0&&n<all;$('jiraImportAll').disabled=!all;
+}
+async function jiraSync(btn){
+ const space=btn.dataset.jiraSync||'';btn.disabled=true;btn.classList.add('tn-spin');
+ try{
+  const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/jira/sync',{method:'POST',body:JSON.stringify({space:space||null})});
+  const parts=[d.stories.updated?d.stories.updated+' stor'+(d.stories.updated===1?'y':'ies')+' updated from Jira':'',d.tasks.ready?d.tasks.ready+' task'+(d.tasks.ready===1?'':'s')+' ready for retest (Done in Jira)':'',d.tasks.commented?d.tasks.commented+' retest result'+(d.tasks.commented===1?'':'s')+' sent to Jira':'',d.stories.missing+d.tasks.missing?(d.stories.missing+d.tasks.missing)+' not found in Jira':''].filter(Boolean);
+  notice((space?'Space '+space+' synced. ':'Jira sync done. ')+(parts.join(' · ')||'Nothing changed.'),'success');
+  await loadWorkspace();await loadJira();
+ }catch(err){notice(err.message);await loadJira();}finally{btn.disabled=false;btn.classList.remove('tn-spin');}
+}
+document.addEventListener('click',async e=>{
+ const t=e.target;
+ if(t.closest('#jiraConnect'))openJiraSettings(jiraOn()?'add':'connect');
+ else if(t.closest('#jiraEditConn'))openJiraSettings('edit');
+ else if(t.closest('[data-jira-space-edit]'))openJiraSettings('space',t.closest('[data-jira-space-edit]').dataset.jiraSpaceEdit);
+ else if(t.closest('[data-jira-sync]'))jiraSync(t.closest('[data-jira-sync]'));
+ else if(t.closest('#jiraLoadSpaces'))loadJiraSpaces();
+ else if(t.closest('#jiraSettingsCancel'))$('jiraSettingsDialog').close();
+ else if(t.closest('#jiraTest'))jiraSaveOrTest(false);
+ else if(t.closest('#jiraSave'))jiraSaveOrTest(true);
+ else if(t.closest('[data-jira-remove-space]')){
+  // Remove one space; removing the last one disconnects Jira. Imported stories and tasks always stay.
+  const k=t.closest('[data-jira-remove-space]').dataset.jiraRemoveSpace,c=jiraInfo?.connection,rest=jiraKeys(c).filter(x=>x!==k);
+  if(!c)return;
+  if(!rest.length){
+   if(!(await confirmDanger({title:'Disconnect Jira?',message:'Remove space '+k+' and disconnect Jira from this project?',note:'Imported stories and tasks stay in TestNexus.',confirmLabel:'Disconnect'})))return;
+   try{await api('/api/projects/'+encodeURIComponent(requireProject())+'/jira',{method:'DELETE'});notice('Jira disconnected.','success');await loadJira();}catch(err){notice(err.message);}
+   return;
+  }
+  if(!(await confirmDanger({title:'Remove space?',message:'Remove space '+k+' from this project\'s Jira connection?',note:'Stories already imported from '+k+' stay in TestNexus; they are no longer synced.',confirmLabel:'Remove'})))return;
+  try{await api('/api/projects/'+encodeURIComponent(requireProject())+'/jira',{method:'PUT',body:JSON.stringify({siteUrl:c.siteUrl,email:c.email,apiToken:'',projectKey:rest.join(','),issueType:c.issueType})});notice('Space '+k+' removed.','success');await loadJira();}catch(err){notice(err.message);}
+ }
+ else if(t.closest('#jiraImportOpen')){const ks=jiraKeys(jiraInfo?.connection);$('jiraImportSpace').innerHTML='<option value="">All spaces</option>'+ks.map(k=>'<option value="'+esc(k)+'">'+esc(k)+'</option>').join('');$('jiraImportSpace').hidden=ks.length<2;$('jiraImportSearch').value='';$('jiraImportSearch').placeholder='Search text or key ('+(jiraKeys(jiraInfo?.connection)[0]||'DEMO')+'-12)';$('jiraImportDialog').showModal();findJiraIssues();}
+ else if(t.closest('#jiraImportClose')||t.closest('#jiraImportCancel'))$('jiraImportDialog').close();
+ else if(t.closest('#jiraImportGo')){
+  const keys=[...document.querySelectorAll('.jira-pick:checked')].map(x=>x.value),btn=$('jiraImportGo');btn.disabled=true;btn.textContent='Importing…';
+  try{
+   const env=(state.context?.environments||[]).find(x=>x.is_default&&x.is_active!==false);
+   const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/jira/import',{method:'POST',body:JSON.stringify({keys,environmentId:env?.id||null})});
+   $('jiraImportDialog').close();
+   notice(d.imported.length+' stor'+(d.imported.length===1?'y':'ies')+' imported from Jira.'+(d.skipped.length?' Not imported: '+d.skipped.map(x=>x.key+' ('+x.reason+')').join(', ')+'.':' Choose the pages and start testing as usual.'),d.imported.length?'success':'warning');
+   await loadWorkspace();await loadJira();
+  }catch(err){notice(err.message);}finally{jiraImportCount();}
+ }
+ else if(t.closest('[data-task-jira]')||t.closest('[data-task-jira-unlink]')){
+  const b=t.closest('[data-task-jira]')||t.closest('[data-task-jira-unlink]'),id=b.dataset.taskJira||b.dataset.taskJiraUnlink,key=b.dataset.taskJiraUnlink?'':$('taskJiraKey')?.value.trim()||'';
+  if(!key&&!b.dataset.taskJiraUnlink){notice('Enter the Jira issue key, for example '+(jiraKeys(jiraInfo?.connection)[0]||'DEMO')+'-12.');return;}
+  b.disabled=true;
+  try{await api('/api/work-items/'+encodeURIComponent(id)+'/jira',{method:'PUT',body:JSON.stringify({issueKey:key})});await loadJira();await openTask(id);notice(key?'Task linked to Jira issue '+key.toUpperCase()+'.':'Task unlinked from Jira.','success');}catch(err){notice(err.message);}finally{b.disabled=false;}
+ }
+});
+document.addEventListener('change',e=>{
+ if(e.target.classList?.contains('jira-space'))renderJiraTypes();
+ else if(e.target.id==='jiraImportAll'){document.querySelectorAll('.jira-pick').forEach(x=>x.checked=e.target.checked);jiraImportCount();}
+ else if(e.target.classList?.contains('jira-pick'))jiraImportCount();
+});
+// Same as other searches: results update while typing (asks Jira after a short pause), and when the dropdown changes.
+let jiraFindTimer=null;
+$('jiraImportSearch')?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(jiraFindTimer);findJiraIssues();}});
+$('jiraImportSearch')?.addEventListener('input',()=>{clearTimeout(jiraFindTimer);jiraFindTimer=setTimeout(findJiraIssues,500);});
+$('jiraImportFilter')?.addEventListener('change',()=>{clearTimeout(jiraFindTimer);findJiraIssues();});
+$('jiraImportSpace')?.addEventListener('change',()=>{clearTimeout(jiraFindTimer);findJiraIssues();});
 initialize();
 })();

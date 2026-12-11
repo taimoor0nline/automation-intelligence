@@ -28,7 +28,13 @@ const TABLE_CONFIG={
  secScenarioRows:{search:'Search scenarios',pageSize:10},
  secRegRows:{search:'Search re-tests'},
  a11yFindingRows:{search:'Search problems'},
- a11yPageRows:{search:'Search pages'}
+ a11yPageRows:{search:'Search pages'},
+ // The popup has its own Jira search box, so no second filter box here.
+ jiraImportRows:{noSearch:true},
+ // Settings table with a fixed list of rows: no filter box, all rows on one page.
+ rulesBody:{noSearch:true,pageSize:10},
+ // One Jira connection per project: a single row, so no filter box and no pages.
+ jiraRows:{noSearch:true,noFooter:true}
 };
 function initTable(table){
  if(table.dataset.paginationReady==='true')return;
@@ -73,6 +79,8 @@ function initTable(table){
  // Column dropdown and search input as one box: [ Column ▾ | 🔍 Search… ] (same size on every table).
  const searchBar=document.createElement('div');searchBar.className='tn-searchbar';searchBar.append(filter,searchWrap);
  const textFilters=document.createElement('div');textFilters.className='tn-table-filters-main';textFilters.append(searchBar);
+ if(cfg.noSearch)toolbar.hidden=true;
+ if(cfg.noFooter)footer.hidden=true;
  if(key==='tasksBody'){
   const status=document.getElementById('taskStatusFilter'),hierarchy=document.getElementById('taskHierarchy')?.closest('label');
   if(status){status.classList.add('tn-table-status');textFilters.append(status);}

@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TestNexus | Project Workspace</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-<link href="/workspace.css?v=20261205m" rel="stylesheet">
+<link href="/workspace.css?v=20261209g" rel="stylesheet">
 <link href="/forms-alignment.css" rel="stylesheet">
 <style id="tnReportCss">
 /* Run details page */
@@ -96,6 +96,7 @@
   <button type="button" role="tab" data-view="attachments" aria-controls="view-attachments">Attachments</button>
   <button type="button" role="tab" data-view="environments" aria-controls="view-environments">Environments</button>
   <button type="button" role="tab" data-view="source" aria-controls="view-source">Source code</button>
+  <button type="button" role="tab" data-view="jira" aria-controls="view-jira">Jira</button>
   <button type="button" role="tab" data-view="scans" aria-controls="view-scans">Code scans</button>
   <button type="button" role="tab" data-view="security" aria-controls="view-security">Security tests</button>
   <button type="button" role="tab" data-view="a11y" aria-controls="view-a11y">Accessibility</button>
@@ -182,6 +183,23 @@
   </div>
  
  </section>
+ <section id="view-jira" class="tn-view" role="tabpanel">
+  <div class="tn-card"><div class="tn-card-head"><div><h2>Project Jira <span id="jiraCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">Stories and tasks shared with Jira</div><div class="tn-muted small mt-1" id="jiraConnLine" hidden></div></div><span class="d-flex gap-2"><button type="button" id="jiraConnect" class="btn btn-outline-primary tn-btn" hidden>+ Connect Jira</button></span></div>
+   <div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Space</th><th>Story types</th><th>Stories imported</th><th>Tasks linked</th><th>Last sync</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="jiraRows"></tbody></table></div>
+  </div>
+  <dialog id="jiraSettingsDialog" class="tn-reject-dialog tn-a11y-dialog" aria-labelledby="jiraSettingsTitle"><div class="tn-reject-body">
+   <h3 id="jiraSettingsTitle">Jira connection</h3><p class="tn-muted small" id="jiraSettingsIntro">Connect this project's Jira Cloud site to import stories and link tasks to Jira issues. Optional: without Jira, everything works as before.</p>
+   <div class="tn-a11y-field"><label class="form-label" for="jiraSite">Jira site</label><input id="jiraSite" class="form-control" maxlength="200" placeholder="yourcompany.atlassian.net" autocomplete="off"></div>
+   <div class="tn-a11y-field"><label class="form-label" for="jiraEmail">Jira user email</label><input id="jiraEmail" class="form-control" type="email" maxlength="200" autocomplete="off"></div>
+   <div class="tn-a11y-field"><label class="form-label" for="jiraToken">API token</label><input id="jiraToken" class="form-control" type="password" maxlength="2000" autocomplete="new-password"><div class="tn-muted small" id="jiraTokenHint">Atlassian account → Security → API tokens. Stored encrypted and never shown again.</div></div>
+   <div class="tn-a11y-field"><button type="button" class="btn btn-outline-primary tn-btn" id="jiraLoadSpaces">Load spaces</button> <span class="tn-muted small">Shows the spaces this Jira user can see</span></div>
+   <fieldset class="tn-a11y-field" id="jiraSpacesField" hidden><legend class="form-label">Spaces of this product</legend><div id="jiraSpaces" class="tn-jira-checks"></div></fieldset>
+   <fieldset class="tn-a11y-field" id="jiraTypesField" hidden><legend class="form-label">Work types to import as stories</legend><div id="jiraTypes" class="tn-jira-checks"></div></fieldset>
+   <fieldset class="tn-a11y-field" id="jiraBugField" hidden><legend class="form-label">Failed tests</legend><div class="tn-jira-checks"><label><input type="checkbox" id="jiraAutoBug"> Create a Jira Bug for each failed test</label></div><div class="tn-muted small">When a test of this space's stories fails, TestNexus creates a Bug in this space and links it to the task. When the Bug is Done in Jira, the task becomes Ready for retest.</div></fieldset>
+   <div id="jiraSettingsNote" class="tn-muted small" aria-live="polite"></div>
+   <div class="tn-reject-actions"><button type="button" class="btn btn-outline-secondary tn-btn" id="jiraSettingsCancel">Cancel</button><button type="button" class="btn btn-outline-primary tn-btn" id="jiraTest">Test connection</button><button type="button" class="btn btn-primary tn-btn" id="jiraSave">Save</button></div>
+  </div></dialog>
+ </section>
  <section id="view-security" class="tn-view" role="tabpanel">
   <div class="tn-card"><div class="tn-card-head"><div><h2>Security findings <span id="secFindingCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">Problems the passive checks saw while the normal website tests ran (headers, cookies, passwords or keys sent). Accept one to make a developer task. Failed security test cases are in Runs &amp; reports, with their task, like other tests.</div></div><div class="d-flex gap-2 tn-head-actions"><button type="button" id="secReportOpen" class="btn btn-outline-primary tn-btn">Security report</button><button type="button" id="secLibraryOpen" class="btn btn-outline-primary tn-btn">Scenario library <span class="tn-subtab-count" id="secScenarioCount">0</span></button></div></div>
    <div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Problem</th><th>Severity</th><th>Status</th><th>Where</th><th>Dates</th><th>Actions</th></tr></thead><tbody id="secFindingRows"></tbody></table></div>
@@ -237,7 +255,13 @@
   <dialog id="aiDialog" class="tn-ai-dialog" aria-labelledby="aiDialogTitle"><div class="tn-ai-dialog-body" id="scanAiPanel" aria-live="polite"></div></dialog>
  </section>
  <section id="view-stories" class="tn-view" role="tabpanel">
-  <div class="tn-card"><div class="tn-card-head"><h2>Project stories</h2><span class="tn-muted">Business stories: test cases for the website, or code scans</span></div><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Story</th><th>Points</th><th>Priority</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="storyList"></tbody></table></div></div>
+  <div class="tn-card"><div class="tn-card-head"><div><h2>Project stories</h2><div class="tn-muted mt-1">Business stories: test cases for the website, or code scans</div></div><div class="d-flex gap-2 tn-head-actions"><span id="jiraSyncInfo" class="tn-muted small align-self-center" aria-live="polite"></span><button type="button" id="jiraImportOpen" class="btn btn-outline-primary tn-btn" hidden>Import from Jira</button></div></div><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Story</th><th>Points</th><th>Priority</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="storyList"></tbody></table></div></div>
+  <dialog id="jiraImportDialog" class="tn-dialog tn-case-viewer tn-a11y-scans" aria-labelledby="jiraImportTitle"><div class="tn-dialog-head"><div><h2 id="jiraImportTitle">Import stories from Jira</h2><div class="tn-muted" id="jiraImportMeta">Choose the Jira stories to bring into TestNexus.</div></div><button type="button" class="tn-dialog-close" id="jiraImportClose" aria-label="Close">×</button></div>
+   <div class="tn-dialog-body">
+    <div class="tn-table-filters tn-jira-toolbar"><div class="tn-table-filters-main"><select id="jiraImportSpace" class="form-select tn-jira-space-pick" aria-label="Jira space" hidden></select><div class="tn-searchbar"><select id="jiraImportFilter" class="form-select tn-column-filter" aria-label="Which stories"><option value="ALL">All stories</option><option value="OPEN">Not done</option><option value="SPRINT">Open sprint</option></select><label class="tn-search"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="jiraImportSearch" class="form-control tn-table-query" type="search" maxlength="100" placeholder="Search text or key" aria-label="Search Jira stories"></label></div></div></div>
+    <div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th><input type="checkbox" id="jiraImportAll" aria-label="Select all stories that are not imported yet"></th><th>Jira story</th><th>Status</th><th>Priority</th><th>Acceptance criteria</th><th>In TestNexus</th></tr></thead><tbody id="jiraImportRows"></tbody></table></div></div>
+    <div class="tn-reject-actions"><span id="jiraImportCount" class="tn-muted me-auto" aria-live="polite">0 selected</span><button type="button" class="btn btn-outline-secondary tn-btn" id="jiraImportCancel">Cancel</button><button type="button" class="btn btn-primary tn-btn" id="jiraImportGo" disabled>Import</button></div>
+   </div></dialog>
  </section>
  <section id="view-tasks" class="tn-view" role="tabpanel">
   <div class="tn-card"><div class="tn-card-head flex-wrap"><div><h2>Project task board <span id="taskVisibleCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">Defects, investigations, retests and subtasks</div></div><div class="d-flex gap-2 align-items-center"><button id="projectRunAll" class="btn btn-outline-primary tn-btn" type="button">Run approved project tests</button><button id="batchRetest" class="btn btn-primary tn-btn">Retest selected</button></div></div>
@@ -268,8 +292,13 @@
   </div>
  </section>
  <section id="view-team" class="tn-view" role="tabpanel">
-  <div class="tn-card tn-readonly" id="teamCard"><div class="tn-card-head"><div><h2>Project members</h2><div class="tn-muted" id="teamCardSub">Who can access this project, their role and team</div></div><a class="tn-card-link" id="teamManageLink" href="/workspace.html#teams" hidden>Manage in Teams</a></div>
+  <div class="tn-card tn-readonly" id="teamCard"><div class="tn-card-head"><div><h2>Project members</h2><div class="tn-muted" id="teamCardSub">Who can access this project, their role and team</div></div><span class="d-flex gap-3 align-items-center"><button type="button" class="tn-card-link" id="rulesOpen">Task assignment rules</button><a class="tn-card-link" id="teamManageLink" href="/workspace.html#teams" hidden>Manage in Teams</a></span></div>
    <div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Member</th><th>Role</th><th>Team</th><th>Added</th><th>Actions</th></tr></thead><tbody id="teamBody"></tbody></table></div></div>
+ <dialog id="rulesDialog" class="tn-dialog tn-case-viewer" aria-labelledby="rulesTitle"><div class="tn-dialog-head"><div><h2 id="rulesTitle">Task assignment rules</h2><div class="tn-muted" id="rulesMeta">When a test fails, the system gives the task to the least busy member of this role.</div></div><button type="button" class="tn-dialog-close" id="rulesClose" aria-label="Close">×</button></div>
+   <div class="tn-dialog-body">
+    <div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Kind of failed task</th><th>Team</th><th>Role</th><th>Last updated</th></tr></thead><tbody id="rulesBody"></tbody></table></div></div>
+    <div class="tn-reject-actions"><span class="tn-muted me-auto" id="rulesNote"></span><button type="button" class="btn btn-outline-secondary tn-btn" id="rulesCancel">Cancel</button><button type="button" class="btn btn-primary tn-btn" id="rulesSave" hidden disabled>Save</button></div>
+   </div></dialog>
  </section>
 </div>
 <dialog id="evidenceDialog" class="tn-dialog tn-evidence-dialog" aria-label="Execution evidence">
@@ -462,7 +491,7 @@
  <div class="modal-body"><div class="tn-field"><label class="form-label" for="ctName">Team name</label><input id="ctName" class="form-control" maxlength="120" required placeholder="e.g. QA team"></div><div class="tn-field"><label class="form-label" for="ctDesc">Description</label><textarea id="ctDesc" class="form-control" maxlength="300" rows="3" placeholder="What this team does (optional)"></textarea></div></div>
  <div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary tn-btn" id="ctSave">Create team</button></div>
 </form></div></div></div>
-<div class="modal fade" id="ctMembersModal" tabindex="-1" aria-labelledby="ctMembersTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
+<div class="modal fade" id="ctMembersModal" tabindex="-1" aria-labelledby="ctMembersTitle" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content">
  <div class="modal-header"><div><h2 id="ctMembersTitle">Add members</h2><div class="tn-muted" id="ctMembersSub">People from Users</div></div><button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button></div>
  <div class="modal-body">
   <form id="ctAddMemberForm" class="tn-ct-add"><select id="ctAddMemberSelect" class="form-select" required aria-label="User to add to this team"></select><button class="btn btn-outline-primary tn-btn" type="submit">+ Add</button></form>
@@ -470,7 +499,7 @@
  </div>
  <div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Done</button></div>
 </div></div></div>
-<div class="modal fade" id="ctProjectsModal" tabindex="-1" aria-labelledby="ctProjectsTitle" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content">
+<div class="modal fade" id="ctProjectsModal" tabindex="-1" aria-labelledby="ctProjectsTitle" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content">
  <div class="modal-header"><div><h2 id="ctProjectsTitle">Assign project</h2><div class="tn-muted" id="ctProjectsSub">One team can be assigned to several projects. Its members join each one with the role from their account.</div></div><button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button></div>
  <div class="modal-body">
   <form id="ctAssignForm" class="tn-ct-add"><select id="ctAssignSelect" class="form-select" required aria-label="Project to assign this team to"></select><button class="btn btn-outline-primary tn-btn" type="submit">+ Add</button></form>
@@ -496,8 +525,8 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="/confirm-dialog.js"></script>
 <script src="/profile-menu.js"></script>
-<script src="/run-progress.js"></script><script src="/searchable-pick.js"></script><script src="/workspace.js?v=20261205q"></script>
+<script src="/run-progress.js"></script><script src="/searchable-pick.js"></script><script src="/workspace.js?v=20261211b"></script>
 <script src="/workspace-testing-launcher.js"></script>
-<script src="/table-controls.js?v=20261205b"></script>
+<script src="/table-controls.js?v=20261209c"></script>
 </body>
 </html>

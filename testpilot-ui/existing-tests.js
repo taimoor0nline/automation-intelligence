@@ -86,7 +86,8 @@ body.tn-existing-mode #runBtn{display:none!important}`;
         return '<div class="case ' + typeClass + '" data-text="' + esc(text) + '" data-type="' + esc(type) + '" data-category="' + esc(String(tc.category || '').toUpperCase()) + '" data-priority="' + esc(String(tc.priority || '').toLowerCase()) + '">'
           + '<input class="ex-check" type="checkbox" value="' + i + '" aria-label="Select ' + esc(tc.id + ' ' + tc.title) + '">'
           + '<div><div class="case-title">' + esc(tc.id) + ' — ' + esc(tc.title) + '</div><div class="case-meta"><span class="tag ' + typeClass + '">' + esc(type) + '</span><span class="tag">' + esc(tc.priority || 'medium') + '</span><span class="tag">' + (/^human/i.test(String(tc.source || '')) ? 'Manual' : 'AI / Reviewed') + '</span><span>' + tc.steps + ' steps</span>' + (tc.story ? '<span>' + esc(tc.story) + '</span>' : '') + '</div>'
-          + (tc.expected ? '<div class="expected">Expected: ' + esc(tc.expected) + '</div>' : '') + '</div></div>';
+          + (tc.expected ? '<div class="expected">Expected: ' + esc(tc.expected) + '</div>' : '') + '</div>'
+          + '<div class="case-actions"><button type="button" class="btn ghost" data-ex-edit="' + i + '" title="Edit ' + esc(tc.id) + '" aria-label="Edit ' + esc(tc.id) + '">Edit</button></div></div>';
       }).join('');
     if (onlyCase) {
       const i = data.cases.findIndex((tc) => String(tc.id).toUpperCase() === onlyCase);
@@ -164,9 +165,54 @@ body.tn-existing-mode #runBtn{display:none!important}`;
       + (errors.length ? '<small>' + errors.map(esc).join('<br>') + '</small>' : '') + '<small><a href="/workspace.html?projectId=' + encodeURIComponent(projectId) + '#executions">Open Runs &amp; reports</a> to see each run, its screenshots and reports.</small></div>';
   }
 
+  // Edit a saved test case with the page's own test case editor (the same one as for generated cases).
+  // The saved case is put in the page's list only while the editor is open; Save goes to the saved session instead
+  // of the page's list, the readiness check runs again, and the saved list reloads.
+  let exEdit = null; // { index, before } while the editor shows a saved case
+  function reload() {
+    return call('/api/projects/' + encodeURIComponent(projectId) + '/existing-tests' + (onlySession ? '?sessionId=' + encodeURIComponent(onlySession) : storyId ? '?storyId=' + encodeURIComponent(storyId) : ''))
+      .then((d) => { data = d; render(); });
+  }
+  function restoreList() {
+    if (!exEdit) return;
+    try { testCases.length = 0; testCases.push(...exEdit.before); } catch {}
+    exEdit = null;
+  }
+  function openEdit(i) {
+    const tc = data?.cases?.[i]; if (!tc || typeof window.openEditor !== 'function') return;
+    let list; try { list = testCases; } catch { return; }
+    restoreList();
+    exEdit = { index: i, before: list.slice() };
+    list.length = 0;
+    list.push({ id: tc.id, title: tc.title, type: tc.type, priority: tc.priority, testCategory: tc.category || 'FUNCTIONAL', preconditions: tc.preconditions || [],
+      steps: (tc.stepList || []).map((st) => ({ ...st })), expectedResults: [...(tc.expectedList || [])], source: tc.source || 'ai' });
+    window.openEditor(0);
+  }
+  // Editor closed without saving (Cancel, ×, click outside): put the page's own list back.
+  { const modal = $('editorModal'); if (modal) new MutationObserver(() => { if (exEdit && !modal.classList.contains('show') && !exEdit.saving) restoreList(); }).observe(modal, { attributes: true, attributeFilter: ['class'] }); }
+  async function saveEdit() {
+    const cur = data?.cases?.[exEdit.index]; if (!cur) return;
+    const btn = $('saveEditorBtn'), lines = (id) => String($(id)?.value || '').split('\n').map((l) => l.trim()).filter(Boolean);
+    const body = { title: String($('editTitle')?.value || '').trim(), type: $('editType')?.value, priority: $('editPriority')?.value, testCategory: $('editTestCategory')?.value || undefined,
+      preconditions: lines('editPreconditions'), steps: lines('editSteps').map((l) => (typeof parseStep === 'function' ? parseStep(l) : { action: l, target: '', value: null })), expectedResults: lines('editExpected') };
+    if (!body.title) { alert('Title is required.'); return; }
+    exEdit.saving = true; if (btn) btn.disabled = true;
+    try {
+      const r = await call('/api/projects/' + encodeURIComponent(projectId) + '/sessions/' + encodeURIComponent(cur.sessionId) + '/test-cases/' + encodeURIComponent(cur.id), { method: 'PUT', body: JSON.stringify(body) });
+      if (!r.ready) { alert(cur.id + ' was saved, but it is not Automation Ready: ' + (r.reason || r.readiness || 'check the steps and expected results') + '\nIt cannot run until this is fixed.'); }
+      exEdit.saving = false; if (typeof closeEditor === 'function') closeEditor(); else $('editorModal')?.classList.remove('show');
+      restoreList(); await reload();
+      const bar = $('existingCases')?.querySelector('.ex-bar span');
+      if (bar && r.ready) bar.innerHTML = '<b>' + esc(cur.id) + ' saved</b> · Automation Ready. Tick it and press Start Tests.';
+    } catch (err) { if (exEdit) exEdit.saving = false; alert(err.message); } finally { if (btn) btn.disabled = false; }
+  }
+
   // The box's own controls act on the saved list while this mode is on.
   document.addEventListener('click', (e) => {
     if (!active || !$('existingCases')) return;
+    const ed = e.target.closest('[data-ex-edit]');
+    if (ed) { e.preventDefault(); e.stopImmediatePropagation(); openEdit(Number(ed.dataset.exEdit)); return; }
+    if (exEdit && e.target.closest('#saveEditorBtn')) { e.preventDefault(); e.stopImmediatePropagation(); saveEdit(); return; }
     const all = e.target.closest('#selectAllCasesBtn'), none = e.target.closest('#deselectAllCasesBtn');
     if (all || none) { e.preventDefault(); e.stopImmediatePropagation(); for (const c of checks()) if (!c.closest('.case').hidden) c.checked = !!all; summary(); return; }
     if (e.target.closest('#reviewClearFilters')) setTimeout(filter, 0);

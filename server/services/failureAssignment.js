@@ -63,12 +63,30 @@ async function leastBusy(client, projectId, role, teamId) {
   return rows[0]?.user_id || null;
 }
 
+// The project's own rule for this kind of failed task (Team tab -> Task assignment rules), or null.
+// Safe before migration 097 is applied: no table = no rules = built-in rules.
+let rulesTable = null;
+async function projectRule(client, projectId, reason) {
+  if (rulesTable === null) rulesTable = Boolean((await client.query("select to_regclass('public.project_assignment_rules') as t")).rows[0]?.t);
+  if (!rulesTable) return null;
+  return (await client.query('select role, team_id from project_assignment_rules where project_id = $1 and reason = $2', [projectId, reason])).rows[0] || null;
+}
+
 // Returns { teamId, teamName, role, userId, note }.
 async function chooseAssignee(client, { projectId, category, reason, fallbackDeveloper }) {
   const teams = await projectTeams(client, projectId);
-  const team = teamFor(teams, category);
-  const wanted = ROLE_BY_REASON[reason] || 'QA';
-  const tries = [[wanted, team?.id]];
+  const rule = await projectRule(client, projectId, reason);
+  // A team chosen in the rule wins over "the team that handles this test type" (only while it is active on the project).
+  const team = (rule?.team_id && teams.find((t) => String(t.id) === String(rule.team_id))) || teamFor(teams, category);
+  const wanted = rule?.role || ROLE_BY_REASON[reason] || 'QA';
+  // A Project Manager is often not in a team: then any Project Manager of the project, before falling back to QA.
+  if (wanted === 'PROJECT_MANAGER' && team?.id) {
+    const inTeam = await leastBusy(client, projectId, wanted, team.id);
+    if (inTeam) return { teamId: team.id, teamName: team.name, role: wanted, userId: inTeam, note: null };
+    const anyPm = await leastBusy(client, projectId, wanted, null);
+    if (anyPm) return { teamId: team.id, teamName: team.name, role: wanted, userId: anyPm, note: null };
+  }
+  const tries = wanted === 'PROJECT_MANAGER' ? [] : [[wanted, team?.id]];
   if (wanted !== 'QA') tries.push(['QA', team?.id]);
   for (const [role, teamId] of tries) {
     if (!teamId) break;

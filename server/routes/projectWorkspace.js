@@ -920,12 +920,49 @@ router.get('/api/projects/:projectId/existing-tests',requireAuth,requireRole('QA
    if(tc.canonicalIr&&!gateCheck(session,tc).ok)continue;
    const sig=signature(tc);if(seen.has(sig))continue;seen.add(sig);
    cases.push({key:row.session_id+'|'+tc.id,sessionId:row.session_id,id:tc.id,title:String(tc.title||'').replace(/^Test execution\s+\S+\s+-\s+/i,''),type:tc.type||'functional',category:tc.testCategory||null,priority:tc.priority||'medium',
-    source:tc.source||'ai',steps:Array.isArray(tc.steps)?tc.steps.length:0,expected:(Array.isArray(tc.expectedResults)?tc.expectedResults:[]).slice(0,2).join(' · '),
+    source:tc.source||'ai',steps:Array.isArray(tc.steps)?tc.steps.length:0,
+    // Full text for the Edit popup.
+    stepList:(Array.isArray(tc.steps)?tc.steps:[]).map(st=>typeof st==='string'?{action:st,target:'',value:null}:{action:st?.action||'',target:st?.target||'',value:st?.value??null}),
+    expectedList:Array.isArray(tc.expectedResults)?tc.expectedResults:[],preconditions:Array.isArray(tc.preconditions)?tc.preconditions:[],expected:(Array.isArray(tc.expectedResults)?tc.expectedResults:[]).slice(0,2).join(' · '),
     savedAt:row.updated_at,environment:session.environment||row.environment||null,story:row.story_ref?(row.story_ref+' · '+(row.story_title||'')):null});
   }
  }
  const envs=(await db.query('select id,name,base_url,is_default from project_environments where project_id=$1 and is_active=true order by is_default desc,name',[req.params.projectId])).rows;
  res.json({ok:true,cases,environments:envs});
+ }catch(e){respond(res,e);}
+});
+// Edit a saved test case (Re-run / Review test cases list): title, steps and expected results. The readiness check runs
+// again, so only a case that is still Automation Ready can run. The old compiled form is dropped: the edited steps are used.
+router.put('/api/projects/:projectId/sessions/:sessionId/test-cases/:caseId',requireAuth,requireRole('QA','MANAGER'),async(req,res)=>{
+ try{
+ const ctx=await access(req,req.params.projectId);reviewer(ctx.role);
+ const session=await projectSession(s(req.params.sessionId,120),req.params.projectId);
+ if(!session)throw fail(404,'This testing session can no longer be restored.');
+ if(session.state==='RUNNING')throw fail(409,'A test is running in this session. Edit it after the run.');
+ const caseId=s(req.params.caseId,20).toUpperCase();
+ const idx=(session.testCases||[]).findIndex(tc=>String(tc.id).toUpperCase()===caseId);
+ if(idx<0)throw fail(404,'Test case '+caseId+' was not found in this session.');
+ const old=session.testCases[idx],b=req.body||{};
+ const title=s(b.title,300);if(!title)throw fail(400,'Title is required.');
+ const steps=(Array.isArray(b.steps)?b.steps:[]).map(x=>({action:s(x?.action,500),target:s(x?.target,300),value:x?.value===null||x?.value===undefined||x?.value===''?null:s(x.value,300)})).filter(x=>x.action||x.target).slice(0,30);
+ const expectedResults=(Array.isArray(b.expectedResults)?b.expectedResults:[]).map(x=>s(x,600)).filter(Boolean).slice(0,20);
+ if(!steps.length)throw fail(400,'Add at least one step.');
+ if(!expectedResults.length)throw fail(400,'Add at least one expected result.');
+ const {assessTestCases}=require('../services/testCaseFeasibility');
+ const pick=(v,list,dflt)=>list.includes(String(v||'').toLowerCase())?String(v).toLowerCase():dflt;
+ const candidate={id:old.id,title,type:pick(b.type,['positive','negative','boundary','functional','custom'],old.type||'functional'),
+  testCategory:/^[A-Z_]{2,40}$/.test(String(b.testCategory||''))?String(b.testCategory):(old.testCategory||'FUNCTIONAL'),
+  priority:pick(b.priority,['low','medium','high','critical'],old.priority||'medium'),
+  preconditions:Array.isArray(b.preconditions)?b.preconditions.map(x=>s(x,500)).filter(Boolean).slice(0,20):(Array.isArray(old.preconditions)?old.preconditions:[]),testData:old.testData&&typeof old.testData==='object'?old.testData:{},steps,expectedResults,
+  source:/^human/i.test(String(old.source||''))?'human':'ai-reviewed',createdBy:old.createdBy||null,repairHistory:Array.isArray(old.repairHistory)?old.repairHistory.slice(-10):[]};
+ const hasLogin=Boolean(session.credentials?.username&&session.credentials?.password);
+ const assessed=assessTestCases([candidate],{pageDiscoveries:session.pageDiscoveries||[],hasCredentials:hasLogin})[0]||candidate;
+ session.testCases[idx]=assessed;
+ await persistence.persistSession(req.params.sessionId,session,{projectId:req.params.projectId,repositoryId:session.repositoryId||null,userId:req.user.sub});
+ const r=assessed.automationReadiness||{};
+ await db.query("insert into project_audit_events(project_id,session_id,actor_id,event_type,metadata) values($1,$2,$3,'TEST_CASE_EDITED',$4::jsonb)",
+  [req.params.projectId,req.params.sessionId,req.user.sub,JSON.stringify({caseId,title,readiness:r.status||null})]).catch(()=>{});
+ res.json({ok:true,caseId,ready:r.status==='READY',readiness:r.status||null,reason:r.reason||r.message||null});
  }catch(e){respond(res,e);}
 });
 // "Run existing tests" with another environment: point the saved session at that environment before it runs.
@@ -1172,6 +1209,50 @@ router.get('/api/projects/:projectId/team-assignees',requireAuth,async(req,res)=
  await access(req,req.params.projectId);
  const r=await db.query(`select distinct u.id,u.display_name,u.email,pm.project_role from project_members pm join users u on u.id=pm.user_id where pm.project_id=$1 and u.is_active=true and (exists(select 1 from project_teams pt join team_members tm on tm.team_id=pt.team_id where pt.project_id=$1 and tm.user_id=u.id) or not exists(select 1 from project_teams pt0 join team_members tm0 on tm0.team_id=pt0.team_id join project_members pm0 on pm0.project_id=pt0.project_id and pm0.user_id=tm0.user_id where pt0.project_id=$1)) order by u.display_name`,[req.params.projectId]);
  res.json({ok:true,users:r.rows});
+}catch(e){respond(res,e);}});
+// ---- Task assignment rules: per kind of failed task, the role (and optionally the team) the system assigns it to ----
+// No saved row = the built-in rule. Any member can see the rules; only the project manager changes them.
+const RULE_REASONS=['UNANALYSED','APPLICATION_DEFECT','AUTOMATION_DEFECT','TEST_DATA_PROBLEM','ENVIRONMENT_PROBLEM','REQUIREMENT_AMBIGUITY','UNKNOWN'];
+const RULE_ROLES=['DEVELOPER','QA','PROJECT_MANAGER'];
+async function assignmentRules(projectId){
+ const fa=require('../services/failureAssignment');
+ const [saved,teams]=await Promise.all([
+  db.query('select r.reason,r.role,r.team_id,t.name team_name,r.updated_at,u.display_name updated_by_name from project_assignment_rules r left join teams t on t.id=r.team_id left join users u on u.id=r.updated_by where r.project_id=$1',[projectId]),
+  db.query('select t.id,t.name from project_teams pt join teams t on t.id=pt.team_id where pt.project_id=$1 and pt.is_active=true order by t.name',[projectId])]);
+ const by=Object.fromEntries(saved.rows.map(r=>[r.reason,r]));
+ return {teams:teams.rows,rules:RULE_REASONS.map(reason=>{const r=by[reason];return {reason,label:fa.REASON_LABELS[reason],defaultRole:fa.ROLE_BY_REASON[reason],role:r?.role||fa.ROLE_BY_REASON[reason],teamId:r?.team_id||null,teamName:r?.team_name||null,custom:Boolean(r),updatedAt:r?.updated_at||null,updatedByName:r?.updated_by_name||null};})};
+}
+router.get('/api/projects/:projectId/assignment-rules',requireAuth,async(req,res)=>{try{
+ const ctx=await access(req,req.params.projectId);
+ res.json({ok:true,...await assignmentRules(req.params.projectId),canEdit:ctx.role==='PROJECT_MANAGER'});
+}catch(e){respond(res,e);}});
+router.put('/api/projects/:projectId/assignment-rules',requireAuth,async(req,res)=>{try{
+ const ctx=await access(req,req.params.projectId);manager(ctx.role);
+ const fa=require('../services/failureAssignment');
+ const list=Array.isArray(req.body?.rules)?req.body.rules:[];
+ const teams=new Set((await db.query('select team_id from project_teams where project_id=$1 and is_active=true',[req.params.projectId])).rows.map(r=>String(r.team_id)));
+ const wanted=[];
+ for(const x of list){
+  const reason=s(x?.reason,40).toUpperCase(),role=s(x?.role,30).toUpperCase(),teamId=x?.teamId?String(x.teamId):null;
+  if(!RULE_REASONS.includes(reason))throw fail(400,'Unknown kind of failed task.');
+  if(!RULE_ROLES.includes(role))throw fail(400,'Choose Developer, QA or Project Manager.');
+  if(teamId&&!teams.has(teamId))throw fail(400,'The team must be assigned to this project.');
+  wanted.push({reason,role,teamId});
+ }
+ const before=await assignmentRules(req.params.projectId);
+ const changes=[];
+ await db.withTransaction(async client=>{
+  for(const w of wanted){
+   const old=before.rules.find(r=>r.reason===w.reason);
+   if(old.role===w.role&&String(old.teamId||'')===String(w.teamId||''))continue;
+   // Back to the built-in rule (default role, no team) = no saved row.
+   if(w.role===fa.ROLE_BY_REASON[w.reason]&&!w.teamId)await client.query('delete from project_assignment_rules where project_id=$1 and reason=$2',[req.params.projectId,w.reason]);
+   else await client.query('insert into project_assignment_rules(project_id,reason,team_id,role,updated_by) values($1,$2,$3,$4,$5) on conflict(project_id,reason) do update set team_id=excluded.team_id,role=excluded.role,updated_by=excluded.updated_by,updated_at=now()',[req.params.projectId,w.reason,w.teamId,w.role,req.user.sub]);
+   changes.push({kind:fa.REASON_LABELS[w.reason],fromRole:fa.ROLE_LABELS[old.role],toRole:fa.ROLE_LABELS[w.role],fromTeam:old.teamName||null,toTeamId:w.teamId});
+  }
+  if(changes.length)await client.query("insert into project_audit_events(project_id,actor_id,event_type,metadata) values($1,$2,'ASSIGNMENT_RULES_UPDATED',$3::jsonb)",[req.params.projectId,req.user.sub,JSON.stringify({changes})]);
+ });
+ res.json({ok:true,changed:changes.length,...await assignmentRules(req.params.projectId),canEdit:true});
 }catch(e){respond(res,e);}});
 router.get('/api/projects/:projectId/test-inventory',requireAuth,async(req,res)=>{try{
  await access(req,req.params.projectId);
@@ -1459,5 +1540,40 @@ async function latestRunTotals(projectId){
  }
  return {passed,failed};
 }
+// ── Jira (Phase 1: import stories; Phase 3: tasks linked to Jira issues) ──
+// Settings: project manager. Import, Sync and task links: QA or project manager. Everyone in the project sees the links.
+const jira=require('../services/jira');
+jira.start();
+router.get('/api/projects/:projectId/jira',requireAuth,async(req,res)=>{
+ try{await access(req,req.params.projectId);res.json({ok:true,...await jira.status(req.params.projectId)});}catch(e){respond(res,e);}
+});
+router.post('/api/projects/:projectId/jira/spaces',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);manager(ctx.role);res.json({ok:true,...await jira.spaces(req.params.projectId,req.body)});}catch(e){respond(res,e);}
+});
+router.post('/api/projects/:projectId/jira/test',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);manager(ctx.role);res.json({ok:true,...await jira.test(req.params.projectId,req.body)});}catch(e){respond(res,e);}
+});
+router.put('/api/projects/:projectId/jira',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);manager(ctx.role);const found=await jira.save(req.params.projectId,req.user.sub,req.body);res.json({ok:true,...found,...await jira.status(req.params.projectId)});}catch(e){respond(res,e);}
+});
+router.delete('/api/projects/:projectId/jira',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);manager(ctx.role);await jira.remove(req.params.projectId,req.user.sub);res.json({ok:true});}catch(e){respond(res,e);}
+});
+router.get('/api/projects/:projectId/jira/issues',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);reviewer(ctx.role);const filter=['ALL','OPEN','SPRINT'].includes(String(req.query.filter||'').toUpperCase())?String(req.query.filter).toUpperCase():'ALL';res.json({ok:true,...await jira.issues(req.params.projectId,{filter,q:req.query.q,space:req.query.space})});}catch(e){respond(res,e);}
+});
+router.post('/api/projects/:projectId/jira/import',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);reviewer(ctx.role);const eid=req.body?.environmentId&&id(req.body.environmentId)?req.body.environmentId:null;res.json({ok:true,...await jira.importStories(req.params.projectId,req.user.sub,req.body?.keys,eid)});}catch(e){respond(res,e);}
+});
+// Row Edit: work types of one connected space (project manager).
+router.put('/api/projects/:projectId/jira/spaces/:key',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);manager(ctx.role);res.json({ok:true,...await jira.setSpace(req.params.projectId,req.user.sub,req.params.key,req.body)});}catch(e){respond(res,e);}
+});
+router.post('/api/projects/:projectId/jira/sync',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);reviewer(ctx.role);res.json({ok:true,...await jira.sync(req.params.projectId,req.user.sub,req.body?.space||null)});}catch(e){respond(res,e);}
+});
+router.put('/api/work-items/:id/jira',requireAuth,async(req,res)=>{
+ try{const ctx=await task(req);reviewer(ctx.role);res.json({ok:true,...await jira.linkTask(req.params.id,req.user.sub,req.body?.issueKey)});}catch(e){respond(res,e);}
+});
 module.exports=router;
 module.exports.latestRunTotals=latestRunTotals;
