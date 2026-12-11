@@ -792,7 +792,9 @@ h1.tn-title{margin:0 0 12px;line-height:1.2}
 .tn-team-member .tn-move-team[data-member-role]{width:150px;max-width:150px;flex:0 0 150px}
 
 /* Environments tab */
-.tn-env-url{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Shared: long text in any table wraps onto at most 2 lines (full text on hover); page paths and code wrap too */
+.tn-long{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:220px;white-space:normal;overflow-wrap:anywhere}
+.tn-table td code{white-space:normal;overflow-wrap:anywhere}
 .tn-env-status{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:#dcfce7;color:#15803d}
 .tn-env-status.off{background:#f1f5f9;color:#64748b}
 /* Upload documents popup */
@@ -1195,8 +1197,8 @@ h1.tn-title{margin:0 0 12px;line-height:1.2}
 .tn-provider.git{background:#eef2ff;color:#3730a3}
 .tn-repo-view{display:grid;gap:6px;margin-top:4px}
 #repoModal input[readonly]{background:#f8fafc;color:#475569}
-.tn-repo-table td:first-child{min-width:280px}
-.tn-repo-table td:first-child .tn-repo a{white-space:nowrap}
+.tn-repo-table td:first-child{min-width:220px}
+.tn-repo-table td:first-child .tn-repo a{overflow-wrap:anywhere}
 /* Code scans: status badges, risk chips, scanner chips and the findings popup */
 .tn-scan-status{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;border-radius:99px;padding:2px 9px;white-space:nowrap}
 .tn-scan-status.run{background:#eff6ff;color:#1d4ed8}
@@ -1727,3 +1729,25 @@ a.tn-rpt-fid{text-decoration:none}
 .tn-a11y-kpis{margin:0 16px 14px}
 /* Tasks: Source filter next to the search bar (same look as the column filter). */
 .tn-table-filters .tn-task-source{width:auto;min-width:150px;max-width:190px;height:40px}
+
+/* Jira: issue keys as small links, the task's Jira box, and the import toolbar */
+.tn-jira-key{display:inline-block;padding:0 6px;border-radius:4px;background:#e9f2ff;color:#0c66e4;font-size:11.5px;font-weight:600;line-height:18px;text-decoration:none;white-space:nowrap}
+.tn-jira-key:hover,.tn-jira-key:focus-visible{background:#cce0ff;color:#0055cc;text-decoration:underline}
+.tn-jira-link{display:inline-flex;gap:6px;align-items:center;margin-left:8px;flex-wrap:wrap}
+.tn-jira-link input{width:130px}
+.tn-jira-toolbar{margin:0 0 12px;border:1px solid #e7edf5;border-radius:10px}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .tn-jira-key{background:#1c2b41;color:#85b8ff}}
+:root[data-theme="dark"] .tn-jira-key{background:#1c2b41;color:#85b8ff}
+
+.tn-jira-checks{display:flex;flex-direction:column;gap:6px;max-height:180px;overflow:auto;padding:8px 10px;border:1px solid #dde3ec;border-radius:8px}
+.tn-jira-checks label{display:flex;align-items:center;gap:8px;margin:0;font-size:13.5px}
+fieldset.tn-a11y-field{border:0;padding:0;margin:0}fieldset.tn-a11y-field legend{float:none;width:auto;font-size:inherit;margin-bottom:4px}
+.tn-table-filters[hidden]{display:none!important}
+#rulesDialog.tn-dialog{width:min(1100px,calc(100vw - 32px));max-height:min(860px,calc(100vh - 32px))}
+#rulesDialog select{min-width:170px;max-width:280px}
+#rulesDialog .tn-table td{white-space:normal}
+.tn-table-footer[hidden]{display:none!important}
+.tn-jira-space-pick{width:auto;min-width:150px;max-width:220px;height:40px}
+.tn-jira-space-pick[hidden]{display:none!important}
+.tn-jira-toolbar .tn-table-filters-main{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+@keyframes tn-spin{to{transform:rotate(360deg)}}.tn-spin svg{animation:tn-spin 1s linear infinite}

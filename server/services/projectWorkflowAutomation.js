@@ -68,6 +68,8 @@ async function applyProjectWorkflow({sessionId,projectId,runNumber,executedBy}){
   if(outcome==='created')created++;
   if(outcome==='closed')closed++;
  }
+ // New failed-test tasks: a Jira space with "Create a Jira Bug for each failed test" on gets its Bugs now (not at the next sync).
+ if(created)setImmediate(()=>{try{require('./jira').createBugsNow(projectId).catch(()=>{});}catch{}});
  return {created,closed};
 }
 module.exports={applyProjectWorkflow};
