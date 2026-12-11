@@ -1,121 +1,145 @@
-# AI TestPilot — Real AI Automation Demo
+# AI TestPilot — Persistent Source-Aware Cypress Automation
 
-AI TestPilot is a focused demonstration of **story-driven test automation**:
+AI TestPilot is evolving from a focused demo into a persistent QA platform while retaining the current deterministic **Cypress** execution model.
 
 ```text
 Business user story
       ↓
-Page discovery (real controls/selectors from the target pages)
+Page discovery
       ↓
-Qwen Test Analyst
+AI test-case generation
       ↓
-Structured test cases / use cases
+Human QA review / approval
       ↓
-Human review and approval
+Deterministic Cypress compile + execution
       ↓
-Qwen Automation Engineer
+PASS / FAIL + evidence
       ↓
-Security + syntax validation
+Optional AI failure analysis
       ↓
-Visible browser automation
+Optional source-aware repository inspection
       ↓
-PASS / FAIL
+Developer fix guidance + candidate files/line areas
       ↓
-Qwen failure analysis
-      ↓
-HTML analytics report
+Optional PostgreSQL persistence + defect ownership
 ```
 
-There is **no database** in this demo. Test cases, results and the HTML report live only in the Node.js process for the current run. Restarting the backend clears them.
+## Runtime modes
 
-## Demo application
+TestNexus supports two deliberate platform runtime modes. PostgreSQL is **strictly opt-in**; a `DATABASE_URL` by itself does not enable database access.
 
-The target demo app runs at `http://localhost:4000` and contains two pages:
+| Mode | Configuration | Core testing workflow | Persistence / rehydration | Platform users/projects/source repositories |
+|---|---|---|---|---|
+| Session-only / no DB | `DATABASE_ENABLED=false` | READY — rendered discovery, AI generation, human review, readiness, approval, Web/API execution, results, repair workbench, behavior rules and generated reports continue in process memory | No durable restart recovery | Not available; keep `AUTH_REQUIRED=false` |
+| PostgreSQL | `DATABASE_ENABLED=true` plus `DATABASE_URL=...` | Same deterministic execution semantics as session-only mode | Sessions, tests, runs, results, canonical artifacts, behavior rules and supported metadata are persisted/rehydrated | Available; production can set `AUTH_REQUIRED=true` |
 
-- `/` — login page
-- `/feedback` — customer feedback form
+When `DATABASE_ENABLED=false`, the database module does not load `pg`, create a pool, resolve the configured database host, open a socket, or perform PostgreSQL network activity. The in-memory `sessionStore` is authoritative.
 
-Demo credentials:
+When `DATABASE_ENABLED=true`, active browser/API execution still uses the in-process session object. Persistence adds recoverability and history; it must not change test generation, approval, readiness or execution semantics.
 
-```text
-Username: admin
-Password: admin123
-```
+`DATABASE_REQUIRED` only has meaning when `DATABASE_ENABLED=true`. For production, normally use both `DATABASE_ENABLED=true` and `DATABASE_REQUIRED=true`. For local/session-only development, use `DATABASE_ENABLED=false` even if a placeholder `DATABASE_URL` exists.
 
-The feedback API intentionally keeps two application defects so the automation has genuine failures to detect:
+TestNexus platform authentication, user administration, projects and durable source-repository configuration are PostgreSQL-backed features. They are intentionally not silently emulated in session-only mode. The core testing workflow remains usable without them.
 
-- age `17` is incorrectly accepted although the UI/specification says 18–100;
-- a website such as `abc` is incorrectly accepted although the field requires a valid URL
+## Platform roles
 
-For the current five-case demonstration, once the real login and feedback controls are discovered, the demo calibrates the reviewed set to a predictable shape:
+The first platform roles are:
 
-1. valid login + valid feedback submission — expected PASS;
-2. invalid login credentials — expected PASS;
-3. missing required email on the feedback form — expected PASS;
-4. age `17` against the discovered minimum of `18` — expected FAIL because of the demo application defect;
-5. malformed website value `abc` — expected FAIL because of the demo application defect.
+| Role | Current responsibility |
+|---|---|
+| `DEV` | Review assigned application defects and source-aware developer guidance; record administrative resolution after a code change. |
+| `QA` | Generate/review tests, execute Cypress runs, request failure/source analysis, connect source repositories. |
+| `MANAGER` | User/project administration plus QA permissions. Comparative management reporting is intentionally deferred to a later phase. |
 
-The two failing checks are legitimate expected-behaviour tests. They fail because the demo target violates its own discovered constraints, not because the assertions are deliberately made incorrect. This calibration is only for the PoC/demo and should not be carried into the production test-generation policy.
+For production use set `AUTH_REQUIRED=true` together with PostgreSQL mode. The UI stores the JWT only in browser `sessionStorage`; passwords are bcrypt-hashed in PostgreSQL.
 
-## AI TestPilot UI
+## PostgreSQL persistence
 
-The testing UI runs at:
+PostgreSQL stores projects, users, memberships, source repositories, test sessions, test cases, runs, results and defect analyses when database mode is enabled. Active browser execution still uses an in-process session object, but persisted sessions can be rehydrated after a backend restart.
 
-```text
-http://localhost:5000
-```
+Sensitive runtime credentials are deliberately **not** written into `session_json`. Local artifact paths and generated report HTML are also not restored as durable secrets/state.
 
-The user provides:
+The schema also captures fields needed later for manager analytics without creating rankings yet:
 
-1. target URL;
-2. optional **Known pages** hints, such as `/feedback`;
-3. environment;
-4. test username/password;
-5. a business user story.
+- defect assignment and resolution ownership;
+- developer/commit attribution;
+- files changed and lines added/deleted;
+- cyclomatic complexity;
+- cognitive complexity;
+- metadata for future normalized quality metrics.
 
-### Known pages are optional
+A future manager comparison should not rank developers by raw bug count alone. Useful comparisons should be normalized by code ownership, delivered change volume, severity, complexity and time period.
 
-The current discovery service always starts from the Target URL. In addition to explicitly supplied Known pages, it now performs a small bounded same-origin discovery pass over real page route hints such as links, form actions and simple root-relative routes found in the page source.
+## Source-aware failed-test analysis
 
-For this demo, the login page contains a real `/feedback` redirect hint. Therefore `/feedback` can still be discovered even when the **Known pages (optional)** box is blank.
+A project may have one or more GitHub source repositories in PostgreSQL mode. When QA selects a repository for a run, failed `APPLICATION_DEFECT` scenarios can use bounded source evidence during the optional AI analysis stage.
 
-This remains deliberately limited static discovery. It is not intended to replace the future browser-driven discovery agent for real React/Next/Vue/SPA applications.
+The source analyzer:
 
-Credentials are kept in the in-memory session and injected into the browser automation runtime at execution time. Their values are **not included in the Qwen prompt**. Generated automation reads `TEST_USERNAME` and `TEST_PASSWORD` from the secure runtime environment.
+1. reads the configured repository/branch server-side;
+2. limits inspection to supported source-code extensions;
+3. derives search terms from the approved test and observed failure;
+4. scores likely source files;
+5. reads only bounded candidate files/snippets;
+6. supplies those bounded snippets to the AI remediation analyst;
+7. stores the resulting source context with the defect analysis.
 
-## Review and edit test cases
+The AI output distinguishes:
 
-Qwen proposes the initial test set, but the tester can still control the final execution set before automation code is generated. A tester can:
+- `BLACK_BOX` — no source-grounded file evidence;
+- `SOURCE_SUGGESTED` — repository candidate files were found but evidence is not strong enough to call the location verified;
+- `SOURCE_VERIFIED` — the named candidate/line area came from supplied repository snippets relevant to the failure.
 
-- include or exclude generated cases;
-- edit a generated case;
-- delete a case;
-- add a human-authored case;
-- start a new case from Functional, Validation, Boundary, Negative or Blank templates.
+`SOURCE_VERIFIED` still does **not** mean an AI patch has been applied or proven. The developer reviews the suggestion, changes the application, and QA re-runs the original approved test.
 
-The add/edit dialog explains the purpose of Functional, Positive, Negative, Boundary and Custom test types and provides starter preconditions, steps and expected results. Automation code is generated only from the final reviewed set.
+Private repositories require a server-side `GITHUB_SOURCE_TOKEN`. The token is never exposed to the browser. Repository code snippets used for source-aware analysis are intentionally sent to the configured AI provider, so enable this mode only for repositories whose code is permitted to be processed by that provider.
 
-## Real Qwen only
+## Configuration
 
-This branch deliberately removes the old hard-coded mock generators. Configure Alibaba Cloud Model Studio in your local `.env`:
+Copy `.env.example` to `.env`.
+
+### Session-only / no database
+
+This is the default development mode:
 
 ```env
-QWEN_API_KEY=your-new-key
-QWEN_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1
-QWEN_MODEL=qwen3.7-flash
+DATABASE_ENABLED=false
+# DATABASE_URL may be absent or may contain a placeholder; it is ignored while disabled.
+DATABASE_REQUIRED=false
+AUTH_REQUIRED=false
 ```
 
-Never commit `.env`. It is already ignored by Git.
-
-## Install
-
-From the repository root:
+Start normally:
 
 ```bash
 npm install
+npm start
 ```
 
-Install the dedicated browser automation runtime:
+No database migration is required for this mode.
+
+### PostgreSQL mode
+
+Create a PostgreSQL database and configure:
+
+```env
+DATABASE_ENABLED=true
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/ai_testpilot
+DATABASE_REQUIRED=true
+DATABASE_SSL=false
+AUTH_REQUIRED=true
+JWT_SECRET=replace-with-a-long-random-production-secret
+GITHUB_SOURCE_TOKEN=
+```
+
+Then install dependencies and migrate:
+
+```bash
+npm install
+npm run db:migrate
+```
+
+Install/verify the dedicated Cypress runtime as well:
 
 ```bash
 cd automation-system
@@ -124,119 +148,149 @@ npm run engine:verify
 cd ..
 ```
 
-## Run
+Start the platform and demo target:
 
 ```bash
 npm start
 ```
-
-This starts:
 
 ```text
 Demo target app: http://localhost:4000
 AI TestPilot:    http://localhost:5000
 ```
 
-## Suggested story
+On a fresh PostgreSQL database, enter the intended first manager email/password in the platform sign-in card and choose **Bootstrap first manager**. Bootstrap is disabled once the first user exists.
+
+The manager can then create `DEV`, `QA`, or additional `MANAGER` users. The manager can also create a project and attach a GitHub repository from **Platform setup**. QA can select that project/repository before generating a run.
+
+## Persistence-mode regression
+
+Run:
+
+```bash
+npm run test:persistence-modes
+```
+
+The smoke test verifies that session-only mode remains fully database-disabled even if a `DATABASE_URL` is present, that the in-memory session store remains available, and that PostgreSQL persistence is enabled only when `DATABASE_ENABLED=true` and a connection string is configured. It deliberately does not open a real PostgreSQL connection; database connectivity/migrations remain a separate integration concern.
+
+## Demo application
+
+The demo target contains:
+
+- `/` — login page;
+- `/feedback` — customer feedback form.
+
+Demo application credentials:
 
 ```text
-As a customer, I should be able to log in with valid credentials and submit feedback
+Username: admin
+Password: admin123
+```
+
+The target intentionally contains two defects for demonstration:
+
+- age `17` is incorrectly accepted although the discovered minimum is `18`;
+- website value `abc` is incorrectly accepted although a supplied website must be a valid URL.
+
+The normal five-case demonstration therefore has three passing checks and two real application-defect detections. Failed tests remain failed until the application is corrected and the original test passes on re-run.
+
+## Suggested business story
+
+```text
+As a customer, I should be able to log in with valid credentials and submit feedback.
 Username and password are required. The feedback form must validate required fields,
 email format, age boundaries, website URL format and show a confirmation after
 successful submission.
 ```
 
-Use these page settings in the UI:
+## Deterministic automation contract
 
-```text
-Target URL:             http://localhost:4000/
-Known pages (optional): /feedback   # may also be left blank in this demo
-Username:               admin
-Password:               admin123
-```
+AI proposes/revises test cases, but browser execution is deterministic. Approved tests must pass the readiness compiler before execution. The runtime does not ask AI to write arbitrary executable code during the run.
 
-Click **Generate AI Test Cases**, review or modify the generated cases, then click **Run Approved Tests**. A real Chrome window opens automatically. The positive and validation cases now visibly continue onto the feedback form rather than stopping after login.
+`server/services/scriptValidator.js` blocks unsafe generated/runtime patterns such as `child_process`, `fs`, `eval`, `Function`, raw environment-secret access and unsupported arbitrary network modules.
 
-Each approved case is executed independently so every failed case can have its own video and failure screenshot.
+The current browser runtime remains **Cypress**. Do not migrate this branch to Playwright unless the branch strategy is explicitly changed.
 
-## Important implementation details
+## Evidence and analytics
 
-### Page discovery
+Failed cases can retain screenshot/video evidence when enabled. The HTML analytics report distinguishes automation readiness from execution outcome and includes optional AI failure analysis, developer fix guidance, and source-evidence level/candidate files when available.
 
-`server/services/pageDiscovery.js` inventories actual inputs, buttons, links, `data-testid` values, ids, names, constraints, dropdown options and nearby validation elements. It also performs a bounded same-origin pass over observed route hints so the current demo can find `/feedback` from the starting login page even without a manual Known pages entry.
+In PostgreSQL mode, run/result/defect records are normalized into PostgreSQL for later reporting. In session-only mode, current-session results and generated reports remain available in memory/artifacts but are not durable across backend restarts.
 
-### AI generation
-
-`server/services/qwenClient.js` contains three prompts:
-
-- Test Analyst — story + discovered pages → structured test cases;
-- Automation Engineer — approved test case + discovered pages → executable JavaScript automation;
-- Failure Analyst — runtime error + expected behaviour → business-readable classification.
-
-For the current demo target only, a calibration layer pins the five reviewed cases to the predictable 3-pass / 2-defect-detection shape described above after the relevant real controls have been discovered.
-
-### Generated-code safety
-
-`server/services/scriptValidator.js` checks syntax, structure and denied patterns before execution. Generated specs cannot use `child_process`, `fs`, `eval`, `Function`, raw `process.env`, network modules or numeric fixed waits.
-
-### Visible execution
-
-`server/services/testRunner.js` launches the current browser automation engine using Chrome and headed mode by default. Configure locally if needed:
-
-```env
-AUTOMATION_BROWSER=chrome
-AUTOMATION_HEADED=true
-AUTOMATION_STEP_DELAY_MS=350
-AUTOMATION_VIDEO=true
-AUTOMATION_SCREENSHOT_ON_FAILURE=true
-```
-
-### Duration
-
-The runner records duration per independent case. It first uses attempt-level timing when provided by the runtime and then falls back through other available test/spec timing fields. This keeps the Duration value populated when the engine exposes timing at a different level.
-
-### Evidence
-
-Each approved test case runs as an independent spec. Failed cases therefore receive dedicated evidence when available:
-
-```text
-TC004 FAIL
-├── Video
-└── Screenshot
-
-TC005 FAIL
-├── Video
-└── Screenshot
-```
-
-### Analytics
-
-`server/services/reportGenerator.js` builds a standalone HTML analytics page after the run. It includes totals, pass/fail rate, test-level duration, per-failure evidence links and Qwen failure analysis. The HTML is stored only in the current in-memory session and served from `/api/reports/:sessionId`.
-
-## Production direction: Playwright
-
-The intended production architecture is to use **Playwright for both browser discovery and test execution**. In that model, the user should normally provide only the starting URL, credentials and business story. A bounded Playwright discovery agent can navigate the real application, observe authenticated routes and controls, build the relevant journey, and remove the need for manually supplied Known pages in most cases.
-
-Known pages can remain as an optional advanced hint or override for special routes that automated discovery cannot reach reliably.
-
-## Project layout
+## Current project layout
 
 ```text
 automation-intelligence/
-├── automation-system/          Browser automation runtime, generated specs and evidence
-├── testpilot-ui/               AI TestPilot browser UI
-├── demo-app/                   Login + feedback target application
+├── automation-system/             Cypress runtime + evidence
+├── demo-app/                      Demo login/feedback target
+├── testpilot-ui/
+│   ├── platform-ui.js             Login, role/project/repository setup
+│   └── results-analysis.js        AI + source-aware developer guidance
 └── server/
-    ├── data/sessionStore.js    In-memory run state
-    ├── routes/chat.js          Story → AI → automation orchestration
+    ├── db/
+    │   ├── 001_platform.sql
+    │   ├── index.js
+    │   └── migrate.js
+    ├── data/sessionStore.js
+    ├── middleware/sessionPersistence.js
+    ├── routes/
+    │   ├── auth.js
+    │   ├── projects.js
+    │   ├── sessionContext.js
+    │   └── run.js
     └── services/
-        ├── pageDiscovery.js
-        ├── qwenClient.js
-        ├── reportGenerator.js
-        ├── scriptValidator.js
-        └── testRunner.js
+        ├── authService.js
+        ├── persistenceService.js
+        ├── sourceAwareService.js
+        ├── failureResolutionAiService.js
+        └── requestContext.js
 ```
 
-## Security note
+### Continuous improvement and automatic rollback (2026-10-27)
 
-This is a controlled demo, not a production remote-browser service. Before allowing arbitrary external targets, add a target-domain allowlist, authentication/authorization for AI TestPilot itself, network isolation, secret management and stronger sandboxing for generated automation.
+- **Verified learning retrieval:** browser-verified, human-confirmed repairs are matched against future scenarios by normalized intent and scope, not the original TC number; the replacement element must still exist in current rendered discovery. Guidance stays advisory and never alters approved expectations without review.
+- **Cross-test impact graph:** indexes both pre-fix and post-fix dependencies, including changed selectors and transitive page/form/field connections. Impacted tests outside the previous execution baseline must first establish a passing baseline. The actual verification scope includes the entire prior execution suite.
+- **Automatic rollback:** a complete isolated Cypress run that demonstrates failed tests restores the previous test contract as an unapproved draft, removes approval seals, invalidates learned memory, and writes a versioned audit event in PostgreSQL mode. Browser startup failures, incomplete results and timeouts instead reject validation without claiming the fix caused a regression.
+- **Cross-run memory:** session-only mode keeps verified hints in memory across reset under the same session; PostgreSQL stores verified patterns by project and target origin. Rolling back a successful repair revokes its memory and changes its recorded event outcome to `ROLLED_BACK`.
+- **Execution isolation:** an exclusive server-side lease prevents regular Cypress executions from overlapping isolated regression execution; the latter writes separate result/spec paths.
+- **Automated test suites:** `npm run test:repair-learning` runs contract, retrieval, impact, auto-rollback HTTP, and browser lease tests without requiring a real target server. A real browser + database smoke check remains necessary before production deployment.
+
+## Repair learning & regression protection
+
+The canonical test-case repair workbench now enforces **validate before learn**:
+
+1. AI regeneration, an AI-assisted rewrite, or a manual script edit creates a versioned candidate and revokes the prior execution approval.
+2. The dependency graph links test cases by element references, rendered selectors, forms, pages, routes and behavior rules; the UI shows related cases.
+3. Human confirmation is required before the isolated **Run Regression Gate** action. Cypress executes the repaired candidate and **every test from the previous completed execution scope**, including unrelated regression checks, in a separate spec/result namespace.
+4. Promotion fails closed when any expected case is missing, duplicated, skipped, failed, or the Cypress engine fails. Earlier passing test cases must remain passing. Application failures must not be disguised by changing the approved business assertion.
+5. A real successful regression produces a version/hash-scoped validation record. Only that record unblocks the next explicit execution approval and becomes eligible for the learning memory.
+6. **Restore Previous Version** returns the earlier contract as an unapproved, unconfirmed draft. No prior approval seal is restored. A fresh review and validation are mandatory.
+
+Session-only mode keeps learning memory for the current process and across reset within the same session ID. PostgreSQL mode additionally stores project/target-origin-scoped verified repair patterns and event history in `repair_learning_events`; re-run `npm run db:migrate` when upgrading an existing database. Stored patterns are **advisory**, and must match current rendered discovery before they may influence subsequent AI-assisted repairs. TestNexus never silently rewrites expected business behavior or upgrades the underlying AI model.
+
+The regression gate intentionally needs a known healthy prior suite as a baseline. If there are several tests and no baseline, execute the existing confirmed tests first; a first single-case suite can establish its own baseline. Runs should target a **nonproduction test environment** because browser test flows can modify application data. The gate uses the same configured Cypress binary/browser as normal execution and blocks concurrent runs.
+
+### Validation
+
+```bash
+npm run test:repair-learning
+npm run test:repair-workbench-contract
+npm run test:repair-route-integration
+npm run test:capabilities
+```
+
+The first three commands are also included in the GitHub Actions workflow `.github/workflows/repair-learning.yml` on `live-browser-streaming`. Those smoke tests exercise policy and route contracts; they do not substitute for a real Cypress regression against a running target application with known passing and failing cases.
+
+## Production security notes
+
+For production:
+
+- set `DATABASE_ENABLED=true`, `DATABASE_REQUIRED=true` and `AUTH_REQUIRED=true`;
+- use a strong externally managed `JWT_SECRET`;
+- put PostgreSQL and API secrets in a secret manager rather than source control;
+- use a least-privilege GitHub token with read-only repository-content access;
+- use HTTPS;
+- restrict target domains / outbound network access;
+- define retention/redaction rules for source snippets persisted with defect analysis;
+- keep source-aware AI disabled for code that is not approved for the configured AI provider;
+- treat AI remediation as advisory: no automatic defect closure or source modification from analysis output.
