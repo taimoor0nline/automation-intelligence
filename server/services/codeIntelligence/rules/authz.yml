@@ -1,0 +1,106 @@
+# TestNexus rules: missing or weak authorization / authentication checks (sir 2.3 "Missing or weak authorization
+# checks", "Insecure authentication implementation"). Part of the SAST check. Basic rules for the common mistakes in
+# Express, Flask / Django, Laravel, Spring and ASP.NET Core. Limited: a code scan cannot know every access rule of an
+# application, so these find the clear cases only.
+rules:
+  # ---------- Admin routes with no access check ----------
+  - id: express-admin-route-without-auth
+    languages: [regex]
+    paths: { include: ["*.js", "*.mjs", "*.cjs", "*.ts"] }
+    severity: WARNING
+    message: This admin route goes straight to its handler, with no login or role check (middleware) in between, so anyone who knows the address may use it. Add an authentication and role check, e.g. app.delete('/admin/…', requireAuth, requireRole('ADMIN'), handler), or check it inside the handler.
+    pattern-regex: (?i)\b(?:app|router)\.(?:get|post|put|patch|delete|all)\(\s*['"`]/(?:api/)?(?:admin|internal|manage|management)\b[^'"`]*['"`]\s*,\s*(?:async\s+)?(?:function\b|\(\s*req\b|req\s*=>)
+    metadata: { cwe: "CWE-862: Missing Authorization", confidence: MEDIUM, category: security }
+
+  - id: flask-admin-route-without-auth
+    languages: [python]
+    severity: WARNING
+    message: This admin route has no login or role decorator (e.g. @login_required, @roles_required), so anyone who knows the address may use it. Add an access check decorator, or check the user's role inside the function.
+    patterns:
+      - pattern: |
+          @$APP.route($PATH, ...)
+          def $F(...):
+              ...
+      - pattern-not: |
+          @$APP.route($PATH, ...)
+          @$CHECK
+          def $F(...):
+              ...
+      - pattern-not: |
+          @$APP.route($PATH, ...)
+          @$CHECK(...)
+          def $F(...):
+              ...
+      - metavariable-regex:
+          metavariable: $PATH
+          regex: (?i)^["']/(api/)?(admin|internal|manage|management)\b
+    metadata: { cwe: "CWE-862: Missing Authorization", confidence: MEDIUM, category: security }
+
+  - id: laravel-admin-route-without-middleware
+    languages: [regex]
+    paths: { include: ["*.php"] }
+    severity: WARNING
+    message: This admin route has no middleware (e.g. ->middleware('auth') or a role / permission check), so anyone who knows the address may use it. Put it in a protected route group or add the middleware.
+    pattern-regex: (?i)Route::(?:get|post|put|patch|delete|any|match)\(\s*['"]/?(?:admin|internal|manage)\b(?![^;]*middleware)[^;]*;
+    metadata: { cwe: "CWE-862: Missing Authorization", confidence: LOW, category: security }
+
+  - id: spring-admin-permit-all
+    languages: [regex]
+    paths: { include: ["*.java", "*.kt"] }
+    severity: ERROR
+    message: The admin area is opened to everyone (permitAll). Use hasRole("ADMIN") / authenticated() for these addresses.
+    pattern-regex: (?i)(?:antMatchers|requestMatchers|mvcMatchers)\(\s*"[^"]*/admin[^"]*"[^)]*\)\s*\.permitAll\(\)
+    metadata: { cwe: "CWE-862: Missing Authorization", confidence: HIGH, category: security }
+
+  - id: aspnet-admin-allow-anonymous
+    languages: [regex]
+    paths: { include: ["*.cs"] }
+    severity: ERROR
+    message: An admin controller or action is marked [AllowAnonymous], so it can be used without logging in. Remove it and use [Authorize(Roles = "Admin")].
+    pattern-regex: (?is)\[AllowAnonymous\][^{;]{0,300}?(?:class\s+\w*Admin\w*Controller|Admin\w*\s*\()
+    metadata: { cwe: "CWE-862: Missing Authorization", confidence: HIGH, category: security }
+
+  # ---------- Trusting the user's own role ----------
+  - id: role-from-request
+    languages: [regex]
+    paths: { include: ["*.js", "*.mjs", "*.cjs", "*.ts", "*.py", "*.php"] }
+    severity: ERROR
+    message: The access decision uses a role / admin flag sent by the user (request body, query, header or cookie). Anyone can change it in their own request and become admin. Read the role from the logged-in user's record or a verified token on the server instead.
+    pattern-either:
+      - pattern-regex: (?i)\b(?:if|&&|\|\|)\s*\(?\s*!?\s*req\.(?:body|query|params|headers|cookies)\.(?:is_?admin|admin|role|user_?role|is_?superuser|permissions?)\b
+      - pattern-regex: (?i)\bif\b[^\n]*request\.(?:args|form|json|headers|cookies|values)(?:\.get\(|\[)\s*['"](?:is_?admin|admin|role|user_?role|is_?superuser)['"]
+      - pattern-regex: (?i)\bif\b[^\n]*\$_(?:GET|POST|REQUEST|COOKIE)\[\s*['"](?:is_?admin|admin|role|user_?role)['"]\s*\]
+    metadata: { cwe: "CWE-639: Authorization Bypass Through User-Controlled Key", confidence: MEDIUM, category: security }
+
+  # ---------- Login tokens that are not verified ----------
+  - id: jwt-decode-without-verify
+    languages: [regex]
+    paths: { include: ["*.js", "*.mjs", "*.cjs", "*.ts"] }
+    severity: ERROR
+    message: jwt.decode() only reads the token; it does not check its signature, so a user can make their own token. Use jwt.verify(token, secret) with a fixed algorithm list before trusting it.
+    pattern-regex: \bjwt\.decode\(\s*[\w.]*(?:token|authorization|jwt|bearer)[\w.]*\s*[,)]
+    metadata: { cwe: "CWE-347: Improper Verification of Cryptographic Signature", confidence: MEDIUM, category: security }
+
+  - id: jwt-signature-check-off
+    languages: [regex]
+    paths: { include: ["*.js", "*.mjs", "*.cjs", "*.ts", "*.py", "*.java", "*.cs", "*.php", "*.go"] }
+    severity: ERROR
+    message: The token's signature check is turned off (verify off, or the "none" algorithm), so anyone can make a valid-looking login token. Always verify the signature with a fixed, strong algorithm.
+    pattern-either:
+      - pattern-regex: (?i)["']?verify_signature["']?\s*:\s*False
+      - pattern-regex: (?i)\bverify\s*=\s*False\b[^\n]*\b(?:jwt|token)
+      - pattern-regex: (?i)\b(?:jwt|token)[^\n]*\bverify\s*=\s*False\b
+      - pattern-regex: (?i)algorithms?\s*[:=]\s*\[?\s*["']none["']
+      - pattern-regex: (?i)ValidateIssuerSigningKey\s*=\s*false|RequireSignedTokens\s*=\s*false
+    metadata: { cwe: "CWE-347: Improper Verification of Cryptographic Signature", confidence: HIGH, category: security }
+
+  # ---------- CSRF protection turned off ----------
+  - id: django-csrf-exempt
+    languages: [python]
+    severity: WARNING
+    message: CSRF protection is turned off for this view (@csrf_exempt). Another website can make the logged-in user's browser send this request. Remove @csrf_exempt, or use token-based authentication for this endpoint.
+    pattern: |
+      @csrf_exempt
+      def $F(...):
+          ...
+    metadata: { cwe: "CWE-352: Cross-Site Request Forgery (CSRF)", confidence: HIGH, category: security }

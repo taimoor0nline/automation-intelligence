@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TestNexus | Project Workspace</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="/workspace.css?v=20261209g" rel="stylesheet">
+<link href="/forms-alignment.css" rel="stylesheet">
+<style id="tnReportCss">
+/* Run details page */
+.tn-run-page-kpis{grid-template-columns:repeat(4,minmax(0,1fr));padding:0 18px 18px}
+#runPageTitle .tn-result{margin-left:8px;vertical-align:middle;font-size:12px}
+.tn-run-filter{width:170px!important;align-self:center;height:36px}
+.tn-run-results td:first-child{max-width:520px}
+.tn-run-error{margin-top:6px}
+.tn-run-error summary{cursor:pointer;font-size:12px;font-weight:600;color:#b91c1c}
+.tn-run-error pre{margin:6px 0 0;padding:10px;max-height:220px;overflow:auto;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;font-size:11.5px;white-space:pre-wrap;color:#7f1d1d}
+.tn-evidence-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;padding:18px}
+.tn-shot-card{display:flex;flex-direction:column;padding:0;border:1px solid #e2e8f0;border-radius:12px;background:#fff;overflow:hidden;text-align:left;cursor:pointer;transition:box-shadow .15s,transform .15s,border-color .15s}
+.tn-shot-card:hover,.tn-shot-card:focus-visible{border-color:#93b0ff;box-shadow:0 8px 20px rgba(15,23,42,.1);transform:translateY(-2px);outline:0}
+.tn-shot-thumb{display:grid;place-items:center;height:150px;background:#f1f5f9;border-bottom:1px solid #e2e8f0;overflow:hidden}
+.tn-shot-thumb img{width:100%;height:100%;object-fit:cover;object-position:top}
+.tn-shot-info{display:flex;flex-direction:column;gap:6px;padding:10px 12px}
+.tn-shot-info>span:first-child{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tn-shot-title{font-size:12.5px;color:#334155;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tn-shot-viewer{width:min(1100px,calc(100vw - 32px))}
+.tn-shot-body{position:relative;display:flex;align-items:center;gap:10px;background:#0f172a!important;min-height:300px}
+.tn-shot-stage{flex:1;display:flex;justify-content:center;align-items:center;min-height:280px;color:#cbd5e1}
+.tn-shot-viewer{max-height:calc(100vh - 32px)!important}
+.tn-shot-viewer .tn-shot-body{overflow:hidden}
+.tn-shot-stage img,.tn-shot-stage video{max-width:100%!important;max-height:calc(100vh - 230px)!important;object-fit:contain;border-radius:6px;box-shadow:none!important}
+.tn-shot-nav{flex:0 0 40px;height:40px;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:26px;line-height:1;cursor:pointer}
+.tn-shot-nav:hover{background:rgba(255,255,255,.28)}
+.tn-shot-error{margin:0;padding:10px 20px 14px;background:#fef2f2;color:#7f1d1d;font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;max-height:120px;overflow:auto;border-top:1px solid #fecaca}
+.tn-report-actions{display:flex;gap:8px;flex-wrap:wrap;padding:16px 18px 6px}
+.tn-pdf-viewer{width:min(1000px,calc(100vw - 32px));max-height:calc(100vh - 32px)!important}
+.tn-pdf-body{padding:0!important;background:#525659!important;height:calc(100vh - 140px);display:flex;align-items:center;justify-content:center;color:#e2e8f0}
+.tn-pdf-body iframe{width:100%;height:100%;border:0}
+.tn-pdf-render{position:fixed;left:-10000px;top:0;width:794px;background:#fff}
+.tn-report-doc.tn-pdf{margin:0;padding:0 2px;border:0;background:#fff}
+.tn-report-doc.tn-pdf .tn-report-failure pre{font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.5;word-break:normal;overflow-wrap:break-word}
+#runReportNote{padding:0 18px}
+.tn-run-report .tn-report-doc{margin:12px 18px 18px;padding:24px;border:1px solid #e2e8f0;border-radius:12px;background:#fff}
+.tn-report-doc .tn-report-title{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-bottom:12px;border-bottom:2px solid #0f1f5c}
+.tn-report-doc .tn-report-eyebrow{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#3158ea}
+.tn-report-doc h3{margin:4px 0 0;font-size:20px;font-weight:700}
+.tn-report-doc h4{margin:22px 0 8px;font-size:14px;font-weight:700;color:#0f1f5c}
+.tn-report-doc .tn-report-facts{margin-top:12px;border-collapse:collapse;font-size:13px}
+.tn-report-doc .tn-report-facts th{padding:3px 18px 3px 0;color:#64748b;font-weight:500;text-align:left;white-space:nowrap}
+.tn-report-doc .tn-report-facts td{padding:3px 0}
+.tn-report-doc .tn-report-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+.tn-report-doc .tn-report-stats div{padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px;border-top:3px solid #3158ea}
+.tn-report-doc .tn-report-stats div.ok{border-top-color:#16a34a}.tn-report-doc .tn-report-stats div.bad{border-top-color:#dc2626}
+.tn-report-doc .tn-report-stats b{display:block;font-size:20px}.tn-report-doc .tn-report-stats span{font-size:12px;color:#64748b}
+.tn-report-doc .tn-report-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.tn-report-doc .tn-report-table th{padding:7px 8px;background:#f1f5f9;text-align:left;font-weight:600;color:#334155}
+.tn-report-doc .tn-report-table td{padding:7px 8px;border-bottom:1px solid #eef1f6;vertical-align:top}
+.tn-report-doc td.ok{color:#15803d;font-weight:600}.tn-report-doc td.bad{color:#b91c1c;font-weight:600}
+.tn-report-doc .tn-report-failure{display:grid;grid-template-columns:1fr 260px;gap:14px;padding:12px;margin-bottom:10px;border:1px solid #fecaca;border-left:4px solid #dc2626;border-radius:10px;page-break-inside:avoid}
+.tn-report-doc .tn-report-failure pre{margin:6px 0 0;font-size:11.5px;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;color:#7f1d1d}
+.tn-report-doc .tn-report-failure img{width:100%;border:1px solid #e2e8f0;border-radius:6px}
+.tn-report-doc .tn-report-foot{margin-top:18px;font-size:11.5px;color:#64748b}
+.tn-report-doc .tn-report-note{margin:6px 0;font-size:12.5px;color:#334155}
+.tn-report-doc .tn-report-small{font-size:11px;color:#64748b;word-break:break-all}
+.tn-report-doc .tn-result{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.tn-report-doc .tn-result.pass{background:#dcfce7;color:#15803d}.tn-report-doc .tn-result.fail{background:#fee2e2;color:#b91c1c}
+</style>
+</head>
+<body>
+<header class="tn-top">
+ <div class="container-fluid px-4 py-3 d-flex align-items-center gap-3 flex-wrap">
+  <a href="/workspace.html" class="d-flex align-items-center gap-2 text-decoration-none me-2"><span class="tn-logo">TN</span><span class="tn-brand">TestNexus<small>Project intelligence workspace</small></span></a>
+  <nav class="nav nav-pills flex-grow-1" aria-label="Main navigation">
+   <button class="nav-link active" data-view="overview">Home</button>
+   <button class="nav-link" data-view="projects">Projects</button>
+   <button class="nav-link" data-view="users" id="navUsers" hidden>Administration</button>
+   <button class="nav-link" data-view="teams" id="navTeams" hidden>Teams</button>
+  </nav>
+  <select id="projectPicker" aria-label="Current project" hidden></select>
+  <span id="currentUser"></span>
+ </div>
+</header>
+<div class="tn-container">
+ <div id="notice" class="alert alert-warning d-none" role="alert" aria-live="polite"></div><div id="workspaceLoading" class="tn-note mb-3 d-none" role="status" aria-live="polite">Loading project workspace…</div>
+ <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-4">
+  <div><div class="tn-eyebrow" id="breadcrumb">PROJECT WORKSPACE</div><h1 class="tn-title" id="pageTitle">Project overview</h1><div class="tn-muted" id="pageSubtitle">Scope, documents, stories, assignments and execution evidence</div></div>
+  <div class="tn-page-actions"><button type="button" data-start-project class="btn btn-primary tn-btn">Start Testing</button></div>
+ </div>
+ <div id="projectDetailTabs" class="tn-detail-tabs d-none mb-3" role="tablist" aria-label="Project detail sections">
+  <button type="button" role="tab" data-view="details" aria-controls="view-details">Context & scope</button>
+  <button type="button" role="tab" data-view="stories" aria-controls="view-stories">Stories</button>
+  <button type="button" role="tab" data-view="inventory" aria-controls="view-inventory">Test cases</button><button type="button" role="tab" data-view="audit" aria-controls="view-audit">Audit</button><button type="button" role="tab" data-view="learning" aria-controls="view-learning">AI learning</button>
+  <button type="button" role="tab" data-view="executions" aria-controls="view-reports">Runs & reports</button>
+  <button type="button" role="tab" data-view="tasks" aria-controls="view-tasks">Tasks</button>
+  <button type="button" role="tab" data-view="team" aria-controls="view-team">Team</button>
+  <button type="button" role="tab" data-view="attachments" aria-controls="view-attachments">Attachments</button>
+  <button type="button" role="tab" data-view="environments" aria-controls="view-environments">Environments</button>
+  <button type="button" role="tab" data-view="source" aria-controls="view-source">Source code</button>
+  <button type="button" role="tab" data-view="jira" aria-controls="view-jira">Jira</button>
+  <button type="button" role="tab" data-view="scans" aria-controls="view-scans">Code scans</button>
+  <button type="button" role="tab" data-view="security" aria-controls="view-security">Security tests</button>
+  <button type="button" role="tab" data-view="a11y" aria-controls="view-a11y">Accessibility</button>
+ </div>
+ <section id="view-overview" class="tn-view active">
+  <div class="tn-kpis tn-kpis-5" id="homeKpis" aria-live="polite"></div>
+  <div class="tn-home-head"><h2>Your projects <span id="homeProjectsCount" class="tn-badge-counter">0</span></h2></div>
+  <div class="tn-home-toolbar"><label class="tn-search tn-home-search"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="homeSearch" class="form-control" placeholder="Search projects by name, reference or manager" aria-label="Search projects"></label><a href="/workspace.html#projects" class="tn-home-viewall" data-go="projects">View all projects</a></div>
+  <div id="homeProjects" class="tn-home-grid"></div>
+ </section>
+ <section id="view-users" class="tn-view">
+  <div class="tn-card"><div class="tn-card-head"><div><h2>Users</h2><div class="tn-muted">Sign-in accounts for TestNexus. Add people to a project from that project's Team tab.</div></div><div class="tn-head-actions"><button type="button" class="btn btn-outline-primary tn-btn" data-bs-toggle="modal" data-bs-target="#newUserModal">+ New user</button></div></div>
+   <div class="tn-status-switch tn-users-switch" role="radiogroup" aria-label="Show users"><button type="button" role="radio" data-user-filter="active" aria-checked="true">Active <span id="userCountActive">0</span></button><button type="button" role="radio" data-user-filter="all" aria-checked="false">All <span id="userCountAll">0</span></button><button type="button" role="radio" data-user-filter="inactive" aria-checked="false">Inactive <span id="userCountInactive">0</span></button></div>
+   <div class="tn-scroll"><table class="table tn-table"><thead><tr><th>User</th><th>Platform role</th><th>Status</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="usersBody"></tbody></table></div></div>
+ </section>
+ <section id="view-details" class="tn-view" role="tabpanel">
+  <div id="overviewHealth" class="tn-health-strip d-none" aria-live="polite"></div>
+  <div class="tn-kpis">
+   <div class="tn-kpi"><div class="tn-kpi-label"><span class="tn-kpi-icon tn-kpi-green" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>Pass rate</div><b id="statRate">—</b></div>
+   <div class="tn-kpi"><div class="tn-kpi-label"><span class="tn-kpi-icon tn-kpi-blue" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>Stories</div><b id="statStories">—</b></div>
+   <div class="tn-kpi"><div class="tn-kpi-label"><span class="tn-kpi-icon tn-kpi-violet" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20"/></svg></span>Test runs</div><b id="statRuns">—</b></div>
+   <div class="tn-kpi"><div class="tn-kpi-label"><span class="tn-kpi-icon tn-kpi-orange" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="13" y2="13"/></svg></span>Active tasks</div><b id="statTasks">—</b></div>
+   <div class="tn-kpi"><div class="tn-kpi-label"><span class="tn-kpi-icon tn-kpi-amber" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.5 15a9 9 0 1 0 2.1-9.4L1 10"/></svg></span>Ready for retest</div><b id="statRetest">—</b></div>
+   <div class="tn-kpi"><div class="tn-kpi-label"><span class="tn-kpi-icon tn-kpi-slate" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>Documents</div><b id="statDocs">—</b></div>
+  </div>
+  <div class="tn-card tn-start-card" id="projectStartCard"><span class="tn-start-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20"/></svg></span><div class="tn-start-copy"><h2>Start testing this project</h2><span class="tn-muted">Opens the test page with this project's URL, environment and story filled in.</span></div><label class="tn-start-field">Environment<select id="startEnvironment" class="form-select"></select></label><div class="tn-start-field"><span id="storyBoxLabel">Story</span><button type="button" class="tn-pick-box" id="storyBox" aria-haspopup="dialog" aria-labelledby="storyBoxLabel storyBoxText"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span id="storyBoxText">Whole project scope</span></button><select id="startStory" hidden aria-hidden="true" tabindex="-1"><option value="">Whole project scope</option></select></div><button type="button" id="startProjectTesting" class="btn btn-primary tn-btn" data-start-project>Start Testing</button></div>
+  <div class="tn-details-grid">
+   <div class="tn-details-main">
+   <div class="tn-card"><div class="tn-card-head"><div><h2>Scope &amp; requirements</h2><span class="d-none" id="profileName"></span><span class="d-none" id="profileReference"></span></div><button id="editProfile" class="btn btn-outline-secondary tn-btn">Edit project details</button></div>
+    <div class="tn-card-body tn-scope-grid" id="profileScopeGrid">
+     <div><div id="profileScope" class="tn-info">—</div></div>
+     <div><div id="profileAcceptance" class="tn-info">—</div></div>
+     <div class="tn-scope-full"><div class="tn-info-label">Business rules</div><div id="profileRules" class="tn-info">—</div></div>
+    </div>
+    <div class="tn-card-body tn-empty-state d-none" id="profileScopeEmpty"><strong>No scope added yet</strong><span class="tn-muted">Add objectives, what is in and out of scope, and acceptance criteria. The AI uses them to write better test cases.</span><button type="button" id="addScope" class="btn btn-outline-primary tn-btn">+ Add scope</button></div>
+   </div>
+   <div class="tn-card"><div class="tn-card-head"><h2>Recent runs</h2><button type="button" class="tn-card-link" data-view="executions">View all</button></div><div class="tn-card-body" id="detailRecentRuns"><div class="tn-muted">—</div></div></div>
+   </div>
+   <div class="tn-details-side">
+    <div class="tn-card"><div class="tn-card-head"><h2>Project information</h2></div><div class="tn-card-body" id="profileMeta">—</div></div>
+    <div class="tn-card"><div class="tn-card-head"><h2>Environments</h2><a id="detailEnvManage" class="tn-card-link" href="/environment-config.html">Manage</a></div><div class="tn-card-body" id="detailEnvironments"><div class="tn-muted">—</div></div></div>
+    <div class="tn-card"><div class="tn-card-head"><h2>Team</h2><button type="button" class="tn-card-link" data-view="team">Manage</button></div><div class="tn-card-body" id="detailTeam"><div class="tn-muted">—</div></div></div>
+   </div>
+  </div>
+  <div class="d-none"><div id="environmentList"></div><form id="environmentForm"><div class="row g-2"><div class="col-5"><input class="form-control" name="name" placeholder="QA" required aria-label="Environment name"></div><div class="col-7"><input class="form-control" name="baseUrl" placeholder="https://app.example.com" type="url" required aria-label="Environment URL"></div></div>
+     <div class="d-flex gap-2 align-items-center mt-2"><select class="form-select" name="stageType" aria-label="Environment type"><option>QA</option><option>DEV</option><option>STAGING</option><option>UAT</option><option>PRODUCTION</option></select><label class="tn-muted text-nowrap"><input name="isDefault" type="checkbox" aria-label="Default project environment"> Default</label><button class="btn btn-outline-secondary tn-btn" type="submit">Add</button></div></form><div id="workflowStatus"></div><form id="workflowForm" class="row g-3 align-items-end">
+    <div class="col-lg-4"><label class="d-flex align-items-center gap-2"><input type="checkbox" name="autoCreateFailedTasks" aria-label="Automatically create tasks for failed tests"> Auto-create tasks for failed tests</label><div class="tn-muted mt-1">Deduplicate active failures per project + session + case</div></div>
+    <div class="col-lg-4"><label class="d-flex align-items-center gap-2"><input type="checkbox" name="autoCloseVerifiedRetests" aria-label="Automatically close verified retests"> Close tasks after passing QA retest</label><div class="tn-muted mt-1">Only tasks in Ready for Retest status</div></div>
+    <div class="col-lg-3"><label class="form-label">Fallback developer (only if the team has no developer)</label><select name="defaultDeveloper" class="form-select" id="workflowDeveloper" aria-label="Default developer"></select></div>
+    <div class="col-lg-1"><button class="btn btn-outline-secondary tn-btn" type="submit">Save</button></div>
+   </form><div id="projectFilesList"></div></div>
+ </section>
+ <section id="view-projects" class="tn-view">
+  <div class="tn-card tn-projects-card">
+   <div class="tn-scroll tn-project-list"><table class="tn-table table tn-project-rows" aria-label="Projects"><thead><tr><th>Reference No.</th><th>Project</th><th>Manager</th><th>Environments</th><th>Last run</th><th>Pass rate</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="projectsBody"></tbody></table></div>
+  </div>
+ </section>
+ <section id="view-attachments" class="tn-view" role="tabpanel">
+  <div class="tn-card"><div class="tn-card-head"><div><h2>Project attachments <span id="docCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">Documents the AI and the team use for this project</div></div><div class="d-flex gap-2 flex-wrap"><button type="button" id="openUploadDocs" class="btn btn-outline-primary tn-btn" data-bs-toggle="modal" data-bs-target="#uploadDocsModal">+ Upload documents</button></div></div>
+   <div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Document</th><th>Category</th><th>Size</th><th>Uploaded by</th><th>Actions</th></tr></thead><tbody id="detailDocumentsList" aria-live="polite"></tbody></table></div>
+  </div>
+ </section>
+ <section id="view-secreport" class="tn-view" role="tabpanel"><div class="tn-rep-page"><div class="tn-rpt-nav"><button type="button" class="btn btn-outline-secondary tn-btn" data-close-sec-report>Back to security tests</button></div><div class="tn-card mb-3 tn-rpt-head2"><div class="tn-card-head"><div><h2>Security report</h2><div class="tn-muted" id="secReportProject"></div></div></div><div class="tn-scroll"><table class="table tn-table tn-rpt-infotable" data-pagination-ready="true"><thead><tr><th>Project</th><th>Reference</th><th>Environment</th><th>Report date</th><th>Last security run</th><th>Overall result</th><th>Actions</th></tr></thead><tbody id="secReportInfo"><tr><td colspan="7" class="tn-muted">Loading…</td></tr></tbody></table></div></div><div id="secReportBody"></div></div></section>
+<section id="view-a11yreport" class="tn-view" role="tabpanel"><div class="tn-rep-page"><div class="tn-rpt-nav"><button type="button" class="btn btn-outline-secondary tn-btn" data-close-a11y-report>Back to accessibility</button></div><div class="tn-card mb-3 tn-rpt-head2"><div class="tn-card-head"><div><h2>Accessibility report</h2><div class="tn-muted">Accessibility (WCAG 2.2) status of this website: page scores, problems, fixes.</div></div></div><div class="tn-scroll"><table class="table tn-table tn-rpt-infotable" data-pagination-ready="true"><thead><tr><th>Project</th><th>Reference</th><th>Environment</th><th>Report date</th><th>Last check</th><th>Overall result</th><th>Actions</th></tr></thead><tbody id="a11yReportInfo"><tr><td colspan="7" class="tn-muted">Loading…</td></tr></tbody></table></div></div><div id="a11yReportBody"></div></div></section>
+<section id="view-run" class="tn-view" role="tabpanel">
+  <div class="tn-card">
+   <div class="tn-card-head"><div><h2 id="runPageTitle">Run</h2><div class="tn-muted" id="runPageMeta"></div></div><button type="button" id="runPageBack" class="btn btn-outline-secondary tn-btn">Back to runs</button></div>
+  </div>
+  <div class="tn-card mt-3">
+   <div class="tn-card-head"><h2>Test cases <span class="tn-badge-counter" id="runCasesCount">0</span></h2><span class="tn-muted">Latest result of each test case across all attempts.</span></div>
+   <div class="tn-scroll"><table class="table tn-table tn-run-results"><thead><tr><th>Test case</th><th>Source</th><th>Category</th><th>Type</th><th>Priority</th><th>Status</th><th>Times run</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="runResultsBody"></tbody></table></div>
+  </div>
+ </section>
+ <section id="view-environments" class="tn-view" role="tabpanel">
+  <div class="tn-card"><div class="tn-card-head"><div><h2>Project environments <span id="envCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">Application URLs and test users the tests run against</div></div><div class="d-flex gap-3 align-items-center"><label class="tn-sec-toggle" id="envSecurityToggleWrap" hidden title="Turn off to pause all security checks of this project at once (emergency stop)"><input type="checkbox" id="envSecurityToggle" role="switch"><span class="tn-sec-switch" aria-hidden="true"></span><span id="envSecurityToggleText">Security testing: On</span></label><label class="tn-sec-toggle" id="envA11yToggleWrap" hidden title="Turn off to pause all accessibility checks of this project at once"><input type="checkbox" id="envA11yToggle" role="switch"><span class="tn-sec-switch" aria-hidden="true"></span><span id="envA11yToggleText">Accessibility testing: On</span></label><button type="button" id="envCreate" class="btn btn-outline-primary tn-btn">+ Create</button></div></div>
+   <div id="envSecurityBanner" class="tn-env-stop" role="alert" hidden></div>
+   <div id="envA11yBanner" class="tn-env-stop" role="status" hidden></div>
+   <div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Environment</th><th>Stage</th><th>Application URL</th><th>Status</th><th>Security testing</th><th>Accessibility</th><th>Usage</th><th>Default</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="envRows"></tbody></table></div>
+  </div>
+ </section>
+ <section id="view-source" class="tn-view" role="tabpanel">
+  <div class="tn-card"><div class="tn-card-head"><div><h2>Project source code <span id="repoCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">GitHub repositories of this project: the AI reads them to write better tests, and code scans check them</div></div><button type="button" id="repoCreate" class="btn btn-outline-primary tn-btn">+ Add repository</button></div>
+   <div class="tn-scroll"><table class="table tn-table tn-repo-table"><thead><tr><th>Repository</th><th>Default branch</th><th>Access</th><th>Last scan</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="detailRepos"></tbody></table></div>
+  </div>
+ 
+ </section>
+ <section id="view-jira" class="tn-view" role="tabpanel">
+  <div class="tn-card"><div class="tn-card-head"><div><h2>Project Jira <span id="jiraCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">Stories and tasks shared with Jira</div><div class="tn-muted small mt-1" id="jiraConnLine" hidden></div></div><span class="d-flex gap-2"><button type="button" id="jiraConnect" class="btn btn-outline-primary tn-btn" hidden>+ Connect Jira</button></span></div>
+   <div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Space</th><th>Story types</th><th>Stories imported</th><th>Tasks linked</th><th>Last sync</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="jiraRows"></tbody></table></div>
+  </div>
+  <dialog id="jiraSettingsDialog" class="tn-reject-dialog tn-a11y-dialog" aria-labelledby="jiraSettingsTitle"><div class="tn-reject-body">
+   <h3 id="jiraSettingsTitle">Jira connection</h3><p class="tn-muted small" id="jiraSettingsIntro">Connect this project's Jira Cloud site to import stories and link tasks to Jira issues. Optional: without Jira, everything works as before.</p>
+   <div class="tn-a11y-field"><label class="form-label" for="jiraSite">Jira site</label><input id="jiraSite" class="form-control" maxlength="200" placeholder="yourcompany.atlassian.net" autocomplete="off"></div>
+   <div class="tn-a11y-field"><label class="form-label" for="jiraEmail">Jira user email</label><input id="jiraEmail" class="form-control" type="email" maxlength="200" autocomplete="off"></div>
+   <div class="tn-a11y-field"><label class="form-label" for="jiraToken">API token</label><input id="jiraToken" class="form-control" type="password" maxlength="2000" autocomplete="new-password"><div class="tn-muted small" id="jiraTokenHint">Atlassian account → Security → API tokens. Stored encrypted and never shown again.</div></div>
+   <div class="tn-a11y-field"><button type="button" class="btn btn-outline-primary tn-btn" id="jiraLoadSpaces">Load spaces</button> <span class="tn-muted small">Shows the spaces this Jira user can see</span></div>
+   <fieldset class="tn-a11y-field" id="jiraSpacesField" hidden><legend class="form-label">Spaces of this product</legend><div id="jiraSpaces" class="tn-jira-checks"></div></fieldset>
+   <fieldset class="tn-a11y-field" id="jiraTypesField" hidden><legend class="form-label">Work types to import as stories</legend><div id="jiraTypes" class="tn-jira-checks"></div></fieldset>
+   <fieldset class="tn-a11y-field" id="jiraBugField" hidden><legend class="form-label">Failed tests</legend><div class="tn-jira-checks"><label><input type="checkbox" id="jiraAutoBug"> Create a Jira Bug for each failed test</label></div><div class="tn-muted small">When a test of this space's stories fails, TestNexus creates a Bug in this space and links it to the task. When the Bug is Done in Jira, the task becomes Ready for retest.</div></fieldset>
+   <div id="jiraSettingsNote" class="tn-muted small" aria-live="polite"></div>
+   <div class="tn-reject-actions"><button type="button" class="btn btn-outline-secondary tn-btn" id="jiraSettingsCancel">Cancel</button><button type="button" class="btn btn-outline-primary tn-btn" id="jiraTest">Test connection</button><button type="button" class="btn btn-primary tn-btn" id="jiraSave">Save</button></div>
+  </div></dialog>
+ </section>
+ <section id="view-security" class="tn-view" role="tabpanel">
+  <div class="tn-card"><div class="tn-card-head"><div><h2>Security findings <span id="secFindingCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">Problems the passive checks saw while the normal website tests ran (headers, cookies, passwords or keys sent). Accept one to make a developer task. Failed security test cases are in Runs &amp; reports, with their task, like other tests.</div></div><div class="d-flex gap-2 tn-head-actions"><button type="button" id="secReportOpen" class="btn btn-outline-primary tn-btn">Security report</button><button type="button" id="secLibraryOpen" class="btn btn-outline-primary tn-btn">Scenario library <span class="tn-subtab-count" id="secScenarioCount">0</span></button></div></div>
+   <div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Problem</th><th>Severity</th><th>Status</th><th>Where</th><th>Dates</th><th>Actions</th></tr></thead><tbody id="secFindingRows"></tbody></table></div>
+  </div>
+ </section>
+ <section id="view-a11y" class="tn-view" role="tabpanel">
+  <div class="tn-card"><div class="tn-card-head"><div><h2>Accessibility findings <span id="a11yFindingCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">Accessibility (WCAG 2.2) problems found on the website's pages</div></div><div class="d-flex gap-2 tn-head-actions"><button type="button" id="a11yReportOpen" class="btn btn-outline-primary tn-btn">Accessibility report</button><button type="button" id="a11yScansOpen" class="btn btn-outline-primary tn-btn">Scans <span class="tn-subtab-count" id="a11yScanCount">0</span></button><button type="button" id="a11yScanCreate" class="btn btn-outline-primary tn-btn">+ New scan</button></div></div>
+   <div id="a11yScanStrip" class="tn-a11y-strip" aria-live="polite" hidden></div>
+   <div id="a11yKpis" class="tn-kpis tn-kpis-5 tn-a11y-kpis" aria-live="polite" hidden></div>
+   <div class="tn-segment tn-learning-scope tn-a11y-viewtoggle" id="a11yViewToggle" role="radiogroup" aria-label="Show"><button type="button" role="radio" aria-checked="true" data-a11y-view="problems">Problems</button><button type="button" role="radio" aria-checked="false" data-a11y-view="pages">Pages</button></div>
+   <div id="a11yProblemsWrap"><div id="a11yPageFilter" class="tn-a11y-strip" hidden></div><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Problem</th><th>Severity</th><th>Status</th><th>Where</th><th>Dates</th><th>Actions</th></tr></thead><tbody id="a11yFindingRows"></tbody></table></div></div>
+   <div id="a11yPagesWrap" hidden><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Page</th><th>Score</th><th>Problems</th><th>Times checked</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="a11yPageRows"></tbody></table></div></div>
+  </div>
+  <dialog id="a11yScanDialog" class="tn-reject-dialog tn-a11y-dialog" aria-labelledby="a11yScanTitle"><div class="tn-reject-body">
+   <h3 id="a11yScanTitle">New accessibility scan</h3><p class="tn-muted small">Checks the website page by page with the settings of the environment. It only reads pages: safe for every site.</p>
+   <label class="form-label" for="a11yScanEnv">Environment</label><select id="a11yScanEnv" class="form-select"></select>
+   <div class="tn-a11y-field"><span class="form-label">What to scan</span><div class="tn-seg" role="radiogroup" aria-label="What to scan"><label><input type="radio" name="a11yScanMode" value="WHOLE" checked><span data-i="globe">Whole website</span></label><label><input type="radio" name="a11yScanMode" value="PAGE"><span data-i="file">Chosen pages</span></label></div><div class="tn-muted small" id="a11yScanModeHint"></div></div>
+   <div class="tn-a11y-field" id="a11yScanStartField"><label class="form-label" for="a11yScanStart">Start page</label><input id="a11yScanStart" class="form-control" value="/" maxlength="300" placeholder="/"></div>
+   <div class="tn-a11y-field" id="a11yScanPagesField" hidden><label class="form-label" for="a11yScanPages">Page addresses (one per line)</label><textarea id="a11yScanPages" class="form-control" rows="4" placeholder="/&#10;/feedback&#10;/account"></textarea></div>
+   <div class="tn-a11y-field"><label class="form-label" for="a11yScanLogin">Log in first as</label><select id="a11yScanLogin" class="form-select"></select><div class="tn-muted small">Pages behind the login are only reached when the scan logs in with a test user of the environment.</div></div>
+   <div class="tn-reject-actions"><button type="button" class="btn btn-outline-secondary tn-btn" id="a11yScanCancel">Cancel</button><button type="button" class="tn-icon-action tn-scan-start" id="a11yScanStartBtn" aria-label="Start scan" title="Start scan"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 10V9a1 1 0 0 1 1-1h1M14 8h1a1 1 0 0 1 1 1v1M16 14v1a1 1 0 0 1-1 1h-1M10 16H9a1 1 0 0 1-1-1v-1"/></svg></button></div>
+  </div></dialog>
+  <dialog id="a11yScansDialog" class="tn-dialog tn-case-viewer tn-a11y-scans" aria-labelledby="a11yScansTitle"><div class="tn-dialog-head"><div><h2 id="a11yScansTitle">Accessibility scans</h2><div class="tn-muted">Every scan of this project, newest first.</div></div><button type="button" class="tn-dialog-close" id="a11yScansClose" aria-label="Close">×</button></div>
+   <div class="tn-dialog-body"><div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Scan</th><th>Environment</th><th>What</th><th>Status</th><th>Pages checked</th><th>Problems</th><th>Times scanned</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="a11yScanRows"></tbody></table></div></div></div></dialog>
+  <dialog id="a11yScanHistoryDialog" class="tn-dialog tn-case-viewer tn-a11y-scans" aria-labelledby="a11yScanHistoryTitle">
+   <div class="tn-dialog-head"><div><h2 id="a11yScanHistoryTitle">Scan history</h2><div class="tn-muted" id="a11yScanHistoryMeta"></div></div><button type="button" class="tn-dialog-close" id="a11yScanHistoryClose" aria-label="Close">×</button></div>
+   <div class="tn-dialog-body"><div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Attempt</th><th>Scan by</th><th>Pages checked</th><th>Status</th><th>Problems</th><th>New</th><th>Fixed</th><th>Created</th><th>Actions</th></tr></thead><tbody id="a11yScanHistoryBody"></tbody></table></div></div>
+   <div class="tn-muted small mt-2">New / Fixed: compared with the attempt before it. 👁 shows what that attempt found.</div></div>
+  </dialog>
+  <dialog id="a11yAttemptDialog" class="tn-dialog tn-case-viewer tn-a11y-scans" aria-labelledby="a11yAttemptTitle">
+   <div class="tn-dialog-head"><div><h2 id="a11yAttemptTitle">Scan results</h2><div class="tn-muted" id="a11yAttemptMeta"></div></div><button type="button" class="tn-dialog-close" id="a11yAttemptClose" aria-label="Close">×</button></div>
+   <div class="tn-dialog-body"><div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Page</th><th>Problem</th><th>Severity</th><th>WCAG</th><th>Elements</th></tr></thead><tbody id="a11yAttemptBody"></tbody></table></div></div>
+   <div class="tn-muted small mt-2" id="a11yAttemptNote"></div></div>
+  </dialog>
+ </section>
+ <section id="view-scans" class="tn-view" role="tabpanel">
+  <div class="tn-card"><div class="tn-card-head"><div><h2>Code scans <span id="scanCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">Scans of the project's code for security problems</div></div><div class="d-flex gap-2 tn-head-actions"><button type="button" id="schedulesOpen" class="btn btn-outline-primary tn-btn">Schedules <span class="tn-subtab-count" id="scheduleCount">0</span></button><button type="button" id="allowlistOpen" class="btn btn-outline-primary tn-btn">Secret allowlist <span class="tn-subtab-count" id="allowlistCount">0</span></button><button type="button" id="scanCreate" class="btn btn-outline-primary tn-btn">+ New scan</button></div></div>
+   <div class="tn-scroll"><table class="table tn-table tn-scan-table"><thead><tr><th>Scan</th><th>Repository</th><th>Scan by</th><th>Story</th><th>Status</th><th>Findings</th><th>Times scanned</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="scanRows"></tbody></table></div>
+  </div>
+ </section>
+ <!-- One scan, like a test run's page: every problem found in any attempt, each once, with its latest result. -->
+ <section id="view-scan" class="tn-view" role="tabpanel">
+  <div class="tn-card">
+   <div class="tn-card-head"><div><h2 id="scanPageTitle">Scan</h2><div class="tn-muted" id="scanPageMeta"></div></div><div class="d-flex gap-2 flex-wrap"><button type="button" id="scanHistoryOpen" class="btn btn-outline-primary tn-btn">History <span class="tn-subtab-count" id="scanHistoryCount">0</span></button><button type="button" id="scanPageBack" class="btn btn-outline-secondary tn-btn">Back to scans</button></div></div>
+  </div>
+  <div class="tn-card mt-3">
+   <div class="tn-card-head"><h2>Problems <span class="tn-badge-counter" id="scanProblemsCount">0</span></h2><span class="tn-muted" id="scanProblemsNote">Findings of the latest attempt.</span></div>
+   <div class="tn-scan-body"><div class="tn-scan-jobs" id="scanJobs"></div><div id="scanPlacesNote" hidden></div></div>
+   <div class="tn-scroll"><table class="table tn-table tn-findings-table"><thead><tr><th>Problem</th><th>Type</th><th>Severity</th><th>Priority</th><th>Status</th><th>Times found</th><th>Created</th><th>Last updated</th><th>AI</th><th>Actions</th></tr></thead><tbody id="scanFindingRows"></tbody></table></div>
+  </div>
+  
+  <dialog id="rejectDialog" class="tn-reject-dialog" aria-labelledby="rejectDialogTitle"><div class="tn-reject-body"><h3 id="rejectDialogTitle">Reject problem</h3><p class="tn-muted small" id="rejectDialogProblem"></p><label class="form-label" for="rejectReason">Reason</label><textarea id="rejectReason" class="form-control" rows="3" maxlength="1000" placeholder="Why is this not a real problem? (required)"></textarea><div class="tn-reject-actions"><button type="button" class="btn btn-sm btn-outline-secondary" data-reject-cancel>Cancel</button><button type="button" class="btn btn-sm btn-danger" data-reject-confirm>Reject</button></div></div></dialog>
+  <dialog id="aiDialog" class="tn-ai-dialog" aria-labelledby="aiDialogTitle"><div class="tn-ai-dialog-body" id="scanAiPanel" aria-live="polite"></div></dialog>
+ </section>
+ <section id="view-stories" class="tn-view" role="tabpanel">
+  <div class="tn-card"><div class="tn-card-head"><div><h2>Project stories</h2><div class="tn-muted mt-1">Business stories: test cases for the website, or code scans</div></div><div class="d-flex gap-2 tn-head-actions"><span id="jiraSyncInfo" class="tn-muted small align-self-center" aria-live="polite"></span><button type="button" id="jiraImportOpen" class="btn btn-outline-primary tn-btn" hidden>Import from Jira</button></div></div><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Story</th><th>Points</th><th>Priority</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="storyList"></tbody></table></div></div>
+  <dialog id="jiraImportDialog" class="tn-dialog tn-case-viewer tn-a11y-scans" aria-labelledby="jiraImportTitle"><div class="tn-dialog-head"><div><h2 id="jiraImportTitle">Import stories from Jira</h2><div class="tn-muted" id="jiraImportMeta">Choose the Jira stories to bring into TestNexus.</div></div><button type="button" class="tn-dialog-close" id="jiraImportClose" aria-label="Close">×</button></div>
+   <div class="tn-dialog-body">
+    <div class="tn-table-filters tn-jira-toolbar"><div class="tn-table-filters-main"><select id="jiraImportSpace" class="form-select tn-jira-space-pick" aria-label="Jira space" hidden></select><div class="tn-searchbar"><select id="jiraImportFilter" class="form-select tn-column-filter" aria-label="Which stories"><option value="ALL">All stories</option><option value="OPEN">Not done</option><option value="SPRINT">Open sprint</option></select><label class="tn-search"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="jiraImportSearch" class="form-control tn-table-query" type="search" maxlength="100" placeholder="Search text or key" aria-label="Search Jira stories"></label></div></div></div>
+    <div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th><input type="checkbox" id="jiraImportAll" aria-label="Select all stories that are not imported yet"></th><th>Jira story</th><th>Status</th><th>Priority</th><th>Acceptance criteria</th><th>In TestNexus</th></tr></thead><tbody id="jiraImportRows"></tbody></table></div></div>
+    <div class="tn-reject-actions"><span id="jiraImportCount" class="tn-muted me-auto" aria-live="polite">0 selected</span><button type="button" class="btn btn-outline-secondary tn-btn" id="jiraImportCancel">Cancel</button><button type="button" class="btn btn-primary tn-btn" id="jiraImportGo" disabled>Import</button></div>
+   </div></dialog>
+ </section>
+ <section id="view-tasks" class="tn-view" role="tabpanel">
+  <div class="tn-card"><div class="tn-card-head flex-wrap"><div><h2>Project task board <span id="taskVisibleCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">Defects, investigations, retests and subtasks</div></div><div class="d-flex gap-2 align-items-center"><button id="projectRunAll" class="btn btn-outline-primary tn-btn" type="button">Run approved project tests</button><button id="batchRetest" class="btn btn-primary tn-btn">Retest selected</button></div></div>
+   <div class="tn-task-toolbar"><label class="visually-hidden" for="taskSearch">Search tasks</label><input id="taskSearch" class="form-control" type="search" hidden><select id="taskSourceFilter" class="form-select tn-column-filter tn-task-source" aria-label="Source of the task"><option value="">All sources</option><option value="MANUAL">Manual</option><option value="FAILED_TEST">Failed test</option><option value="CODE_FINDING">Code scan</option><option value="SECURITY_FINDING">Security</option><option value="ACCESSIBILITY_FINDING">Accessibility</option></select><span id="taskSelectionCount" class="tn-muted" aria-live="polite">0 selected</span></div>
+   <div class="tn-scroll"><table class="table tn-table"><thead><tr><th><input id="allTasks" type="checkbox" aria-label="Select all tasks"></th><th>Task</th><th>Parent task</th><th>Story</th><th>Team</th><th>Assigned to</th><th>Status</th><th>Progress</th><th>Last updated</th><th></th></tr></thead><tbody id="tasksBody"></tbody></table></div>
+  </div>
+  <div id="retestOutput" class="mt-3"></div>
+  </section>
+ <section id="view-reports" class="tn-view">
+  <div class="tn-kpis tn-kpis-5" id="runKpis" aria-live="polite"></div>
+  <div class="tn-card">
+   <div class="tn-card-head"><h2>Test runs <span class="tn-badge-counter" id="runsCountRuns">0</span></h2><span class="tn-muted">Open a run to see its test cases. Reports are under Actions.</span></div>
+   <div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Run</th><th>Result</th><th>Environment</th><th>Times run</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="runsBody"></tbody></table></div>
+  </div>
+ </section>
+ <section id="view-inventory" class="tn-view" role="tabpanel">
+  <div class="tn-card mb-3"><div class="tn-card-head"><h2>Project test inventory</h2></div><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Story</th><th>Case</th><th>Source</th><th>Category</th><th>Type</th><th>Priority</th><th>Created</th><th>Last updated</th><th>Session</th></tr></thead><tbody id="inventoryCases"></tbody></table></div></div>
+ </section>
+ <section id="view-learning" class="tn-view" role="tabpanel">
+  <div class="tn-card"><div class="tn-card-head"><div><h2>AI learning recommendations</h2><div class="tn-muted">Verified fixes from repaired tests. The AI reuses them on the same pages.</div></div><div class="tn-segment tn-learning-scope" id="learningScopeToggle" role="radiogroup" aria-label="Learning scope"><button type="button" role="radio" aria-checked="true" data-learning-view="project">Local</button><button type="button" role="radio" aria-checked="false" data-learning-view="global">Global</button></div></div><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Recommendation</th><th>Page</th><th>Scope</th><th>Verified</th><th>Successful reuses</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="repairMemoryList" aria-live="polite"></tbody></table></div></div>
+ </section>
+ <section id="view-audit" class="tn-view" role="tabpanel">
+  <div class="tn-card"><div class="tn-card-head"><h2>Project audit</h2><span class="tn-muted">Every action on this project, who did it and when</span></div><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Event</th><th>Details</th><th>Actor</th><th>When</th></tr></thead><tbody id="inventoryAudit"></tbody></table></div></div>
+ </section>
+ <section id="view-teams" class="tn-view">
+  <div class="tn-card"><div class="tn-card-head"><h2>Teams <span id="ctCount" class="tn-badge-counter">0</span></h2><span class="tn-muted">Create a team, add its members, then assign it to one or more projects</span></div>
+   <div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Team</th><th>Members</th><th>Projects</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="ctRows"></tbody></table></div>
+  </div>
+ </section>
+ <section id="view-team" class="tn-view" role="tabpanel">
+  <div class="tn-card tn-readonly" id="teamCard"><div class="tn-card-head"><div><h2>Project members</h2><div class="tn-muted" id="teamCardSub">Who can access this project, their role and team</div></div><span class="d-flex gap-3 align-items-center"><button type="button" class="tn-card-link" id="rulesOpen">Task assignment rules</button><a class="tn-card-link" id="teamManageLink" href="/workspace.html#teams" hidden>Manage in Teams</a></span></div>
+   <div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Member</th><th>Role</th><th>Team</th><th>Added</th><th>Actions</th></tr></thead><tbody id="teamBody"></tbody></table></div></div>
+ <dialog id="rulesDialog" class="tn-dialog tn-case-viewer" aria-labelledby="rulesTitle"><div class="tn-dialog-head"><div><h2 id="rulesTitle">Task assignment rules</h2><div class="tn-muted" id="rulesMeta">When a test fails, the system gives the task to the least busy member of this role.</div></div><button type="button" class="tn-dialog-close" id="rulesClose" aria-label="Close">×</button></div>
+   <div class="tn-dialog-body">
+    <div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Kind of failed task</th><th>Team</th><th>Role</th><th>Last updated</th></tr></thead><tbody id="rulesBody"></tbody></table></div></div>
+    <div class="tn-reject-actions"><span class="tn-muted me-auto" id="rulesNote"></span><button type="button" class="btn btn-outline-secondary tn-btn" id="rulesCancel">Cancel</button><button type="button" class="btn btn-primary tn-btn" id="rulesSave" hidden disabled>Save</button></div>
+   </div></dialog>
+ </section>
+</div>
+<dialog id="evidenceDialog" class="tn-dialog tn-evidence-dialog" aria-label="Execution evidence">
+ <div class="tn-dialog-head"><div><h2>Execution evidence</h2></div><button type="button" class="tn-dialog-close" data-close-evidence aria-label="Close">×</button></div>
+ <div class="tn-dialog-body" id="evidenceDialogBody"></div>
+</dialog>
+<dialog id="docPreviewDialog" class="tn-dialog tn-evidence-dialog tn-doc-preview" aria-labelledby="docPreviewTitle">
+ <div class="tn-dialog-head"><div><h2 id="docPreviewTitle">Document</h2><div class="tn-muted" id="docPreviewMeta"></div></div><div class="d-flex gap-2 align-items-center"><button type="button" class="btn btn-outline-primary tn-btn" id="docPreviewDownload">Download</button><button type="button" class="tn-dialog-close" data-close-doc aria-label="Close">×</button></div></div>
+ <div class="tn-dialog-body" id="docPreviewBody"></div>
+</dialog>
+<dialog id="scanHistoryDialog" class="tn-dialog tn-case-viewer" aria-labelledby="scanHistoryTitle">
+ <div class="tn-dialog-head"><div><h2 id="scanHistoryTitle">Scan history</h2><div class="tn-muted" id="scanHistoryMeta"></div></div><button type="button" class="tn-dialog-close" data-close-scan-history aria-label="Close">×</button></div>
+ <div class="tn-dialog-body"><div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Attempt</th><th>Scan by</th><th>Checks</th><th>Status</th><th>Findings</th><th>New</th><th>Fixed</th><th>Created</th><th>Actions</th></tr></thead><tbody id="scanHistoryBody"></tbody></table></div></div>
+ <div class="tn-muted small mt-2">New / Fixed: compared with the attempt before it, for the checks both attempts ran. 👁 shows that attempt's findings.</div></div>
+</dialog>
+<dialog id="schedulesDialog" class="tn-dialog tn-case-viewer" aria-labelledby="schedulesTitle">
+ <div class="tn-dialog-head"><div><h2 id="schedulesTitle">Scheduled scans</h2><div class="tn-muted">Scans that start by themselves (daily, weekly or on every push). Add one with + New scan → Repeat.</div></div><button type="button" class="tn-dialog-close" data-close-schedules aria-label="Close">×</button></div>
+ <div class="tn-dialog-body"><div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Repository</th><th>Scan by</th><th>Checks</th><th>Repeat</th><th>Next scan</th><th>Last scan</th><th>Created</th><th>Actions</th></tr></thead><tbody id="scheduleRows"></tbody></table></div></div></div>
+</dialog>
+<dialog id="allowlistDialog" class="tn-reject-dialog" aria-labelledby="allowlistDialogTitle"><div class="tn-reject-body"><h3 id="allowlistDialogTitle">Add to secret allowlist</h3><label class="form-label" for="allowlistKind">Skip</label><select id="allowlistKind" class="form-select form-select-sm"><option value="PATH">File or folder</option><option value="VALUE">Known test value</option></select><label class="form-label mt-2" for="allowlistPattern">Pattern</label><input id="allowlistPattern" class="form-control form-control-sm" maxlength="300" placeholder="^test/fixtures/"><div class="tn-muted small" id="allowlistHint">A regular expression on the file path, e.g. ^test/fixtures/ or .example.env$</div><label class="form-label mt-2" for="allowlistReason">Reason</label><textarea id="allowlistReason" class="form-control" rows="2" maxlength="500" placeholder="Why is this safe to skip? (required)"></textarea><div id="allowlistError" class="text-danger small mt-1" hidden></div><div class="tn-reject-actions"><button type="button" class="btn btn-sm btn-outline-secondary" data-allowlist-cancel>Cancel</button><button type="button" class="btn btn-sm btn-primary" data-allowlist-save id="allowlistSave">Add</button></div></div></dialog>
+<dialog id="scheduleEditDialog" class="tn-reject-dialog" aria-labelledby="scheduleEditTitle"><div class="tn-reject-body"><h3 id="scheduleEditTitle">Edit scheduled scan</h3><p class="tn-muted small" id="scheduleEditWhat"></p>
+<span class="form-label d-block">Checks</span><div class="tn-scan-checks"><label><input type="checkbox" name="schedEditCheck" value="CODE_SAST"> SAST <span class="tn-muted">· unsafe code</span></label><label><input type="checkbox" name="schedEditCheck" value="CODE_SECRETS"> Secrets <span class="tn-muted">· passwords/keys in code</span></label><label><input type="checkbox" name="schedEditCheck" value="CODE_SCA"> SCA <span class="tn-muted">· old/vulnerable packages, Docker, Kubernetes</span></label><label><input type="checkbox" name="schedEditCheck" value="CODE_QUALITY"> Code quality <span class="tn-muted">· complex, duplicate or risky code (not security)</span></label><label><input type="checkbox" name="schedEditCheck" value="CODE_AI_REVIEW"> AI code review <span class="tn-muted">· AI reads key files (secrets masked) · suggestions, unverified</span></label></div>
+<span class="form-label d-block mt-2">Repeat</span><div class="tn-scan-repeat"><select id="schedEditFrequency" class="form-select" aria-label="Repeat"><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="ON_PUSH">On every push</option></select><select id="schedEditWeekday" class="form-select" aria-label="Day of the week"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select><select id="schedEditHour" class="form-select" aria-label="Hour"><option value="0">00:00</option><option value="1">01:00</option><option value="2">02:00</option><option value="3">03:00</option><option value="4">04:00</option><option value="5">05:00</option><option value="6">06:00</option><option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option><option value="23">23:00</option></select></div>
+<div class="tn-muted small mt-1" id="schedEditPushHint" hidden>Scans this branch on every new commit. After saving, 🔗 shows the webhook to add in GitHub / GitLab.</div>
+<div id="scheduleEditError" class="text-danger small mt-1" hidden></div>
+<div class="tn-reject-actions"><button type="button" class="btn btn-sm btn-outline-secondary" data-schedule-edit-cancel>Cancel</button><button type="button" class="btn btn-sm btn-primary" data-schedule-edit-save>Save</button></div></div></dialog>
+<dialog id="secLibraryDialog" class="tn-dialog tn-case-viewer tn-sec-library" aria-labelledby="secLibraryTitle">
+ <div class="tn-dialog-head"><div><h2 id="secLibraryTitle">Security scenario library</h2><div class="tn-muted">Ready-made TestNexus scenarios (OWASP based) and this project's own scenarios.</div></div><div class="d-flex gap-2 align-items-start"><button type="button" id="secCustomAdd" class="btn btn-outline-primary tn-btn">+ Add custom scenario</button><button type="button" class="tn-dialog-close" data-close-sec-library aria-label="Close">×</button></div></div>
+ <div class="tn-dialog-body"><div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Scenario</th><th>Group</th><th>Area</th><th>OWASP · CWE</th><th>Safety</th><th>Source</th><th>Actions</th></tr></thead><tbody id="secScenarioRows"></tbody></table></div></div></div>
+</dialog>
+<dialog id="secPickDialog" class="tn-reject-dialog tn-sec-pick" aria-labelledby="secPickTitle"><div class="tn-reject-body"><h3 id="secPickTitle">Choose security tests</h3><div class="tn-table-filters tn-sec-pick-filters"><div class="tn-searchbar"><select id="secPickGroup" class="form-select tn-column-filter" aria-label="Group"><option value="">All groups</option></select><label class="tn-search"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="secPickSearch" class="form-control tn-table-query" placeholder="Search tests" aria-label="Search tests"></label></div></div><div id="secPickList" class="tn-sec-pick-list"></div><div class="tn-reject-actions"><button type="button" class="btn btn-sm btn-outline-secondary" data-sec-pick="cancel">Cancel</button><button type="button" class="btn btn-sm btn-primary" data-sec-pick="use" id="secPickUse">Use tests</button></div></div></dialog>
+<dialog id="secCustomDialog" class="tn-reject-dialog" aria-labelledby="secCustomTitle"><div class="tn-reject-body"><h3 id="secCustomTitle">Add custom scenario</h3><p class="tn-muted small" id="secCustomIntro">Your own scenario, always based on a TestNexus check so it runs for real.</p>
+<label class="form-label" for="secCustomName">Name *</label><input id="secCustomName" class="form-control" maxlength="150" placeholder="Example: Customer portal pages need login">
+<label class="form-label mt-2" for="secCustomBase">Based on</label><select id="secCustomBase" class="form-select"></select>
+<div id="secCustomTargetsWrap"><label class="form-label mt-2" for="secCustomTargets">Addresses (one per line)</label><textarea id="secCustomTargets" class="form-control" rows="3" placeholder="/account&#10;/orders"></textarea></div>
+<div id="secRuleWrap" hidden><label class="form-label mt-2">Save for</label><div class="d-flex gap-3"><label class="form-check"><input class="form-check-input" type="radio" name="secRuleScope" value="PROJECT" checked> This project</label><label class="form-check"><input class="form-check-input" type="radio" name="secRuleScope" value="ALL"> All projects</label></div><div class="tn-muted small">All projects: people in every project can add this rule to their stories.</div><div id="secRuleScopeMsg" class="tn-rule-note" hidden></div><div id="secRuleAllNote" class="tn-rule-note" hidden><strong>Do not write real addresses.</strong> Other projects have their own website, so write a name in [brackets] instead, e.g. <code>must be refused: [approve request]</code>. Each project adds its own address in its story: <code>[approve request] = POST /api/…</code></div><label class="form-label mt-2" for="secRuleRole">Log in as (role) *</label><select id="secRuleRole" class="form-select"></select><div class="tn-muted small">The role of a test user in Environments → test users.</div><label class="form-label mt-2" for="secRuleSteps">Steps (one per line) *</label><textarea id="secRuleSteps" class="form-control tn-rule-steps" rows="6" spellcheck="false" placeholder="create: POST /api/leave {&quot;days&quot;:2}&#10;must be refused: POST /api/leave/{id}/approve&#10;as Manager: must work: POST /api/leave/{id}/approve"></textarea><div class="tn-rule-tools"><span id="secRuleRolesUsed" class="small"></span></div><div class="tn-muted small tn-rule-help">Each step is <code>METHOD /path {json}</code>. Start it with:<br><code>create:</code> makes a record ({id} is its id) · <code>must be refused:</code> · <code>must work:</code> · <code>must show total=25:</code> · <code>must not change:</code><br><code>as Manager:</code> in front runs the step as another test user · <code>cleanup: DELETE /path/{id}</code> deletes the test records.</div></div><label class="form-label mt-2" for="secCustomNotes">Notes</label><input id="secCustomNotes" class="form-control" maxlength="1000" placeholder="Example: portal of client X, agreed with Ali on 30 Nov">
+<div id="secCustomError" class="text-danger small mt-1" hidden></div>
+<div class="tn-reject-actions"><button type="button" class="btn btn-sm btn-outline-secondary" data-sec-custom-cancel>Cancel</button><button type="button" class="btn btn-sm btn-primary" data-sec-custom-save>Save</button></div></div></dialog>
+<dialog id="secResultDialog" class="tn-dialog tn-case-viewer" aria-labelledby="secResultTitle">
+ <div class="tn-dialog-head"><div><h2 id="secResultTitle">Security test run</h2><div class="tn-muted" id="secResultMeta"></div></div><button type="button" class="tn-dialog-close" data-close-sec-result aria-label="Close">×</button></div>
+ <div class="tn-dialog-body" id="secResultBody"></div>
+</dialog>
+<dialog id="webhookDialog" class="tn-reject-dialog tn-webhook-dialog" aria-labelledby="webhookTitle"><div class="tn-reject-body"><h3 id="webhookTitle">Scan on every push: webhook</h3><div id="webhookBody"></div><div class="tn-reject-actions"><button type="button" class="btn btn-sm btn-primary" data-webhook-close>Done</button></div></div></dialog>
+<dialog id="secretAllowlistDialog" class="tn-dialog tn-case-viewer" aria-labelledby="secretAllowlistTitle">
+ <div class="tn-dialog-head"><div><h2 id="secretAllowlistTitle">Secret allowlist</h2><div class="tn-muted">Known test values and places the Secrets check skips. Never add a real secret.</div></div><div class="d-flex gap-2 align-items-start"><button type="button" id="allowlistAdd" class="btn btn-outline-primary tn-btn">+ Add</button><button type="button" class="tn-dialog-close" data-close-secret-allowlist aria-label="Close">×</button></div></div>
+ <div class="tn-dialog-body"><div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Skip</th><th>Pattern</th><th>Reason</th><th>Created</th><th>Actions</th></tr></thead><tbody id="allowlistRows"></tbody></table></div></div></div>
+</dialog>
+<dialog id="problemViewer" class="tn-dialog tn-case-viewer" aria-labelledby="problemViewerTitle">
+ <div class="tn-dialog-head"><div><h2 id="problemViewerTitle">Problem</h2><div class="tn-muted" id="problemViewerMeta"></div></div><button type="button" class="tn-dialog-close" data-close-problem aria-label="Close">×</button></div>
+ <div class="tn-dialog-body">
+  <div class="tn-subtabs tn-case-tabs" role="tablist" aria-label="Problem">
+   <button type="button" role="tab" data-problem-tab="Details" aria-selected="true">Details</button>
+   <button type="button" role="tab" data-problem-tab="History" aria-selected="false" tabindex="-1">Scan history <span class="tn-subtab-count" id="problemHistoryCount">0</span></button>
+  </div>
+  <div id="problemPanelDetails" role="tabpanel"></div>
+  <div id="problemPanelHistory" role="tabpanel" hidden><div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Attempt</th><th>Scan by</th><th>Result</th><th>Created</th><th>AI</th></tr></thead><tbody id="problemHistoryBody"></tbody></table></div></div></div>
+ </div>
+</dialog>
+<dialog id="caseViewer" class="tn-dialog tn-case-viewer" aria-labelledby="caseViewerTitle">
+ <div class="tn-dialog-head"><div><h2 id="caseViewerTitle">Test case</h2><div class="tn-muted" id="caseViewerMeta"></div></div><button type="button" class="tn-dialog-close" data-close-case aria-label="Close">×</button></div>
+ <div class="tn-dialog-body">
+  <div class="tn-subtabs tn-case-tabs" role="tablist" aria-label="Test case">
+   <button type="button" role="tab" data-case-tab="Details" aria-selected="true">Details</button>
+   <button type="button" role="tab" data-case-tab="History" aria-selected="false" tabindex="-1">Run history <span class="tn-subtab-count" id="caseHistoryCount">0</span></button>
+  </div>
+  <div id="casePanelDetails" role="tabpanel"></div>
+  <div id="casePanelHistory" role="tabpanel" hidden><div class="tn-card tn-popup-table"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Attempt</th><th>Environment</th><th>Result</th><th>Created</th><th>Evidence</th><th>Reports</th></tr></thead><tbody id="caseHistoryBody"></tbody></table></div></div></div>
+ </div>
+</dialog>
+<dialog id="pdfViewer" class="tn-dialog tn-evidence-dialog tn-pdf-viewer" aria-labelledby="pdfViewerTitle">
+ <div class="tn-dialog-head"><div><h2 id="pdfViewerTitle">Report</h2><div class="tn-muted" id="pdfViewerMeta"></div></div><div class="d-flex gap-2 align-items-center"><button type="button" class="btn btn-outline-primary tn-btn" id="pdfViewerDownload" disabled>Download PDF</button><button type="button" class="tn-dialog-close" data-close-pdf aria-label="Close">×</button></div></div>
+ <div class="tn-dialog-body tn-pdf-body" id="pdfViewerBody"></div>
+</dialog>
+<dialog id="shotViewer" class="tn-dialog tn-evidence-dialog tn-shot-viewer" aria-labelledby="shotViewerTitle">
+ <div class="tn-dialog-head"><div><h2 id="shotViewerTitle">Evidence</h2><div class="tn-muted" id="shotViewerMeta"></div></div><div class="d-flex gap-2 align-items-center"><span class="tn-muted" id="shotViewerCount"></span><button type="button" class="btn btn-outline-primary tn-btn" id="shotViewerVideo" hidden>Watch video</button><button type="button" class="btn btn-outline-primary tn-btn" id="shotViewerDownload">Download</button><button type="button" class="tn-dialog-close" data-close-shot aria-label="Close">×</button></div></div>
+ <div class="tn-dialog-body tn-shot-body"><button type="button" class="tn-shot-nav prev" id="shotPrev" aria-label="Previous evidence">‹</button><div id="shotViewerBody" class="tn-shot-stage"></div><button type="button" class="tn-shot-nav next" id="shotNext" aria-label="Next evidence">›</button></div>
+ <div class="tn-shot-error" id="shotViewerError" hidden></div>
+</dialog>
+<dialog id="runDialog" class="tn-dialog tn-run-dialog" aria-labelledby="runDialogTitle">
+ <div class="tn-dialog-head"><div><h2 id="runDialogTitle">Run</h2><div class="tn-muted" id="runDialogMeta"></div></div><button type="button" class="tn-dialog-close" data-close-run aria-label="Close">×</button></div>
+ <div class="tn-dialog-body"><div id="runDialogSummary" class="tn-run-summary"></div><div class="tn-dialog-list"><table class="table tn-table"><thead><tr><th>Case</th><th>Test case</th><th>Result</th><th>Evidence</th></tr></thead><tbody id="runDialogBody"></tbody></table></div><div id="runDialogNote" class="tn-muted tn-run-note" role="status" aria-live="polite"></div></div>
+ <div class="tn-dialog-foot"><span></span><div class="d-flex gap-2"><button type="button" class="btn btn-outline-primary tn-btn" id="runDialogReport">Download full report</button><button type="button" class="btn btn-primary tn-btn" data-close-run>Close</button></div></div>
+</dialog>
+<dialog id="storyPicker" class="tn-dialog" aria-labelledby="storyPickerTitle">
+ <div class="tn-dialog-head"><div><h2 id="storyPickerTitle">Select a story</h2><div class="tn-muted">Test the whole project, or only one story.</div></div><button type="button" class="tn-dialog-close" data-close-picker aria-label="Close">×</button></div>
+ <div class="tn-dialog-body">
+  <label class="tn-search tn-dialog-search"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="storyPickerSearch" class="form-control" placeholder="Search by title or reference…" aria-label="Search stories"></label>
+  <div class="tn-dialog-list"><table class="table tn-table"><thead><tr><th>Reference</th><th>Story</th><th>Test cases</th><th>Runs</th></tr></thead><tbody id="storyPickerBody"></tbody></table></div>
+ </div>
+ <div class="tn-dialog-foot"><span id="storyPickerCount" class="tn-muted" aria-live="polite"></span><div class="d-flex gap-2"><button type="button" class="btn btn-outline-secondary tn-btn" data-close-picker>Cancel</button><button type="button" class="btn btn-primary tn-btn" id="storyPickerSelect">Select</button></div></div>
+</dialog>
+<dialog id="createDialog" class="tn-frame-dialog" aria-label="Create"><iframe id="createFrame" title="Create form"></iframe></dialog>
+<div class="tn-shade" id="taskShade"></div>
+<aside class="tn-side" id="taskDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" aria-hidden="true" tabindex="-1">
+ <div class="tn-card-head sticky-top bg-white"><div><div class="tn-eyebrow">TASK DETAIL</div><h2 id="drawerTitle">Task</h2></div><button class="btn btn-outline-secondary tn-btn" id="closeTask">Close</button></div>
+ <div class="p-4">
+  <div id="drawerInfo"></div><div class="d-flex flex-wrap gap-2 mt-3"><button id="taskStartTest" type="button" class="btn btn-primary tn-btn">Start test from this task</button></div>
+  <form id="taskLifecycleForm"><div class="row g-2 mt-3"><div class="col-6"><label class="form-label">Estimated completion / ETA</label><input type="datetime-local" id="taskEta" class="form-control" aria-label="Estimated completion date and time"></div><div class="col-6"><label class="form-label">Defer until</label><input type="datetime-local" id="taskDeferDate" class="form-control" aria-label="Defer task until"></div></div><div class="tn-field mt-2"><label class="form-label">Reason / activity note</label><input class="form-control" id="taskReason" placeholder="Reason for deferral or lifecycle change" aria-label="Reason for task change"></div><div class="d-flex flex-wrap gap-2 mt-2"><button type="button" data-task-action="ETA" class="btn btn-outline-secondary tn-btn">Save ETA</button><button type="button" data-task-action="DEFER" class="btn btn-outline-secondary tn-btn">Defer task</button><button type="button" data-task-action="CLOSE" class="btn btn-outline-secondary tn-btn">Close</button><button type="button" data-task-action="REOPEN" class="btn btn-outline-secondary tn-btn">Reopen</button><button type="button" data-task-action="DELETE" class="btn btn-outline-danger tn-btn">Delete</button></div></form>
+  <div class="tn-divider"></div><h3>Linked test cases</h3><div class="tn-muted mt-1">Link an approved test case from this project. Links are reusable for retesting.</div><div id="drawerTestLinks" class="mt-2" aria-live="polite"></div><form id="testLinkForm" class="row g-2 align-items-end mt-2"><div class="col-6"><label class="form-label" for="linkSession">Session ID</label><input id="linkSession" name="sessionId" list="sessionChoices" class="form-control" required></div><div class="col-6"><label class="form-label" for="linkCase">Case ID</label><input id="linkCase" name="caseId" list="caseChoices" class="form-control" required></div><datalist id="sessionChoices"></datalist><datalist id="caseChoices"></datalist><div class="col-12"><button type="submit" class="btn btn-outline-primary tn-btn">Link test case</button></div></form><div class="tn-divider"></div><h3>Subtasks</h3><div id="drawerSubtasks" class="mt-2"></div><form id="subtaskForm" class="d-flex gap-2 mt-2"><input name="title" class="form-control" placeholder="New subtask" required aria-label="Title"><button class="btn btn-outline-secondary tn-btn" type="submit">Add</button></form>
+  <div class="tn-divider"></div><h3>Task attachments</h3><div id="taskDrop" class="tn-drop my-2" role="button" tabindex="0"><strong>Drop task files here, or browse</strong><span class="tn-muted">Files up to 5 MB</span></div><input id="taskFiles" type="file" multiple hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.txt,.csv,.zip" aria-label="Task attachment files"><div id="drawerAttachments"></div>
+  <div class="tn-divider"></div><h3>Comments</h3><div id="drawerComments"></div><form id="commentForm"><textarea id="commentText" class="form-control my-2" required placeholder="Add comment or update" aria-label="Task comment"></textarea><button type="submit" class="btn btn-outline-secondary tn-btn">Post comment</button></form>
+  <div class="tn-divider"></div><h3>Activity history</h3><div id="drawerHistory" class="mt-2 tn-muted"></div>
+  <div class="mt-3"><button id="retestOne" class="btn btn-primary tn-btn">Retest this task</button> <button id="retestWithChildren" class="btn btn-outline-primary tn-btn">Retest task + all child tasks</button></div>
+ </div>
+</aside>
+<div class="modal fade" id="profileModal" tabindex="-1" aria-hidden="true">
+ <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content"><form id="profileForm"><div class="modal-header"><h2>Project profile & scope</h2><button class="btn-close" data-bs-dismiss="modal" type="button"></button></div><div class="modal-body"><div class="row g-2">
+  <div class="col-md-5"><label class="form-label">Project name</label><input class="form-control" name="name" required aria-label="Name"></div><div class="col-md-3"><label class="form-label">Reference No.</label><input class="form-control" name="referenceNo" aria-label="Reference number"></div>
+  <div class="col-md-2"><label class="form-label">Start date</label><input type="date" class="form-control" name="startDate" aria-label="Start date"></div><div class="col-md-2"><label class="form-label">End date</label><input type="date" class="form-control" name="endDate" aria-label="End date"></div>
+  <div class="col-md-6"><label class="form-label">Description</label><textarea name="description" class="form-control" aria-label="Description"></textarea></div><div class="col-md-6"><label class="form-label">Business objectives</label><textarea name="objectives" class="form-control" aria-label="Business objectives"></textarea></div>
+  <div class="col-md-6"><label class="form-label">In scope</label><textarea name="scopeIn" class="form-control" aria-label="In scope"></textarea></div><div class="col-md-6"><label class="form-label">Out of scope</label><textarea name="scopeOut" class="form-control" aria-label="Out of scope"></textarea></div>
+  <div class="col-md-6"><label class="form-label">Business rules</label><textarea name="businessRules" class="form-control" aria-label="Business rules"></textarea></div><div class="col-md-6"><label class="form-label">Acceptance criteria</label><textarea name="acceptanceCriteria" class="form-control" aria-label="Acceptance criteria"></textarea></div>
+  <div class="col-md-6"><label class="form-label">Default application URL</label><input class="form-control" name="targetUrl" type="url" aria-label="Application URL"></div><div class="col-md-6"><label class="form-label">Technology stack</label><input class="form-control" name="technologyStack" aria-label="Technology stack"></div>
+ </div></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary tn-btn">Save project profile</button></div></form></div></div>
+</div>
+<div class="modal fade" id="newScanModal" tabindex="-1" aria-labelledby="newScanTitle" aria-hidden="true">
+ <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content"><form id="newScanForm">
+  <div class="modal-header"><div><h2 id="newScanTitle">New scan</h2><div class="tn-muted">Scan one exact commit of a repository</div></div><button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button></div>
+  <div class="modal-body">
+   <div id="newScanError" class="alert alert-danger d-none" role="alert"></div>
+   <div class="tn-field"><label class="form-label" for="newScanRepo">Repository *</label><select id="newScanRepo" class="form-select" required></select></div>
+   <div class="tn-field"><label class="form-label" for="newScanTarget">Scan by</label><div class="tn-branch-row"><div class="tn-searchbar tn-target-bar"><select id="newScanType" class="form-select tn-target-type" aria-label="Scan by"><option value="BRANCH">Branch</option><option value="PULL_REQUEST">Pull request</option><option value="COMMIT">Commit</option></select><input id="newScanTarget" class="form-control" placeholder="Search branch" aria-describedby="newScanHint"></div></div><div class="tn-muted tn-edit-hint" id="newScanHint"></div></div>
+   <div class="tn-field"><span class="form-label d-block">Checks</span><div class="tn-scan-checks">
+    <label><input type="checkbox" name="newScanCheck" value="CODE_SAST" checked> SAST <span class="tn-muted">· unsafe code</span></label>
+    <label><input type="checkbox" name="newScanCheck" value="CODE_SECRETS" checked> Secrets <span class="tn-muted">· passwords/keys in code</span></label>
+    <label><input type="checkbox" name="newScanCheck" value="CODE_SCA" checked> SCA <span class="tn-muted">· old/vulnerable packages, Docker, Kubernetes</span></label>
+    <label><input type="checkbox" name="newScanCheck" value="CODE_QUALITY"> Code quality <span class="tn-muted">· complex, duplicate or risky code (not security)</span></label>
+    <label><input type="checkbox" name="newScanCheck" value="CODE_AI_REVIEW"> AI code review <span class="tn-muted">· AI reads key files (secrets masked) · suggestions, unverified</span></label>
+   </div></div>
+   <div class="tn-field"><span class="form-label d-block">What to scan</span><div class="tn-scan-scope"><label><input type="radio" name="newScanScope" value="FULL" checked> Whole code</label><label><input type="radio" name="newScanScope" value="CHANGED"> Only files changed since</label><input id="newScanBase" class="form-control" placeholder="base branch or commit, e.g. main" aria-label="Base branch or commit" disabled></div><div class="tn-muted tn-edit-hint" id="newScanBaseHint">For a pull request, leave the base empty to use its own base.</div></div>
+   <div class="tn-field"><label class="tn-scan-history"><input type="checkbox" id="newScanHistory"> Also check the git history for secrets · last <input id="newScanHistoryDepth" type="number" min="1" max="500" value="200" class="form-control tn-inline-num" aria-label="Number of commits"> commits</label><div class="tn-muted tn-edit-hint">A secret removed from the code stays in the history and must be rotated.</div></div>
+   <div class="tn-field"><span class="form-label d-block">Repeat</span><div class="tn-scan-repeat"><select id="newScanRepeat" class="form-select" aria-label="Repeat"><option value="ONCE">Once (now)</option><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="ON_PUSH">On every push</option></select><select id="newScanWeekday" class="form-select" aria-label="Day of the week" hidden><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select><select id="newScanHour" class="form-select" aria-label="Hour" hidden><option value="0">at 00:00</option><option value="1">at 01:00</option><option value="2" selected>at 02:00</option><option value="3">at 03:00</option><option value="4">at 04:00</option><option value="5">at 05:00</option><option value="6">at 06:00</option><option value="7">at 07:00</option><option value="8">at 08:00</option><option value="9">at 09:00</option><option value="10">at 10:00</option><option value="11">at 11:00</option><option value="12">at 12:00</option><option value="13">at 13:00</option><option value="14">at 14:00</option><option value="15">at 15:00</option><option value="16">at 16:00</option><option value="17">at 17:00</option><option value="18">at 18:00</option><option value="19">at 19:00</option><option value="20">at 20:00</option><option value="21">at 21:00</option><option value="22">at 22:00</option><option value="23">at 23:00</option></select></div><div class="tn-muted tn-edit-hint" id="newScanRepeatHint" hidden>Starts now, then repeats at the chosen time (server time). Branches and commits only.</div></div>
+  </div>
+  <div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Cancel</button><button class="tn-icon-action tn-scan-start" type="submit" id="newScanStart" aria-label="Start scan" title="Start scan"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 10V9a1 1 0 0 1 1-1h1M14 8h1a1 1 0 0 1 1 1v1M16 14v1a1 1 0 0 1-1 1h-1M10 16H9a1 1 0 0 1-1-1v-1"/></svg></button></div>
+ </form></div></div>
+</div>
+<div class="modal fade" id="repoModal" tabindex="-1" aria-labelledby="repoModalTitle" aria-hidden="true">
+ <div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form id="repoEditForm">
+  <div class="modal-header"><div><h2 id="repoModalTitle">Add repository</h2><div class="tn-muted" id="repoModalSub">A repository of this project</div></div><button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button></div>
+  <div class="modal-body">
+   <div id="repoFormError" class="alert alert-danger d-none" role="alert"></div>
+   <input type="hidden" id="repoId">
+   <div class="tn-field"><span class="form-label d-block" id="repoProviderLabel">Provider</span><div class="tn-provider-pick" role="radiogroup" aria-labelledby="repoProviderLabel"><label><input type="radio" name="repoProvider" value="github" checked> GitHub</label><label><input type="radio" name="repoProvider" value="gitlab"> GitLab</label><label><input type="radio" name="repoProvider" value="git"> Other Git server</label></div></div>
+   <div class="tn-field" id="repoBaseUrlField" hidden><label class="form-label" for="repoBaseUrl">GitLab address</label><input id="repoBaseUrl" class="form-control" placeholder="https://gitlab.com" aria-describedby="repoBaseUrlHint"><div class="tn-muted tn-edit-hint" id="repoBaseUrlHint">https://gitlab.com, or your company's own GitLab address</div></div>
+   <div class="tn-field"><label class="form-label" for="repoFullName">Repository *</label><input id="repoFullName" class="form-control" required pattern="[^/\s]+(/[^/\s]+)+" placeholder="owner/repository" aria-describedby="repoNameHint"><div class="tn-muted tn-edit-hint" id="repoNameHint">As on GitHub, e.g. testsmith-io/practice-software-testing</div></div>
+   <div class="tn-field"><label class="form-label" for="repoDefaultBranch">Default branch</label><input id="repoDefaultBranch" class="form-control" placeholder="main"></div>
+   <div class="tn-field"><label class="form-label" for="repoToken">Access token</label><input id="repoToken" type="password" class="form-control" autocomplete="off" placeholder="Read-only GitHub token (only for private repositories)" aria-describedby="repoTokenHint"><div class="tn-muted tn-edit-hint" id="repoTokenHint">Public repository: leave empty. The token is checked with GitHub and saved encrypted; it is never shown again.</div>
+    <label class="tn-repo-remove-token" id="repoRemoveTokenWrap" hidden><input type="checkbox" id="repoRemoveToken"> Remove the saved token</label></div>
+   <div class="tn-repo-view" id="repoViewInfo" hidden></div>
+  </div>
+  <div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary tn-btn" type="submit" id="repoSave">Save</button></div>
+ </form></div></div>
+</div>
+<div class="modal fade" id="storyModal" tabindex="-1" aria-labelledby="storyFormTitle" aria-hidden="true">
+ <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content"><form id="storyForm">
+  <div class="modal-header"><h2 id="storyFormTitle">Write business story</h2><span class="tn-tag ms-2" id="storyFormTag">AI-first testing</span><button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button></div>
+  <div class="modal-body">
+   <div id="storyFormError" class="alert alert-danger d-none" role="alert"></div>
+
+   <input type="hidden" id="storyId" aria-label="Story identifier">
+   <div class="row g-2">
+    <div class="col-md-7 tn-field"><label class="form-label">Title *</label><input class="form-control" name="title" required placeholder="Customer login validation" aria-label="Title"></div>
+    <div class="col-md-5 tn-field"><label class="form-label">Story Reference No.</label><input class="form-control" name="referenceNo" placeholder="Generated after saving" aria-label="Reference number" readonly></div>
+    <div class="col-md-6 tn-field"><label class="form-label">Environment</label><select name="environmentId" id="storyEnvironment" class="form-select" aria-label="Story environment"></select></div>
+    <div class="col-md-6 tn-field"><label class="form-label" id="storyTypeLabel">Story type</label><details class="tn-multi" id="storyTypePick"><summary class="form-select" id="storyTypeSummary" aria-labelledby="storyTypeLabel">Functional</summary><div class="tn-multi-menu" role="group" aria-labelledby="storyTypeLabel"><label><input type="radio" name="storyKind" value="FUNCTIONAL" checked> Functional <span class="tn-muted">· tests the website</span></label><label><input type="radio" name="storyKind" value="SECURITY"> Security testing <span class="tn-muted">· OWASP security tests on the website</span></label><label class="tn-multi-group"><input type="radio" name="storyKind" value="CODE"> Code Intelligence</label><label class="tn-multi-sub"><input type="checkbox" name="storyTypes" value="CODE_SAST"> SAST <span class="tn-muted">· unsafe code</span></label><label class="tn-multi-sub"><input type="checkbox" name="storyTypes" value="CODE_SECRETS"> Secrets <span class="tn-muted">· passwords/keys in code</span></label><label class="tn-multi-sub"><input type="checkbox" name="storyTypes" value="CODE_SCA"> SCA <span class="tn-muted">· old/vulnerable packages</span></label><label class="tn-multi-sub"><input type="checkbox" name="storyTypes" value="CODE_AI_REVIEW"> AI code review <span class="tn-muted">· explain + suggest fixes</span></label><label class="tn-multi-sub"><input type="checkbox" name="storyTypes" value="CODE_QUALITY"> Code quality <span class="tn-muted">· messy/risky code</span></label></div></details></div>
+    <div class="col-12 tn-field" id="storySecurityField" hidden><span class="form-label d-block">Security tests *</span><div class="tn-sec-picked" id="storySecurityPicked"></div><button type="button" class="btn btn-sm btn-outline-primary tn-btn mt-1" id="storySecurityChoose">Choose tests…</button><div id="storySecurityChecks" class="tn-scan-checks" hidden></div>
+     <div id="storySecurityRoleWrap" hidden><label class="form-label mt-2" for="storySecurityRole">Log in as (role) *</label><select id="storySecurityRole" class="form-select"></select><div class="tn-muted tn-edit-hint">Access-control tests log in as the test user of this role (Environments → test users) and try pages or records this role must not open.</div></div>
+     <label class="form-label mt-2" for="storySecurityTargets">Pages / APIs to check (one per line)</label><textarea id="storySecurityTargets" class="form-control" rows="3" placeholder="/invoices&#10;/api/invoices"></textarea><div id="storyRuleNames" class="small mt-1" hidden></div>
+     <div class="tn-muted tn-edit-hint">Start testing on this story adds these security test cases. They run only on an environment set to Active with recorded permission.</div></div>
+    <div class="col-12 tn-field" id="storyBranchField" hidden><label class="form-label" for="storyCodeBranch">Scan by</label><div class="tn-branch-row"><select id="storyRepo" class="form-select tn-target-repo" aria-label="Repository"></select><div class="tn-searchbar tn-target-bar"><select id="storyTargetType" class="form-select tn-target-type" aria-label="Scan by"><option value="PULL_REQUEST">Pull request</option><option value="BRANCH">Branch</option><option value="COMMIT">Commit</option></select><input id="storyCodeBranch" class="form-control" placeholder="Search" aria-describedby="storyBranchHint"></div></div><div class="tn-muted tn-edit-hint" id="storyBranchHint"></div></div>
+    <div class="col-md-3 tn-field"><label class="form-label">Story points</label><input name="storyPoints" type="text" inputmode="numeric" maxlength="2" pattern="(10|[1-9])" title="Enter a whole number from 1 to 10" class="form-control" placeholder="Add story points" aria-label="Story points (1 to 10)"></div>
+    <div class="col-md-3 tn-field"><label class="form-label">Priority</label><select name="priority" class="form-select" aria-label="Priority"><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option><option>LOW</option></select></div>
+   </div>
+   <div class="tn-field"><label class="form-label" id="storyTextLabel">Business user story *</label><textarea name="story" class="form-control" rows="5" required placeholder="As a customer, I want to sign in so that I can view my account..." aria-label="Business user story"></textarea></div>
+   <div class="tn-field" id="storyAcceptField"><label class="form-label">Acceptance criteria</label><textarea name="acceptanceCriteria" class="form-control" rows="4" placeholder="Given ..., when ..., then ..." aria-label="Acceptance criteria"></textarea></div>
+   <div class="row g-2" id="storyPagesRow"><div class="col-md-8 tn-field"><label class="form-label">Known pages / paths (optional)</label><input name="pagePaths" class="form-control" placeholder="/login, /forgot-password" aria-label="Known application pages"></div><div class="col-md-4 tn-field"><label class="form-label" for="storyPageScope">Page scope</label><select name="pageScope" id="storyPageScope" class="form-select" aria-label="Page scope"><option value="ALL_DISCOVERED_PAGES">Known pages + linked pages</option><option value="STARTING_PAGE_ONLY">Starting page only</option></select></div></div>
+   <div class="tn-note mb-0" id="storyFunctionalNote">Project scope and acceptance criteria provide testing context. The existing generator discovers the rendered application, validates generated cases and runs only reviewed, Automation Ready tests. Test cases are not created manually here.</div>
+  </div>
+  <div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Cancel</button><button class="btn btn-outline-primary tn-btn" type="submit">Save story</button><button class="btn btn-primary tn-btn" id="storyLaunch" type="button">Use story in existing Test Studio ↗</button></div>
+ </form></div></div>
+</div>
+<div class="modal fade" id="assignMemberModal" tabindex="-1" aria-labelledby="assignMemberModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form id="memberForm"><div class="modal-header"><div><h2 id="assignMemberModalTitle">Add member</h2><div class="tn-muted">Select a project and a user. Role and team are filled in from their account; you can change them.</div></div><button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button></div><div class="modal-body"><div class="tn-field"><label class="form-label" for="memberProject">Project</label><select id="memberProject" name="projectId" class="form-select" required aria-label="Project"></select></div><div class="tn-field"><label class="form-label" for="memberUser">User</label><select id="memberUser" name="userId" class="form-select" required aria-label="User to add"></select></div><div class="tn-field"><label class="form-label" for="memberRole">Project role</label><select id="memberRole" name="projectRole" class="form-select" required aria-label="Project role"><option value="QA">QA</option><option value="DEVELOPER">Developer</option><option value="PROJECT_MANAGER">Project manager</option><option value="VIEWER">Viewer</option></select><div class="tn-muted small mt-1" id="memberRoleNote"></div></div><div class="tn-field"><label class="form-label" for="memberTeam">Team</label><select id="memberTeam" name="teamId" class="form-select" required aria-label="Team"></select></div></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary tn-btn" type="submit">Add member</button></div></form></div></div></div>
+<div class="modal fade" id="uploadDocsModal" tabindex="-1" aria-labelledby="uploadDocsTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+ <div class="modal-header"><div><h2 id="uploadDocsTitle">Upload documents</h2><div class="tn-muted">Choose a category, then drop or browse files.</div></div><button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button></div>
+ <div class="modal-body"><div class="tn-field"><label class="form-label" for="detailCategory">Category</label><select id="detailCategory" class="form-select" aria-label="Category for uploaded documents" required><option value="" selected disabled>Select category</option><option value="REQUIREMENTS">Requirements</option><option value="USER_STORIES">User stories</option><option value="UI_DESIGN">UI design</option><option value="API_SPEC">API specification</option><option value="TEST_PLAN">Test plan</option><option value="TEST_DATA">Test data</option><option value="REPORT">Reports &amp; evidence</option><option value="OTHER">Other</option></select></div><div id="detailDrop" class="tn-drop mb-3" role="button" tabindex="0" aria-label="Upload project attachments"><strong>Drop documents here or browse</strong><span class="tn-muted">PDF, Office, images, ZIP · up to 5 MB per file</span></div><input id="detailFiles" type="file" multiple hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.pptx,.png,.jpg,.jpeg,.webp,.txt,.csv,.zip" aria-label="Choose project documents"></div>
+ <div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Close</button></div>
+</div></div></div>
+<div class="modal fade" id="ctModal" tabindex="-1" aria-labelledby="ctModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form id="ctForm">
+ <div class="modal-header"><div><h2 id="ctModalTitle">Create team</h2><div class="tn-muted" id="ctModalSub">Give the team a name. Next you add its members and assign it to projects.</div></div><button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button></div>
+ <div class="modal-body"><div class="tn-field"><label class="form-label" for="ctName">Team name</label><input id="ctName" class="form-control" maxlength="120" required placeholder="e.g. QA team"></div><div class="tn-field"><label class="form-label" for="ctDesc">Description</label><textarea id="ctDesc" class="form-control" maxlength="300" rows="3" placeholder="What this team does (optional)"></textarea></div></div>
+ <div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary tn-btn" id="ctSave">Create team</button></div>
+</form></div></div></div>
+<div class="modal fade" id="ctMembersModal" tabindex="-1" aria-labelledby="ctMembersTitle" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content">
+ <div class="modal-header"><div><h2 id="ctMembersTitle">Add members</h2><div class="tn-muted" id="ctMembersSub">People from Users</div></div><button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button></div>
+ <div class="modal-body">
+  <form id="ctAddMemberForm" class="tn-ct-add"><select id="ctAddMemberSelect" class="form-select" required aria-label="User to add to this team"></select><button class="btn btn-outline-primary tn-btn" type="submit">+ Add</button></form>
+  <div class="tn-card tn-popup-table"><div class="tn-card-head"><h2>Members <span class="tn-badge-counter" id="ctMembersCount">0</span></h2></div><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Name</th><th>Email</th><th>Added by</th><th>Action</th></tr></thead><tbody id="ctMembersBody"></tbody></table></div></div>
+ </div>
+ <div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Done</button></div>
+</div></div></div>
+<div class="modal fade" id="ctProjectsModal" tabindex="-1" aria-labelledby="ctProjectsTitle" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content">
+ <div class="modal-header"><div><h2 id="ctProjectsTitle">Assign project</h2><div class="tn-muted" id="ctProjectsSub">One team can be assigned to several projects. Its members join each one with the role from their account.</div></div><button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button></div>
+ <div class="modal-body">
+  <form id="ctAssignForm" class="tn-ct-add"><select id="ctAssignSelect" class="form-select" required aria-label="Project to assign this team to"></select><button class="btn btn-outline-primary tn-btn" type="submit">+ Add</button></form>
+  <div class="tn-card tn-popup-table"><div class="tn-card-head"><h2>Assigned projects <span class="tn-badge-counter" id="ctProjectsCount">0</span></h2><div class="tn-status-switch" role="radiogroup" aria-label="Show assigned projects"><button type="button" role="radio" data-assign-filter="active" aria-checked="true">Active <span id="ctCountActive">0</span></button><button type="button" role="radio" data-assign-filter="all" aria-checked="false">All <span id="ctCountAll">0</span></button><button type="button" role="radio" data-assign-filter="inactive" aria-checked="false">Inactive <span id="ctCountInactive">0</span></button></div></div><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Project</th><th>Reference</th><th>Status</th><th>Failed tests</th><th>Assigned by</th><th>Last updated</th><th>Action</th></tr></thead><tbody id="ctProjectsBody"></tbody></table></div></div>
+ </div>
+ <div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Done</button></div>
+</div></div></div>
+<div class="modal fade" id="manageTeamsModal" tabindex="-1" aria-labelledby="manageTeamsTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content">
+ <div class="modal-header"><div><h2 id="manageTeamsTitle">Teams</h2><div class="tn-muted">Create teams and move members between them.</div></div><button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button></div>
+ <div class="modal-body">
+  <div class="tn-field"><label class="form-label" for="teamPicker">Team</label><div class="tn-inline-row"><select id="teamPicker" class="form-select" aria-label="Choose a team"></select><button type="button" class="btn btn-outline-primary tn-btn" id="teamNewBtn">+ New team</button></div></div>
+  <form id="teamAddForm" class="tn-inline-row mb-3" hidden><input class="form-control" name="name" required maxlength="120" placeholder="New team name, e.g. Frontend" aria-label="New team name"><button class="btn btn-primary tn-btn" type="submit">Create team</button><button class="btn btn-outline-secondary tn-btn" type="button" id="teamAddCancel">Cancel</button></form>
+  <div id="teamDetail" class="tn-team-detail" hidden>
+   <h3 class="tn-modal-sub">Members of this team <span class="tn-badge-counter" id="teamMemberCount">0</span></h3>
+   <div id="teamMemberList" class="tn-team-members" aria-live="polite"></div>
+  </div>
+  <p class="tn-muted tn-team-note">When a project has teams, only members who are in a team can be assigned tasks.</p>
+ </div>
+ <div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Done</button></div>
+</div></div></div>
+<div class="modal fade" id="newUserModal" tabindex="-1" aria-labelledby="newUserModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form id="userForm"><div class="modal-header"><div><h2 id="newUserModalTitle">New user</h2><div class="tn-muted">Creates a sign-in account. Add it to a project from the project's Team tab.</div></div><button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button></div><div class="modal-body"><div class="tn-field"><label class="form-label">Full name</label><input name="displayName" class="form-control" required aria-label="Full name"></div><div class="tn-field"><label class="form-label">Email</label><input name="email" class="form-control" type="email" required aria-label="Email address"></div><div class="tn-field"><label class="form-label">Temporary password</label><input name="password" class="form-control" type="password" minlength="8" required aria-label="Temporary password"></div><div class="tn-field"><label class="form-label">Platform role</label><select name="role" class="form-select" aria-label="Platform role"><option value="QA">Tester / QA</option><option value="DEV">Developer</option><option value="MANAGER">Manager</option></select></div></div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary tn-btn" type="submit">Create user</button></div></form></div></div></div>
+<div class="modal fade" id="evidenceModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h2>Execution evidence</h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body text-center" id="evidencePreview"></div></div></div></div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/confirm-dialog.js"></script>
+<script src="/profile-menu.js"></script>
+<script src="/run-progress.js"></script><script src="/searchable-pick.js"></script><script src="/workspace.js?v=20261211b"></script>
+<script src="/workspace-testing-launcher.js"></script>
+<script src="/table-controls.js?v=20261209c"></script>
+</body>
+</html>

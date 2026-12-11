@@ -1,5 +1,6 @@
 (function () {
   let readinessRefreshInFlight = false;
+  let readinessRefreshFailed = false;
   let readinessTimer = null;
   let pendingGeneratedCase = null;
   let lastGenerationMeta = null;
@@ -13,6 +14,27 @@
     if (runBtn) runBtn.disabled = true;
     const hint = $('runHint');
     if (hint) hint.textContent = message;
+  }
+
+  function normalizeBatchSize(value) {
+    const parsed = Number.parseInt(value, 10);
+    if (!Number.isFinite(parsed)) return 2;
+    return Math.max(1, Math.min(50, parsed));
+  }
+
+  function currentBatchSize() {
+    const input = $('readinessBatchSize');
+    if (input) return normalizeBatchSize(input.value);
+    const cookie = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith('aiTestPilotReadinessBatchSize='));
+    return cookie ? normalizeBatchSize(decodeURIComponent(cookie.split('=').slice(1).join('='))) : 2;
+  }
+
+  function mergeReadinessBatch(assessedCases) {
+    const byId = new Map((assessedCases || []).map((tc) => [String(tc?.id || '').toUpperCase(), tc]));
+    testCases = testCases.map((current) => {
+      const replacement = byId.get(String(current?.id || '').toUpperCase());
+      return replacement ? { ...current, ...replacement, automationReadiness: replacement.automationReadiness } : current;
+    });
   }
 
   // Add provider-neutral AI quality controls without exposing server-side model IDs.
@@ -52,38 +74,75 @@
 
   async function refreshReadiness() {
     if (!sessionId || !testCases.length || readinessRefreshInFlight) return;
+
     readinessRefreshInFlight = true;
-    lockRunForReadiness('Checking automation readiness… Run Approved Tests is locked.');
+    readinessRefreshFailed = false;
+    const sourceCases = testCases.map((tc) => ({ ...tc, automationReadiness: null }));
+    const batchSize = currentBatchSize();
+    const batchCount = Math.ceil(sourceCases.length / batchSize);
+    const total = sourceCases.length;
+    let validated = 0;
+
+    testCases = sourceCases;
+    lockRunForReadiness(`Checking automation readiness 0/${total} · batch size ${batchSize}`);
+    renderCases();
+
     try {
-      const r = await fetch('/api/test-cases/revalidate', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, testCases, credentials: credentialsPayload() })
-      });
-      const data = await r.json();
-      if (r.ok && Array.isArray(data.testCases)) {
-        testCases = data.testCases;
+      for (let batchIndex = 0; batchIndex < batchCount; batchIndex += 1) {
+        const start = batchIndex * batchSize;
+        const batch = sourceCases.slice(start, start + batchSize);
+        lockRunForReadiness(`Checking automation readiness ${validated}/${total} · batch ${batchIndex + 1}/${batchCount}`);
+        if ($('caseSubtitle')) $('caseSubtitle').textContent = `Deterministic readiness · validating batch ${batchIndex + 1}/${batchCount} · ${validated}/${total} checked`;
+
+        const r = await nativeFetch('/api/test-cases/revalidate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId,
+            testCases: batch,
+            credentials: credentialsPayload(),
+            batchIndex: batchIndex + 1,
+            batchCount,
+            totalCases: total,
+          })
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.reply || `Automation readiness batch ${batchIndex + 1} failed.`);
+        if (!Array.isArray(data.testCases)) throw new Error(`Automation readiness batch ${batchIndex + 1} returned no test cases.`);
+
+        mergeReadinessBatch(data.testCases);
+        validated += data.testCases.length;
         renderCases();
-      } else if (!r.ok) {
-        lockRunForReadiness('Readiness validation did not complete. Resolve the error before running tests.');
-        showError(data.reply || 'Automation readiness validation failed.');
+        lockRunForReadiness(`Automation readiness ${validated}/${total} · completed batch ${batchIndex + 1}/${batchCount}`);
+        if ($('caseSubtitle')) $('caseSubtitle').textContent = `Deterministic readiness · ${validated}/${total} checked · batch ${batchIndex + 1}/${batchCount} complete`;
       }
     } catch (err) {
-      lockRunForReadiness('Readiness validation did not complete. Resolve the connection error before running tests.');
-      console.warn('[readiness] refresh failed', err);
-      showError('Automation readiness could not be checked. Run Approved Tests remains locked.');
+      readinessRefreshFailed = true;
+      lockRunForReadiness(`Readiness paused after ${validated}/${total} case(s). Retry after resolving the error.`);
+      console.warn('[readiness] batch refresh failed', err);
+      showError(err.message || 'Automation readiness could not be checked. Run Approved Tests remains locked.');
     } finally {
       readinessRefreshInFlight = false;
-      if (testCases.every((tc) => tc.automationReadiness)) renderCases();
+      renderCases();
+      if (!readinessRefreshFailed && testCases.every((tc) => tc.automationReadiness)) {
+        const profile = $('aiModelTier')?.selectedOptions?.[0]?.textContent || 'Strong';
+        const timing = lastGenerationMeta?.totalMs ? ' · generated in ' + (lastGenerationMeta.totalMs / 1000).toFixed(1) + 's' : '';
+        if ($('caseSubtitle')) $('caseSubtitle').textContent = `${profile} AI profile · automation readiness completed${timing}`;
+      }
     }
   }
 
   function scheduleReadiness(delayMs = 180) {
     clearTimeout(readinessTimer);
+    readinessRefreshFailed = false;
     lockRunForReadiness();
     readinessTimer = setTimeout(refreshReadiness, delayMs);
   }
 
-  window.refreshTestReadiness = refreshReadiness;
+  window.refreshTestReadiness = function () {
+    readinessRefreshFailed = false;
+    return refreshReadiness();
+  };
 
   renderCases = function () {
     $('caseCount').textContent = testCases.length;
@@ -115,8 +174,9 @@
       const checked = isReady ? 'checked' : '';
       const disabled = isReady ? '' : 'disabled';
       let actions = '';
-      if (resolution === 'AI_REPAIRABLE') actions = '<button class="btn ghost" type="button" onclick="repairCaseWithAI(' + i + ')">Fix with AI</button>';
-      else if (resolution === 'USER_INPUT_REQUIRED') actions = '<button class="btn ghost" type="button" onclick="focusRequiredInput(' + i + ')">Provide required input</button>';
+      if (resolution === 'AI_REPAIRABLE') actions += '<button class="btn ghost" type="button" onclick="repairCaseWithAI(' + i + ')">Fix with AI</button>';
+      else if (resolution === 'USER_INPUT_REQUIRED') actions += '<button class="btn ghost" type="button" onclick="focusRequiredInput(' + i + ')">Provide required input</button>';
+      if (readiness?.canSuggestAssertion) actions += '<button class="btn ghost" type="button" onclick="suggestAssertionWithAI(' + i + ')">Suggest assertion with AI</button>';
       const sourceLabel = source === 'human' ? 'Human' : source === 'ai-on-demand' ? 'AI · On-demand' : source === 'ai-repaired' ? 'AI · Repaired' : 'AI / Reviewed';
 
       return '<div class="case ' + typeClass + '">' +
@@ -137,15 +197,13 @@
       $('runBtn').disabled = ready === 0;
     }
 
-    if (needsRefresh) {
+    if (needsRefresh && !readinessRefreshInFlight && !readinessRefreshFailed) {
       setTimeout(() => {
         const cacheText = lastGenerationMeta?.discoveryCacheBypassed ? ' · fresh discovery' : lastGenerationMeta?.discoveryCacheHit ? ' · discovery cache used' : '';
         $('caseSubtitle').textContent = 'AI test cases generated · applying automation readiness checks…' + cacheText;
       }, 0);
-      // Keep the pending phase visible so the reviewer can clearly see generation
-      // and deterministic readiness as separate gates.
       scheduleReadiness(1500);
-    } else if (!readinessRefreshInFlight) {
+    } else if (!needsRefresh && !readinessRefreshInFlight) {
       setTimeout(() => {
         const profile = $('aiModelTier')?.selectedOptions?.[0]?.textContent || 'Strong';
         const timing = lastGenerationMeta?.totalMs ? ' · generated in ' + (lastGenerationMeta.totalMs / 1000).toFixed(1) + 's' : '';
@@ -178,6 +236,30 @@
       if (!r.ok) throw new Error(data.reply || 'The test case could not be repaired safely.');
       if (data.testCase) { testCases[index] = data.testCase; renderCases(); }
     } catch (err) { showError(err.message); renderCases(); }
+  };
+
+  window.suggestAssertionWithAI = async function (index) {
+    const tc = testCases[index];
+    if (!tc) return;
+    clearError();
+    const buttons = document.querySelectorAll('.case:nth-child(' + (index + 1) + ') .readiness-actions button');
+    const button = Array.from(buttons).find((item) => item.textContent.includes('Suggest assertion'));
+    if (button) { button.disabled = true; button.textContent = 'Thinking…'; }
+    try {
+      const r = await fetch('/api/test-cases/assertion-suggestion', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId, testCase: tc, credentials: credentialsPayload() })
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.reply || 'AI could not suggest an assertion capability.');
+      const s = data.suggestion || {};
+      const dependency = s.dependency ? ' Dependency: ' + s.dependency + '.' : '';
+      showError('AI assertion suggestion — ' + (s.kind || 'REVIEW') + (s.operation ? ' · ' + s.operation : '') + ': ' + (s.rationale || '') + ' Cypress approach: ' + (s.cypressStrategy || '') + dependency);
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      if (button) { button.disabled = false; button.textContent = 'Suggest assertion with AI'; }
+    }
   };
 
   ['username', 'password'].forEach((id) => $(id).addEventListener('input', () => {
@@ -215,7 +297,8 @@
       return;
     }
     const historyHtml = history.length ? '<div class="history"><b>Repair history</b><br>' + history.map((x) => 'Attempt ' + escapeHtml(x.attempt) + ': ' + escapeHtml(x.reasonCode || x.originalStatus) + ' → ' + escapeHtml(x.result || 'review')).join('<br>') + '</div>' : '';
-    box.innerHTML = '<strong>' + escapeHtml(readinessLabel(r.status)) + '</strong><div><b>Reason code:</b> ' + escapeHtml(r.reasonCode || '—') + '</div><div><b>Reason:</b> ' + escapeHtml(r.reason || '—') + '</div><div><b>Resolution:</b> ' + escapeHtml(r.resolutionType || 'NONE') + '</div><div><b>Validation:</b> Deterministic automation-system check</div>' + historyHtml;
+    const suggestionHtml = r.canSuggestAssertion ? '<div><b>Assertion coverage:</b> One or more expectations can be strengthened through an AI assertion suggestion.</div>' : '';
+    box.innerHTML = '<strong>' + escapeHtml(readinessLabel(r.status)) + '</strong><div><b>Reason code:</b> ' + escapeHtml(r.reasonCode || '—') + '</div><div><b>Reason:</b> ' + escapeHtml(r.reason || '—') + '</div><div><b>Resolution:</b> ' + escapeHtml(r.resolutionType || 'NONE') + '</div><div><b>Validation:</b> Deterministic automation-system check</div>' + suggestionHtml + historyHtml;
   }
 
   function fillEditorFromCandidate(tc) {

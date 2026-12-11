@@ -15,6 +15,7 @@ const ALLOWED_TYPES = new Set(["positive", "negative", "boundary", "functional",
 const ALLOWED_PRIORITIES = new Set(["low", "medium", "high"]);
 const LOGIN_SCOPE_FORBIDDEN_ANALYSIS = /\b(feedback|website|url|age|rating|consent|product|category|checkout|payment|cart|profile)\b/i;
 const RUNNABLE_STATES = new Set(["AWAITING_APPROVAL", "DONE"]);
+const RUNTIME_ITEM_MARKER = /\[TN_ITEM=(TC(?:\d{3}|-H\d{3})-(ACT|ASRT)-(\d{3}));KIND=(ACTION|ASSERTION);OP=([A-Z0-9_]+)\]/i;
 
 function cleanString(value, max = 1000) {
   return String(value ?? "").trim().slice(0, max);
@@ -75,9 +76,30 @@ function resolveLoginRuntime(pageDiscoveries = []) {
   };
 }
 
-function isPreExecutionAutomationFailure(test) {
+function configuredActorRefs(session) {
+  return Object.entries(session.actorCredentials || {})
+    .filter(([, credentials]) => credentials?.username && credentials?.password)
+    .map(([actorRef]) => actorRef);
+}
+
+function runtimeItemFor(test) {
   const message = String(test?.err?.message || "");
-  return /runtime login credentials are not configured|runtime login controls were not grounded|allowCypressEnv|returned a promise from a command|invalid automation command|command usage|script.*(?:syntax|validation)|failed before test execution|could not verify that this server is running|browser.*(?:failed|closed|crashed)|support file.*(?:error|failed)/i.test(message);
+  const match = message.match(RUNTIME_ITEM_MARKER);
+  if (!match) return null;
+  return {
+    itemId: match[1].toUpperCase(),
+    family: match[2].toUpperCase(),
+    index: Math.max(0, Number(match[3]) - 1),
+    kind: match[4].toUpperCase(),
+    operation: match[5].toUpperCase(),
+  };
+}
+
+function isPreExecutionAutomationFailure(test) {
+  const runtimeItem = runtimeItemFor(test);
+  if (runtimeItem?.kind === "ACTION") return true;
+  const message = String(test?.err?.message || "");
+  return /runtime login credentials are not configured|runtime credentials are not configured for test actor|runtime login controls were not grounded|allowCypressEnv|returned a promise from a command|invalid automation command|command usage|script.*(?:syntax|validation)|failed before test execution|could not verify that this server is running|browser.*(?:failed|closed|crashed)|support file.*(?:error|failed)/i.test(message);
 }
 
 function automationFailureAnalysis(tc, test) {
@@ -85,11 +107,12 @@ function automationFailureAnalysis(tc, test) {
   const actual = test.err?.message || "The automation runtime failed before meaningful application validation completed.";
   return {
     testCase: tc.id,
-    summary: "The test case was Automation Ready, but the automation runtime failed before meaningful application validation completed.",
+    summary: "The approved browser test encountered an action/runtime failure before a deterministic application assertion completed.",
     classification: "AUTOMATION_DEFECT",
     expected,
     actual,
-    probableCause: "A runtime or framework implementation problem prevented the approved test from reaching meaningful application validation.",
+    failedRuntimeItem: runtimeItemFor(test),
+    probableCause: "A runtime action, live selector contract, configured capability or framework implementation prevented the approved test from reaching meaningful application validation.",
     severity: "medium",
     confidence: 0.99,
   };
@@ -97,19 +120,21 @@ function automationFailureAnalysis(tc, test) {
 
 function failedAssertionFor(tc, test) {
   const assertions = tc?.automationReadiness?.automationPlan?.assertions || [];
+  const runtimeItem = runtimeItemFor(test);
+  if (runtimeItem) {
+    if (runtimeItem.kind !== "ASSERTION") return null;
+    const exact = assertions[runtimeItem.index] || null;
+    if (!exact) return null;
+    return String(exact.operation || "").toUpperCase() === runtimeItem.operation ? exact : null;
+  }
+
+  // Legacy-run compatibility only. Execution Contract V2 emits an exact runtime
+  // assertion marker, so new runs do not depend on English error-message guessing.
   const message = String(test?.err?.message || "");
-  if (/not to be empty|to not be empty|expected '' not to be empty/i.test(message)) {
-    return assertions.find((item) => item.operation === "ASSERT_TEXT_NOT_EMPTY") || null;
-  }
-  if (/be visible|to be visible/i.test(message)) {
-    return assertions.find((item) => item.operation === "ASSERT_VISIBLE") || null;
-  }
-  if (/url/i.test(message)) {
-    return assertions.find((item) => item.operation === "ASSERT_URL_INCLUDES" || item.operation === "ASSERT_URL_NOT_INCLUDES") || null;
-  }
-  if (/hidden|not exist|not be visible/i.test(message)) {
-    return assertions.find((item) => item.operation === "ASSERT_HIDDEN_OR_ABSENT") || null;
-  }
+  if (/not to be empty|to not be empty|expected '' not to be empty/i.test(message)) return assertions.find((item) => item.operation === "ASSERT_TEXT_NOT_EMPTY") || null;
+  if (/be visible|to be visible/i.test(message)) return assertions.find((item) => item.operation === "ASSERT_VISIBLE") || null;
+  if (/url/i.test(message)) return assertions.find((item) => item.operation === "ASSERT_URL_INCLUDES" || item.operation === "ASSERT_URL_NOT_INCLUDES") || null;
+  if (/hidden|not exist|not be visible/i.test(message)) return assertions.find((item) => item.operation === "ASSERT_HIDDEN_OR_ABSENT") || null;
   return assertions.length === 1 ? assertions[0] : null;
 }
 
@@ -121,15 +146,15 @@ function describeObservedFailure(tc, test) {
 
   switch (assertion.operation) {
     case "ASSERT_TEXT_NOT_EMPTY":
-      return `The deterministic test reached its assertion phase. Expected ${target} to contain non-empty validation text, but it remained empty until the assertion timed out. Runtime message: ${raw}`;
+      return `The deterministic test reached its exact assertion item. Expected ${target} to contain non-empty validation text, but it remained empty until the assertion timed out. Runtime message: ${raw}`;
     case "ASSERT_VISIBLE":
-      return `The deterministic test reached its assertion phase. Expected ${target} to be visible, but the visibility assertion failed. Runtime message: ${raw}`;
+      return `The deterministic test reached its exact assertion item. Expected ${target} to be visible, but the visibility assertion failed. Runtime message: ${raw}`;
     case "ASSERT_HIDDEN_OR_ABSENT":
-      return `The deterministic test reached its assertion phase. Expected ${target} to remain hidden or absent, but that assertion failed. Runtime message: ${raw}`;
+      return `The deterministic test reached its exact assertion item. Expected ${target} to remain hidden or absent, but that assertion failed. Runtime message: ${raw}`;
     case "ASSERT_URL_INCLUDES":
-      return `The deterministic test reached its assertion phase. Expected the current URL to include ${target}, but the URL assertion failed. Runtime message: ${raw}`;
+      return `The deterministic test reached its exact assertion item. Expected the current URL to include ${target}, but the URL assertion failed. Runtime message: ${raw}`;
     case "ASSERT_URL_NOT_INCLUDES":
-      return `The deterministic test reached its assertion phase. Expected the current URL not to include ${target}, but the URL assertion failed. Runtime message: ${raw}`;
+      return `The deterministic test reached its exact assertion item. Expected the current URL not to include ${target}, but the URL assertion failed. Runtime message: ${raw}`;
     default:
       return raw;
   }
@@ -137,12 +162,14 @@ function describeObservedFailure(tc, test) {
 
 function deterministicFinding(tc, test) {
   if (!test?.fail) return null;
+  const runtimeItem = runtimeItemFor(test);
   if (isPreExecutionAutomationFailure(test)) {
     return {
       testCase: tc.id,
       category: "AUTOMATION_RUNTIME_FAILURE",
       expected: Array.isArray(tc.expectedResults) ? tc.expectedResults.join("; ") : "",
       observed: test.err?.message || "Automation runtime failed before application validation.",
+      failedRuntimeItem: runtimeItem,
       aiRecommended: false,
     };
   }
@@ -154,6 +181,7 @@ function deterministicFinding(tc, test) {
     category: assertion ? "APPLICATION_BEHAVIOR_MISMATCH" : "ASSERTION_FAILURE",
     expected: Array.isArray(tc.expectedResults) ? tc.expectedResults.join("; ") : "",
     observed,
+    failedRuntimeItem: runtimeItem,
     failedAssertion: assertion || null,
     aiRecommended: !assertion,
   };
@@ -186,9 +214,14 @@ function constrainLoginAnalysis(analysis, tc, test) {
   };
 }
 
+function cloneCanonical(value) {
+  return value && typeof value === "object" ? JSON.parse(JSON.stringify(value)) : null;
+}
+
 function normalizeReviewedTestCases(input, fallbackCases) {
   if (!Array.isArray(input)) return fallbackCases;
-  if (input.length > 50) throw new Error("A maximum of 50 reviewed test cases is allowed in the demo.");
+  const maxReviewed = Math.max(1, Math.min(Number(process.env.MAX_REVIEWED_TEST_CASES || 500) || 500, 1000));
+  if (input.length > maxReviewed) throw new Error(`A maximum of ${maxReviewed} reviewed test cases is allowed.`);
 
   const seen = new Set();
   const normalized = [];
@@ -203,31 +236,41 @@ function normalizeReviewedTestCases(input, fallbackCases) {
     const typeCandidate = cleanString(raw.type, 30).toLowerCase();
     const priorityCandidate = cleanString(raw.priority, 30).toLowerCase();
     const steps = Array.isArray(raw.steps)
-      ? raw.steps.slice(0, 30).map((step) => ({
+      ? raw.steps.slice(0, 100).map((step) => ({
           action: cleanString(step?.action ?? step, 500),
           target: typeof step === "object" ? cleanString(step?.target, 300) : "",
-          value: typeof step === "object" && step?.value !== null && step?.value !== undefined ? cleanString(step.value, 300) : null,
+          value: typeof step === "object" && step?.value !== null && step?.value !== undefined ? cleanString(step.value, 500) : null,
         })).filter((step) => step.action || step.target)
       : [];
     const expectedResults = Array.isArray(raw.expectedResults)
-      ? raw.expectedResults.slice(0, 20).map((value) => cleanString(value, 600)).filter(Boolean)
+      ? raw.expectedResults.slice(0, 100).map((value) => cleanString(value, 1000)).filter(Boolean)
       : [];
     const preconditions = Array.isArray(raw.preconditions)
-      ? raw.preconditions.slice(0, 20).map((value) => cleanString(value, 500)).filter(Boolean)
+      ? raw.preconditions.slice(0, 50).map((value) => cleanString(value, 500)).filter(Boolean)
       : [];
+    const canonicalIr = cloneCanonical(raw.canonicalIr);
 
     normalized.push({
       id,
       title,
       type: ALLOWED_TYPES.has(typeCandidate) ? typeCandidate : "functional",
+      customScenarioType: cleanString(raw.customScenarioType, 80) || null,
+      testCategory: cleanString(raw.testCategory || raw.category, 80).toUpperCase() || "FUNCTIONAL",
+      customCategory: cleanString(raw.customCategory, 80) || null,
+      securitySubcategory: cleanString(raw.securitySubcategory, 80).toUpperCase() || null,
+      severity: cleanString(raw.severity || raw.securitySeverity, 30).toUpperCase() || null,
       priority: ALLOWED_PRIORITIES.has(priorityCandidate) ? priorityCandidate : "medium",
       preconditions,
       testData: raw.testData && typeof raw.testData === "object" && !Array.isArray(raw.testData) ? raw.testData : {},
       steps,
       expectedResults,
-      source: raw.source === "human" || id.startsWith("TC-H") ? (raw.source || "human") : "ai-reviewed",
+      source: raw.source === "human" || id.startsWith("TC-H") ? (raw.source || "human") : (canonicalIr ? "ai-canonical-reviewed" : "ai-reviewed"),
       createdBy: raw.createdBy || null,
       repairHistory: Array.isArray(raw.repairHistory) ? raw.repairHistory.slice(-10) : [],
+      canonicalIr,
+      canonicalValidation: cloneCanonical(raw.canonicalValidation),
+      cypressPreview: canonicalIr ? cleanString(raw.cypressPreview, 100000) : null,
+      manualCypressSource: raw.manualCypressSource && typeof raw.manualCypressSource === "object" ? cloneCanonical(raw.manualCypressSource) : null,
     });
     seen.add(id);
   });
@@ -291,9 +334,7 @@ router.post("/api/test-results/analyze", async (req, res) => {
     if (session.state === "RUNNING") return res.status(409).json({ reply: "Automation is still running. AI analysis is available only after browser execution completes." });
 
     const failedCount = Number(session.lastResults.summary.failed || 0);
-    if (!failedCount) {
-      return res.json({ ok: true, failureAnalyses: [], summary: session.lastResults.summary, analysisNeeded: false });
-    }
+    if (!failedCount) return res.json({ ok: true, failureAnalyses: [], summary: session.lastResults.summary, analysisNeeded: false });
 
     const modelTier = session.aiModelTier || "strong";
     console.log(`[result-analysis] Starting on-demand AI analysis for ${failedCount} failed test(s) using profile=${modelTier}.`);
@@ -350,6 +391,25 @@ router.get("/api/test-results/history/:sessionId", (req, res) => {
   });
 });
 
+router.get("/api/test-runs/progress/:sessionId", (req, res) => {
+  const session = getSession(req.params.sessionId || "default");
+  const progress = session.executionProgress || null;
+  return res.json({
+    ok: true,
+    state: session.state,
+    progress: progress || {
+      runId: null,
+      total: Array.isArray(session.approvedIds) ? session.approvedIds.length : 0,
+      completed: 0,
+      passed: 0,
+      failed: 0,
+      pending: Array.isArray(session.approvedIds) ? session.approvedIds.length : 0,
+      tests: [],
+      complete: session.state === "DONE",
+    },
+  });
+});
+
 router.post("/api/chat", async (req, res, next) => {
   const { sessionId = "default", message = "", reviewedTestCases = null, approvedIds = [] } = req.body || {};
   const isRunRequest = message === "approve reviewed cases" || Array.isArray(req.body?.approvedIds);
@@ -372,9 +432,15 @@ router.post("/api/chat", async (req, res, next) => {
     }
 
     const hasCredentials = Boolean(session.credentials?.username && session.credentials?.password);
+    const actorRefs = configuredActorRefs(session);
     session.testCases = assessTestCases(
       normalizeReviewedTestCases(reviewedTestCases, session.testCases),
-      { pageDiscoveries: session.pageDiscoveries, hasCredentials }
+      {
+        pageDiscoveries: session.pageDiscoveries,
+        hasCredentials,
+        actorCatalog: session.testActors || [],
+        actorCredentialRefs: actorRefs,
+      }
     );
     session.automationReadiness = readinessSummary(session.testCases);
 
@@ -402,14 +468,19 @@ router.post("/api/chat", async (req, res, next) => {
       baseUrl: `${base.protocol}//${base.host}`,
       hasCredentials,
       credentials: session.credentials,
+      actorCredentials: session.actorCredentials || {},
+      testActors: session.testActors || [],
       loginPath: loginRuntime.path,
       loginSelectors: loginRuntime.selectors,
+      securitySkip: await require('../services/securityPolicy').skipFor(session),
+      a11y: await require('../services/accessibility').settingsFor(session),
     };
     const modelTier = session.aiModelTier || "strong";
 
     console.log(`[readiness] ${approvedTestCases.length}/${approvedTestCases.length} approved case(s) compiled and are Automation Ready.`);
     console.log(`[runtime-preflight] Grounded login path: ${executionContext.loginPath}`);
-    console.log(`[automation-contract] Building deterministic runtime from ${approvedTestCases.length} compiled test plan(s).`);
+    console.log(`[runtime-preflight] Configured role actors: ${actorRefs.length}`);
+    console.log(`[automation-contract] Loading ${approvedTestCases.length} human-approved deterministic execution artifact(s).`);
 
     const generated = generateDeterministicAutomation(approvedTestCases);
     const validation = validateGroundedScript(generated.script, {
@@ -417,18 +488,19 @@ router.post("/api/chat", async (req, res, next) => {
       pageDiscoveries: session.pageDiscoveries,
       hasCredentials: executionContext.hasCredentials,
       loginSelectors: executionContext.loginSelectors,
+      actorCredentialRefs: actorRefs,
       frameworkOwnedSelectors: ["body"],
     });
     if (!validation.valid) {
-      console.error(`[automation-contract] Deterministic generator produced an invalid script: ${validation.errors.join(" | ")}`);
+      console.error(`[automation-contract] Approved execution artifact failed source validation: ${validation.errors.join(" | ")}`);
       return res.status(500).json({
-        reply: "The deterministic automation compiler produced an invalid runtime script. Execution was not started.",
+        reply: "The approved deterministic automation artifact failed source validation. Execution was not started.",
         validationErrors: validation.errors,
         automationReadiness: session.automationReadiness,
       });
     }
 
-    console.log("[automation-contract] Deterministic runtime script validated successfully; no AI code-generation step was required.");
+    console.log(`[automation-contract] Exact approved runtime source validated successfully (mode=${generated.generationMode}).`);
     console.log("[execution] Browser execution is deterministic. No AI calls will be made until execution is complete and the user explicitly requests result analysis.");
 
     const runNumber = (session.runHistory?.length || 0) + 1;
@@ -442,16 +514,64 @@ router.post("/api/chat", async (req, res, next) => {
     }];
     session.approvedIds = approved;
     session.failureAnalyses = [];
+    session.executionProgress = {
+      runId: null,
+      total: approved.length,
+      completed: 0,
+      passed: 0,
+      failed: 0,
+      pending: approved.length,
+      tests: [],
+      complete: false,
+      startedAt: new Date().toISOString(),
+    };
     session.state = "RUNNING";
 
-    const execResult = await executeSingleGeneratedSpec(generated, executionContext);
+    const execResult = await executeSingleGeneratedSpec(generated, executionContext, {
+      approvedIds: approved,
+      onStart: ({ runId, browser, total }) => {
+        session.executionProgress = {
+          ...(session.executionProgress || {}),
+          runId,
+          browser,
+          total: total || approved.length,
+          pending: total || approved.length,
+          complete: false,
+        };
+      },
+      onProgress: (progress) => {
+        session.executionProgress = {
+          ...(session.executionProgress || {}),
+          ...progress,
+          runId: session.executionProgress?.runId || execResult?.runId || null,
+        };
+      },
+    });
     if (!execResult.ok || !execResult.summary) {
+      session.executionProgress = {
+        ...(session.executionProgress || {}),
+        complete: true,
+        error: execResult.error || "unknown error",
+        updatedAt: new Date().toISOString(),
+      };
       session.state = "AWAITING_APPROVAL";
       return res.status(500).json({ reply: `Automation execution could not complete: ${execResult.error || "unknown error"}` });
     }
 
     session.artifacts = execResult.artifacts || null;
     const summary = addEvidenceUrls(execResult.summary, sessionId, session.artifacts);
+    session.executionProgress = {
+      ...(session.executionProgress || {}),
+      runId: execResult.runId || session.executionProgress?.runId || null,
+      total: summary.total,
+      completed: summary.tests.length,
+      passed: summary.passed,
+      failed: summary.failed,
+      pending: 0,
+      tests: summary.tests,
+      complete: true,
+      updatedAt: new Date().toISOString(),
+    };
     const deterministicFindings = summary.tests
       .filter((test) => test.fail)
       .map((test) => {
@@ -495,7 +615,7 @@ router.post("/api/chat", async (req, res, next) => {
       analysisPending: summary.failed > 0,
       analysisUrl: summary.failed > 0 ? "/api/test-results/analyze" : null,
       automationReadiness: session.automationReadiness,
-      runtimePreflight: { status: "PASSED", loginPath: executionContext.loginPath, generationMode: "deterministic-dsl" },
+      runtimePreflight: { status: "PASSED", loginPath: executionContext.loginPath, actorCount: actorRefs.length, generationMode: generated.generationMode },
       aiModelTier: modelTier,
       reportUrl: `/api/reports/${encodeURIComponent(sessionId)}`,
       generatedFile: generated.fileName,
@@ -503,6 +623,12 @@ router.post("/api/chat", async (req, res, next) => {
     });
   } catch (err) {
     console.error("[single-spec]", err);
+    session.executionProgress = {
+      ...(session.executionProgress || {}),
+      complete: true,
+      error: err.message,
+      updatedAt: new Date().toISOString(),
+    };
     session.state = session.state === "RUNNING" ? "AWAITING_APPROVAL" : session.state;
     return res.status(500).json({ reply: `Error: ${err.message}` });
   }

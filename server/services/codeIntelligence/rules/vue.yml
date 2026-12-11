@@ -1,0 +1,42 @@
+# TestNexus code rules for .vue files (sir 2.2: Vue). The JavaScript rules cannot read Vue files
+# (template + script in one file), so these cover the common Vue security mistakes.
+rules:
+  - id: vue-v-html
+    languages: [regex]
+    paths: { include: ["*.vue"] }
+    severity: WARNING
+    message: v-html puts raw HTML into the page. If the value can contain user input, this allows cross-site scripting (XSS). Show text with {{ }} instead, or clean the HTML first (e.g. DOMPurify).
+    pattern-regex: \bv-html\s*=\s*["']
+    metadata: { cwe: "CWE-79: Cross-site Scripting", confidence: MEDIUM, category: security }
+
+  - id: vue-inner-html
+    languages: [regex]
+    paths: { include: ["*.vue"] }
+    severity: WARNING
+    message: innerHTML / outerHTML / insertAdjacentHTML / document.write puts raw HTML into the page and can allow cross-site scripting (XSS). Use text content or clean the HTML first.
+    pattern-regex: (\.(inner|outer)HTML\s*=(?!=)|\.insertAdjacentHTML\s*\(|\bdocument\.write(ln)?\s*\()
+    metadata: { cwe: "CWE-79: Cross-site Scripting", confidence: MEDIUM, category: security }
+
+  - id: vue-dynamic-href-javascript
+    languages: [regex]
+    paths: { include: ["*.vue"] }
+    severity: WARNING
+    message: A link's address is set from data (:href / v-bind:href). A value starting with "javascript:" would run code when clicked. Check that the address starts with http(s):// or /.
+    pattern-regex: (?<![\w-])(:href|v-bind:href)\s*=\s*["'](?!\s*['"`]?(https?:|/|#|mailto:))
+    metadata: { cwe: "CWE-79: Cross-site Scripting", confidence: LOW, category: security }
+
+  - id: vue-eval
+    languages: [regex]
+    paths: { include: ["*.vue"] }
+    severity: ERROR
+    message: eval / new Function / setTimeout with a text runs text as code. If any part comes from input, this allows code injection. Avoid it.
+    pattern-regex: (\beval\s*\(|\bnew\s+Function\s*\(|\bset(Timeout|Interval)\s*\(\s*['"`])
+    metadata: { cwe: "CWE-95: Eval Injection", confidence: MEDIUM, category: security }
+
+  - id: vue-token-in-local-storage
+    languages: [regex]
+    paths: { include: ["*.vue"] }
+    severity: WARNING
+    message: A token or password is saved in localStorage / sessionStorage, where any script on the page (e.g. through XSS) can read it. Prefer an HttpOnly cookie.
+    pattern-regex: (?i)\b(local|session)Storage\.setItem\s*\(\s*['"`][^'"`]*(token|jwt|password|secret)[^'"`]*['"`]
+    metadata: { cwe: "CWE-922: Insecure Storage of Sensitive Information", confidence: MEDIUM, category: security }
