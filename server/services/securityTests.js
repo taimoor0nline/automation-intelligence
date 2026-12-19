@@ -384,6 +384,9 @@ describe('TestNexus security', () => {
         cy.visit(u.href, { failOnStatusCode: false });
         cy.wait(800);
         cy.window().then((w) => {
+          // Sent to a login page: the page itself was never seen, so "no script ran" would be a false pass.
+          const atLogin = w.__tnXss !== 1 && w.location.pathname !== u.pathname && [...w.document.querySelectorAll('input[type="password"]')].some((el) => el.offsetParent !== null);
+          if (atLogin) { results.push({ target: target + ' [' + name + ']', verdict: 'INCONCLUSIVE', evidence: { role }, message: 'Not checked: this page needs a login. ' + (role ? 'The ' + role + ' test user was sent to the login page; check its login in Environments → test users.' : 'Choose a role in the story ("Log in as").') }); return; }
           const ran = w.__tnXss === 1, shown = String(w.document.body ? w.document.body.innerHTML : '').includes(marker);
           results.push({ target: target + ' [' + name + ']', verdict: ran ? 'VULNERABLE' : 'SECURE', evidence: { role },
             message: ran ? 'Reflected XSS in "' + name + '": a harmless test script put in the parameter really ran in the browser.' : shown ? 'The test text is shown but escaped: the script did not run.' : 'The test text is not shown and no script ran.' });
@@ -1011,6 +1014,8 @@ describe('TestNexus security', () => {
         else if (s === 200) { verdict = 'VULNERABLE'; message = 'Opened as ' + role + ': HTTP 200 with ' + (title || h1 ? 'the page "' + (title || h1) + '"' : 'data') + ' (' + body.length + ' bytes).'; }
         else { verdict = 'INCONCLUSIVE'; message = 'HTTP ' + s + ': TestNexus cannot decide (not found or another answer).'; }
         results.push({ target, verdict, message, evidence: ev });
+        // Show the checked web page on screen too (live view, video); the verdict above does not depend on it.
+        if (/html/i.test(String(r.headers['content-type'] || '')) && !/attachment/i.test(String(r.headers['content-disposition'] || ''))) { cy.visit(target, { failOnStatusCode: false }); cy.wait(700); }
       });
     }
     if (/^BIZ-/.test(kind) || kind === 'RULE') bizCleanup();
@@ -1023,6 +1028,32 @@ describe('TestNexus security', () => {
   });
 });
 `;
+}
+// The login page that belongs to the tested pages: open one without a login and see where the site sends the visitor
+// (e.g. /portal/orders -> /portal/login). Falls back to the saved login page. Plain GETs on the environment's own site only.
+async function loginPageFor(targets, baseUrl, fallback) {
+  const origin = new URL(baseUrl).origin, tries = [];
+  for (const line of targets) {
+    const m = String(line).match(/(?:\b(GET|POST|PUT|PATCH|DELETE)\s+)?(https?:\/\/\S+)/i); if (!m) continue;
+    const u = new URL(m[2]), parts = u.pathname.split('/').filter(Boolean);
+    if (!m[1] && u.origin === origin) tries.push(u.href);
+    if (parts.length > 1 && u.origin === origin) tries.push(origin + '/' + parts[0]);
+    break;
+  }
+  for (const start of tries) {
+    try {
+      let at = start;
+      for (let hop = 0; hop < 5; hop++) {
+        const r = await fetch(at, { redirect: 'manual', headers: { 'User-Agent': 'TestNexus-SecurityTest/1 (login page)', Accept: 'text/html' }, signal: AbortSignal.timeout(10000) });
+        const to = r.status >= 300 && r.status < 400 ? r.headers.get('location') : null;
+        if (to) { at = new URL(to, at).href; if (new URL(at).origin !== origin) break; continue; }
+        // Only a page the site SENT the visitor to: a tested page with its own password field is not the login page.
+        if (hop > 0 && r.status === 200 && hasLoginForm((await r.text()).slice(0, 200000))) { const u = new URL(at); return u.pathname + u.search; }
+        break;
+      }
+    } catch { /* not reachable: use the saved login page */ }
+  }
+  return fallback;
 }
 async function runAuthzForTestCase({ sc, ref, env, controls, projectId, out, executionOptions = {} }) {
   const kind = sc.base_check || sc.id;
@@ -1061,8 +1092,11 @@ async function runAuthzForTestCase({ sc, ref, env, controls, projectId, out, exe
   for (const u of [...urls.map((x) => (/^BIZ-/.test(kind) || kind === 'RULE' || AUTH_LINES ? (String(x).match(/(?:GET|POST|PUT|PATCH|DELETE)\s+(\S+)/i) || [])[1].replace(/\{id\}/g, '1') : String(x).replace(/^(POST|PUT|PATCH)\s+/i, ''))), ...(schemaUrl ? [schemaUrl] : [])]) await policy.assertAllowed({ projectId, environmentId: env.id, url: u, level: 'ACTIVE', destructive: DESTRUCTIVE.has(kind) });
   const base = new URL(env.base_url);
   const title = (ref.caseId || 'TC-S') + ' — ' + sc.title + (role ? ' (as ' + role + ')' : '');
+  // SESS-002 / SESS-003 compare the cookies of the saved login page itself, and AUTH-003…006 bring their own login lines.
+  const savedLogin = String(ref.loginPath || '/'), ownLogin = !role || savedLogin !== '/' || AUTH_LINES || ['SESS-002', 'SESS-003'].includes(kind);
+  const loginPath = ownLogin ? savedLogin : await loginPageFor(urls, env.base_url, savedLogin);
   const { executeSingleGeneratedSpec } = require('./singleSpecRunner');
-  const exec = await executeSingleGeneratedSpec({ script: authzScript({ title, kind, role, loginPath: String(ref.loginPath || '/'), targets: urls, logoutPath, schemaUrl }) },
+  const exec = await executeSingleGeneratedSpec({ script: authzScript({ title, kind, role, loginPath, targets: urls, logoutPath, schemaUrl }) },
     { baseUrl: base.protocol + '//' + base.host, credentials: { username: user.username, password }, securityActors: actorCredentials, apiToken, securitySkip: ['ALL'], projectId, environmentName: env.name },
     { ...executionOptions, approvedIds: [] });
   const t = exec?.summary?.tests?.[0];
@@ -1073,6 +1107,9 @@ async function runAuthzForTestCase({ sc, ref, env, controls, projectId, out, exe
   if (!exec?.ok || !t) return out(false, 'The access-control test could not run: ' + clean(exec?.error || 'no result from the browser', 300), results, { environment: env.name, runId: exec?.runId || null });
   if (!results.length) return out(false, clean(t.err?.message || 'The browser test stopped before checking any address.', 400), [], { environment: env.name, runId: exec.runId });
   const vulnerable = results.filter((x) => x.verdict === 'VULNERABLE');
+  // A page that was never reached (XSS-001 without a login) must not count as a pass: it shows as setup needed.
+  const unseen = kind === 'XSS-001' && !vulnerable.length ? results.filter((x) => /^Not checked:/.test(x.message || '')) : [];
+  if (unseen.length) return out(false, unseen.length + ' of ' + results.length + ' check(s) not done. ' + unseen[0].message + ' Pages: ' + unseen.map((x) => x.target).join(', '), results, { environment: env.name, requests: results.length, title: sc.title, runId: exec.runId });
   if (SUMMARY[kind]) return out(!vulnerable.length, vulnerable.length ? vulnerable.length + ' of ' + results.length + ' check(s) found ' + SUMMARY[kind] + ': ' + vulnerable.map((x) => x.target).join(', ') : 'No vulnerability found in ' + results.length + ' check(s) (' + kind + ').', results, { environment: env.name, requests: results.length, remediation: sc.remediation, title: sc.title, runId: exec.runId });
   if (kind === 'API-001') return out(!vulnerable.length, vulnerable.length ? vulnerable.length + ' of ' + results.length + ' API address(es) return secret fields (API-001): ' + vulnerable.map((x) => x.target + ' [' + (x.evidence?.secretFields || []).join(', ') + ']').join('; ') : 'No secret fields found in ' + results.length + ' API answer(s) (API-001).', results, { environment: env.name, requests: results.length, remediation: sc.remediation, title: sc.title, runId: exec.runId });
   const message = vulnerable.length
@@ -1297,4 +1334,4 @@ async function afterRun(projectId) {
   }
   return { fixed, back };
 }
-module.exports = { _authzScript: authzScript, afterRun, decide, listScenarios, saveCustom, removeCustom, saveRule, removeRule, RULE_LINE, RULE_NAMED, namesOfRule, fillRule, BUILT_IN, runForTestCase, findings, targetsFor, checkWithoutLogin, checkInvalidToken, checkHttpsRedirect, checkOldApiVersion, checkSqlInjection, checkOpenRedirect, checkPathTraversal, checkRateLimit, checkExpiredToken, checkCommandInjection, checkTemplateInjection, checkNoSqlInjection, checkSsrf, checkCors, checkXxe };
+module.exports = { _authzScript: authzScript, _loginPageFor: loginPageFor, afterRun, decide, listScenarios, saveCustom, removeCustom, saveRule, removeRule, RULE_LINE, RULE_NAMED, namesOfRule, fillRule, BUILT_IN, runForTestCase, findings, targetsFor, checkWithoutLogin, checkInvalidToken, checkHttpsRedirect, checkOldApiVersion, checkSqlInjection, checkOpenRedirect, checkPathTraversal, checkRateLimit, checkExpiredToken, checkCommandInjection, checkTemplateInjection, checkNoSqlInjection, checkSsrf, checkCors, checkXxe };

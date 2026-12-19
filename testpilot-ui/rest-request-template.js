@@ -283,7 +283,7 @@
 
         setStatus('Starting isolated REST execution…');
         if ($('runState')) $('runState').textContent = 'Starting';
-        if ($('results')) $('results').innerHTML = '<div class="sub">Opening one execution stream. REST tests will report one-by-one without visible browser pauses.</div>';
+        if ($('results')) $('results').innerHTML = '<div class="sub">Results appear here one by one.</div>';
 
         reader = await openStream(activeSessionId);
         const started = await apiJson('/api/test-runs/start', {
@@ -296,7 +296,7 @@
             apiAuth: runtimeAuth(),
           }),
         });
-        setStatus(`REST run #${started.runNumber} accepted · ${started.total} test(s) · isolated execution.`);
+        setStatus(`Running ${started.total} test${started.total === 1 ? '' : 's'}…`);
         await consumeStream(reader);
         reader = null;
 
@@ -308,7 +308,7 @@
           $('report').href = result.reportUrl || `/api/reports/${encodeURIComponent(activeSessionId)}`;
           $('report').classList.remove('hidden');
         }
-        setStatus(`REST run #${result.runNumber} complete: ${result.summary?.passed || 0} passed, ${result.summary?.failed || 0} failed.`);
+        setStatus(`Finished: ${result.summary?.passed || 0} passed, ${result.summary?.failed || 0} failed.`);
       } catch (err) {
         if (reader) { try { await reader.cancel(); } catch {} }
         setStatus(err.message || 'REST execution failed.', true);

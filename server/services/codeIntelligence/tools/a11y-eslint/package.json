@@ -1,0 +1,17 @@
+{
+  "name": "testnexus-a11y-eslint",
+  "private": true,
+  "description": "Official accessibility checkers for React, Vue and Angular code, and axe-core for HTML files, used by the Code scans Accessibility check. Installed on the scanning server (see install.sh); exact versions so every server gives the same results.",
+  "dependencies": {
+    "@angular-eslint/eslint-plugin-template": "22.8.0",
+    "@angular-eslint/template-parser": "22.8.0",
+    "@typescript-eslint/parser": "8.74.0",
+    "axe-core": "4.13.0",
+    "eslint": "9.39.5",
+    "eslint-plugin-jsx-a11y": "6.10.2",
+    "eslint-plugin-vuejs-accessibility": "2.6.3",
+    "jsdom": "31.0.1",
+    "typescript": "5.9.3",
+    "vue-eslint-parser": "10.4.2"
+  }
+}

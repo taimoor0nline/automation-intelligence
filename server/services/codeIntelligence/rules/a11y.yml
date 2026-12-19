@@ -1,0 +1,285 @@
+# TestNexus accessibility rules for website code (sir: "Accessibility in code scan as well").
+# Read HTML, React (JSX/TSX), Vue, Svelte, Angular (.html templates and inline templates in .ts), PHP / Laravel
+# Blade (.php), .NET (.cshtml / .razor) and CSS, and find WCAG problems that can be seen in the code itself: missing
+# text alternatives, missing names and labels, mouse-only clicks, wrong ARIA, missing page language, removed focus
+# outline. Each rule names its WCAG success criterion and level (A or AA). Problems that depend on how the page looks
+# (colour contrast, target size) are found by the website Accessibility check, not here.
+#
+# How the rules avoid false alarms:
+#   • "(?:[=?-]>|[^>])*" = the rest of a tag's attributes; "=>", "?>" and "->" are allowed so a JSX arrow function
+#     (onClick={() => …}), PHP code (<?= $user->photo ?>) or a Razor lambda does not end the tag early.
+#   • "[attr.aria-label]" / "[alt]" (Angular), ":alt" / "v-bind:alt" (Vue) count as the attribute too.
+#   • Tag names are matched in lowercase only ("(?-i:…)"): <input> is an HTML field, <Input> is a React component
+#     from a UI library that may add its own label.
+#   • A field with a fixed id is only reported when no <label for="that id"> is in the same file: TestNexus checks
+#     that after the scan (metadata.check_label_for). A field inside a <label>…</label> counts as labelled.
+#   • metadata.same_as: the finding is shown as that rule (one problem type for the user, two ways to find it).
+rules:
+  - id: a11y-img-missing-alt
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: ERROR
+    message: This image has no alt text, so screen reader users do not know what it shows. Add alt="short description", or alt="" if the image is only decoration.
+    pattern-regex: (?i)<(?-i:img)\b(?!(?:[=?-]>|[^>])*?(?:\s|^)(?::|v-bind:|\[(?:attr\.)?)?alt\]?\s*=)(?:[=?-]>|[^>])*>
+    metadata: { wcag: "1.1.1 Non-text Content", level: A, confidence: HIGH, category: accessibility }
+
+  # Field with no id at all (so no <label for> can point to it), no aria-label / aria-labelledby / title, and not inside a <label>.
+  - id: a11y-input-missing-label
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: ERROR
+    message: This form field has no label that a screen reader can read (no <label for="…">, no aria-label or aria-labelledby). Placeholder text is not a label, because it disappears when the user types. Add a visible <label for="field-id"> or an aria-label.
+    pattern-regex: (?i)<(?-i:input|select|textarea)\b(?!(?:[=?-]>|[^>])*?\btype\s*=\s*["'{]?\s*["']?(?:hidden|submit|button|reset|image)\b)(?!(?:[=?-]>|[^>])*?(?:\s|^)(?::|v-bind:|\[(?:attr\.)?)?(?:id|asp-for|aria-label|aria-labelledby|title)\]?\s*=)(?!(?:[=?-]>|[^>])*>(?:(?!<(?-i:input|select|textarea|label)\b|</?form\b)[\s\S]){0,500}?</label\s*>)(?:[=?-]>|[^>])*>
+    metadata: { wcag: "1.3.1 Info and Relationships / 4.1.2 Name, Role, Value", level: A, confidence: MEDIUM, category: accessibility }
+
+  # Field with a fixed id but no aria-label / aria-labelledby / title and not inside a <label>: reported only when no
+  # <label for="that id"> (htmlFor in React) is in the same file — TestNexus checks that after the scan.
+  - id: a11y-input-label-not-linked
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: ERROR
+    message: This form field has an id, but no <label for="…"> in this file points to it, and it has no aria-label, so a screen reader cannot say what to enter. Placeholder text is not a label, because it disappears when the user types. Add <label for="field-id">Name</label> or an aria-label.
+    pattern-regex: (?i)<(?-i:input|select|textarea)\b(?!(?:[=?-]>|[^>])*?\btype\s*=\s*["'{]?\s*["']?(?:hidden|submit|button|reset|image)\b)(?=(?:[=?-]>|[^>])*?(?<![\w:.\[-])id\s*=\s*["'][A-Za-z_][\w:.-]*["'])(?!(?:[=?-]>|[^>])*?(?:\s|^)(?::|v-bind:|\[(?:attr\.)?)?(?:asp-for|aria-label|aria-labelledby|title)\]?\s*=)(?!(?:[=?-]>|[^>])*>(?:(?!<(?-i:input|select|textarea|label)\b|</?form\b)[\s\S]){0,500}?</label\s*>)(?:[=?-]>|[^>])*>
+    metadata: { wcag: "1.3.1 Info and Relationships / 4.1.2 Name, Role, Value", level: A, confidence: MEDIUM, category: accessibility, same_as: a11y-input-missing-label, check_label_for: true }
+
+  - id: a11y-button-without-name
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: ERROR
+    message: This button has no text, only an icon (or nothing), so screen reader users hear just "button". Add visible text or an aria-label that says what it does (e.g. aria-label="Delete").
+    pattern-regex: (?i)<(?-i:button)\b(?!(?:[=?-]>|[^>])*?(?:\s|^)(?::|v-bind:|\[(?:attr\.)?)?(?:aria-label|aria-labelledby|title)\]?\s*=)(?:[=?-]>|[^>])*>\s*(?:(?:<(i|span|svg|img)\b[^>]*?(?:/>|>(?:\s|<(?!/?button\b)[^>]*>)*?</\1\s*>)|<(mat-icon|fa-icon|ion-icon)\b[^>]*>[^<]*</\2\s*>)\s*)*</button\s*>
+    metadata: { wcag: "4.1.2 Name, Role, Value", level: A, confidence: HIGH, category: accessibility }
+
+  - id: a11y-link-without-name
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: ERROR
+    message: This link has no text, only an icon (or nothing), so screen reader users do not know where it goes. Add link text or an aria-label (e.g. aria-label="Open profile").
+    pattern-regex: (?i)<(?-i:a)\b(?=(?:[=?-]>|[^>])*?\bhref)(?!(?:[=?-]>|[^>])*?(?:\s|^)(?::|v-bind:|\[(?:attr\.)?)?(?:aria-label|aria-labelledby|title)\]?\s*=)(?:[=?-]>|[^>])*>\s*(?:(?:<(i|span|svg|img)\b(?![^>]*\balt\s*=\s*["'][^"']+)[^>]*?(?:/>|>(?:\s|<(?!/?a\b)[^>]*>)*?</\1\s*>)|<(mat-icon|fa-icon|ion-icon)\b[^>]*>[^<]*</\2\s*>)\s*)*</a\s*>
+    metadata: { wcag: "2.4.4 Link Purpose (In Context)", level: A, confidence: HIGH, category: accessibility }
+
+  # div / span / li … or a link without href, with a click handler but no role and no keyboard handler.
+  - id: a11y-click-without-keyboard
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: ERROR
+    message: A click handler is on an element that is not a button or a real link (div, span, li, or <a> without href), with no role and no keyboard handler. Keyboard users cannot reach or use it. Use a <button>, or add role="button", tabindex="0" and a key handler (Enter / Space).
+    pattern-regex: (?i)<(?-i:div|span|li|p|td|tr|section|article|img|a(?=[\s/>])(?!(?:[=?-]>|[^>])*?\bhref\s*=))\b(?=(?:[=?-]>|[^>])*?(?:\bonclick|@click|v-on:click|\(click\)|@onclick)\s*=)(?!(?:[=?-]>|[^>])*?(?:\brole\s*=|\bonkey\w*\s*=|@key\w*|v-on:key\w*|\(key\w*\)|@onkey\w*))(?:[=?-]>|[^>])*>
+    metadata: { wcag: "2.1.1 Keyboard", level: A, confidence: MEDIUM, category: accessibility }
+
+  - id: a11y-positive-tabindex
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: WARNING
+    message: tabindex is set to a number above 0, which changes the normal Tab order and confuses keyboard users. Use tabindex="0" (or -1), and order the elements in the code instead.
+    pattern-regex: (?i)\btabindex\s*=\s*(?:["']\s*|\{\s*["']?\s*)[1-9]\d*
+    metadata: { wcag: "2.4.3 Focus Order", level: A, confidence: HIGH, category: accessibility }
+
+  - id: a11y-aria-hidden-on-focusable
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: ERROR
+    message: aria-hidden="true" is on a button, link or form field. It can still get keyboard focus, but screen readers say nothing about it. Remove aria-hidden, or also take it out of the Tab order.
+    pattern-regex: (?i)<(?-i:a|button|input|select|textarea)\b(?=(?:[=?-]>|[^>])*?\baria-hidden\s*=\s*["'{]?\s*true)(?!(?:[=?-]>|[^>])*?\btabindex\s*=\s*["'{]?\s*-1)(?:[=?-]>|[^>])*>
+    metadata: { wcag: "4.1.2 Name, Role, Value", level: A, confidence: HIGH, category: accessibility }
+
+  # Only inside a tag, so code such as $role = 'admin' or const role = 'user' is not reported.
+  - id: a11y-invalid-role
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: WARNING
+    message: This role is not a valid ARIA role (spelling?), so assistive technology ignores it. Use a valid role such as button, link, dialog, navigation or tab.
+    pattern-regex: <[A-Za-z][\w.-]*\s(?:[=?-]>|[^<>;])*?(?<![\w:.$-])role\s*=\s*["'](?!(?:alert|alertdialog|application|article|banner|blockquote|button|caption|cell|checkbox|code|columnheader|combobox|complementary|contentinfo|definition|deletion|dialog|directory|document|emphasis|feed|figure|form|generic|grid|gridcell|group|heading|img|insertion|link|list|listbox|listitem|log|main|marquee|math|menu|menubar|menuitem|menuitemcheckbox|menuitemradio|meter|navigation|none|note|option|paragraph|presentation|progressbar|radio|radiogroup|region|row|rowgroup|rowheader|scrollbar|search|searchbox|separator|slider|spinbutton|status|strong|subscript|superscript|switch|tab|table|tablist|tabpanel|term|textbox|time|timer|toolbar|tooltip|tree|treegrid|treeitem)["'\s])[A-Za-z][\w-]*["']
+    metadata: { wcag: "4.1.2 Name, Role, Value", level: A, confidence: HIGH, category: accessibility }
+
+  - id: a11y-html-missing-lang
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.php", "*.cshtml"] }
+    severity: ERROR
+    message: The <html> tag has no lang attribute, so screen readers may read the page in the wrong language. Add lang, e.g. <html lang="en">.
+    pattern-regex: (?i)<html\b(?![^>]*\blang\s*=)[^>]*>
+    metadata: { wcag: "3.1.1 Language of Page", level: A, confidence: HIGH, category: accessibility }
+
+  # A full page (<!DOCTYPE html>) with no <html> tag at all, so it has no language either.
+  - id: a11y-html-tag-missing
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.php", "*.cshtml"] }
+    severity: ERROR
+    message: This page has no <html lang="…"> tag at all, so screen readers may read the page in the wrong language. Add <html lang="en"> after <!DOCTYPE html> (and </html> at the end).
+    pattern-regex: (?i)<!doctype\s+html\b[^>]*>(?![\s\S]*<html\b)
+    metadata: { wcag: "3.1.1 Language of Page", level: A, confidence: HIGH, category: accessibility, same_as: a11y-html-missing-lang }
+
+  - id: a11y-page-missing-title
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.php", "*.cshtml"] }
+    severity: WARNING
+    message: This page's <head> has no <title>. The title is the first thing a screen reader says and is shown in the browser tab. Add a short, unique <title>.
+    pattern-regex: (?i)<head\b[^>]*>(?:(?!<title\b|<\?|@\w|\{\{|\{%)[\s\S])*?</head\s*>
+    metadata: { wcag: "2.4.2 Page Titled", level: A, confidence: HIGH, category: accessibility }
+
+  - id: a11y-iframe-missing-title
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: WARNING
+    message: This iframe has no title, so screen reader users do not know what the embedded content is. Add title="…" (e.g. title="Map of our office").
+    pattern-regex: (?i)<(?-i:iframe)\b(?!(?:[=?-]>|[^>])*?(?:\s|^)(?::|v-bind:|\[(?:attr\.)?)?title\]?\s*=)(?:[=?-]>|[^>])*>
+    metadata: { wcag: "4.1.2 Name, Role, Value", level: A, confidence: HIGH, category: accessibility }
+
+  - id: a11y-autoplay-with-sound
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: WARNING
+    message: This video or audio plays by itself with sound. Sound that starts on its own makes it hard for screen reader users to hear their reader. Add muted, or let the user start it (with controls).
+    pattern-regex: (?i)<(?-i:video|audio)\b(?=(?:[=?-]>|[^>])*?\bautoplay\b)(?!(?:[=?-]>|[^>])*?\bmuted\b)(?:[=?-]>|[^>])*>
+    metadata: { wcag: "1.4.2 Audio Control", level: A, confidence: MEDIUM, category: accessibility }
+
+  - id: a11y-personal-field-missing-autocomplete
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: INFO
+    message: This field asks for personal data (email, phone, name, address …) but has no autocomplete attribute, so browsers and assistive tools cannot fill it in. Add the right value, e.g. autocomplete="email", "tel", "given-name", "postal-code".
+    pattern-regex: (?i)<(?-i:input)\b(?=(?:[=?-]>|[^>])*?(?:\btype\s*=\s*["'{]?\s*["']?(?:email|tel)\b|\b(?:name|id)\s*=\s*["']?(?:e-?mail|phone|mobile|tel|first[-_]?name|last[-_]?name|full[-_]?name|given[-_]?name|family[-_]?name|address|street|city|postal[-_]?code|post[-_]?code|zip(?:code)?)\b))(?!(?:[=?-]>|[^>])*?\bauto-?complete\s*=)(?:[=?-]>|[^>])*>
+    metadata: { wcag: "1.3.5 Identify Input Purpose", level: AA, confidence: MEDIUM, category: accessibility }
+
+  - id: a11y-zoom-disabled
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: ERROR
+    message: The page blocks zooming (user-scalable=no or maximum-scale=1). People with low vision cannot enlarge the text. Remove these from the viewport meta tag.
+    pattern-regex: (?i)<meta\b(?=[^>]*\bname\s*=\s*["']viewport["'])(?=[^>]*(?:user-scalable\s*=\s*(?:no|0)\b|maximum-scale\s*=\s*1(?:\.0)?\b))[^>]*>
+    metadata: { wcag: "1.4.4 Resize Text", level: AA, confidence: HIGH, category: accessibility }
+
+  # :focus { outline: none } with nothing else in the same rule that shows focus (box-shadow, border, background …).
+  # :focus-visible, :focus-within and ":focus:not(:focus-visible)" are fine and not reported.
+  - id: a11y-focus-outline-removed
+    languages: [regex]
+    paths: { include: ["*.css", "*.scss", "*.sass", "*.less", "*.html", "*.htm", "*.vue", "*.svelte", "*.php"] }
+    severity: WARNING
+    message: The focus outline is removed (outline none / 0 on :focus) and nothing else in this style shows where the keyboard focus is. Keyboard users cannot see which element they are on. Keep the outline, or show focus another way (box-shadow, border), or use :focus-visible.
+    pattern-regex: (?i):focus(?![\w-])(?:(?!:not\(\s*:focus-visible)[^{};])*\{(?=[^}]*\boutline\s*:\s*(?:none|0)\s*(?:!important\s*)?[;}])(?![^}]*\b(?:box-shadow|border(?:-[\w-]+)?|outline-(?:color|style|width|offset)|background(?:-color)?|text-decoration)\s*:)[^}]*\}
+    metadata: { wcag: "2.4.7 Focus Visible", level: AA, confidence: MEDIUM, category: accessibility }
+
+  # ---- More rules (second set) ----
+
+  # Video with sound but no captions track. A muted video (background / decoration) has no speech, so it is not reported.
+  - id: a11y-video-missing-captions
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: WARNING
+    message: This video has no captions (<track kind="captions">), so deaf or hard-of-hearing users cannot follow what is said. Add a captions track, e.g. <track kind="captions" src="video.vtt" srclang="en">. If the video has no speech or sound, this is a false alarm.
+    pattern-regex: (?i)<(?-i:video)\b(?!(?:[=?-]>|[^>])*?\bmuted\b)(?:(?:[=?-]>|[^>])*?/>|(?:[=?-]>|[^>])*>(?:(?!<track\b[^>]*\bkind\s*=\s*["'{]?\s*["']?(?:captions|subtitles))[\s\S])*?</video\s*>)
+    metadata: { wcag: "1.2.2 Captions (Prerecorded)", level: A, confidence: MEDIUM, category: accessibility }
+
+  # The page reloads or moves to another page by itself after some seconds (0 = an immediate redirect, which is fine).
+  - id: a11y-meta-refresh
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.php", "*.cshtml", "*.razor"] }
+    severity: ERROR
+    message: The page reloads or redirects by itself after a delay (meta refresh). Users who read slowly or use a screen reader lose their place, and they cannot stop it. Remove the timed refresh, or let the user choose to refresh.
+    pattern-regex: (?i)<meta\b(?=[^>]*\bhttp-equiv\s*=\s*["'{]?\s*["']?refresh)(?=[^>]*\bcontent\s*=\s*["'{]?\s*["']?\s*(?!0+(?:\.0*)?\s*(?:[;,"']|$))\d)[^>]*>
+    metadata: { wcag: "2.2.1 Timing Adjustable", level: A, confidence: HIGH, category: accessibility }
+
+  - id: a11y-moving-text
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: ERROR
+    message: <marquee> or <blink> makes text move or flash, and users cannot pause or stop it. It is hard to read and distracting. Use normal text (and a pause button if movement is really needed).
+    pattern-regex: (?i)<(?:marquee|blink)\b[^>]*>
+    metadata: { wcag: "2.2.2 Pause, Stop, Hide", level: A, confidence: HIGH, category: accessibility }
+
+  # role="button" (link, checkbox, tab …) on a div / span … that the keyboard cannot reach (no tabindex).
+  - id: a11y-role-not-focusable
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: ERROR
+    message: This element acts as a control (role button, link, checkbox, tab …) but has no tabindex, so keyboard users cannot reach it with Tab. Use a real <button> / <a href>, or add tabindex="0" and a key handler.
+    pattern-regex: (?i)<(?-i:div|span|li|p|td|img|section|article|i|svg|label)\b(?=(?:[=?-]>|[^>])*?\brole\s*=\s*["'](?:button|link|checkbox|switch|tab|menuitem|menuitemcheckbox|menuitemradio|radio|slider|spinbutton|textbox|searchbox|combobox)["'])(?!(?:[=?-]>|[^>])*?(?:\btabindex|\[(?:attr\.)?tabindex\]|:tabindex)\s*=)(?:[=?-]>|[^>])*>
+    metadata: { wcag: "2.1.1 Keyboard", level: A, confidence: HIGH, category: accessibility }
+
+  # Something happens on mouse hover, with nothing for keyboard focus.
+  - id: a11y-hover-only
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: WARNING
+    message: Something happens when the mouse moves over this element (onmouseover / mouseenter), but nothing happens when the keyboard focuses it. Keyboard users never see it (e.g. a menu or tooltip). Add the same action on focus (onfocus / focusin).
+    pattern-regex: (?i)<(?-i:[a-z][\w-]*)\b(?=(?:[=?-]>|[^>])*?(?:\bonmouseover|\bonmouseenter|@mouseover|@mouseenter|v-on:mouseover|v-on:mouseenter|\(mouseover\)|\(mouseenter\)|@onmouseover|@onmouseenter)\s*=)(?!(?:[=?-]>|[^>])*?(?:\bonfocus|\bonfocusin|@focus|v-on:focus|\(focus\)|\(focusin\)|@onfocus))(?:[=?-]>|[^>])*>
+    metadata: { wcag: "2.1.1 Keyboard", level: A, confidence: MEDIUM, category: accessibility }
+
+  # <label for="x"> where no element in the same file has id="x" — TestNexus checks the ids after the scan.
+  - id: a11y-label-for-missing-field
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: WARNING
+    message: This <label for="…"> points to an id that no field in this file has (spelling, or the id was changed), so the label is not connected to any field. Make the for value the same as the field's id.
+    pattern-regex: (?i)<(?-i:label)\b(?=(?:[=?-]>|[^>])*?(?<![\w:.\[-])(?:for|htmlFor)\s*=\s*["'][A-Za-z_][\w:.-]*["'])(?:[=?-]>|[^>])*>
+    metadata: { wcag: "1.3.1 Info and Relationships", level: A, confidence: MEDIUM, category: accessibility, check_for_target: true }
+
+  # A heading with nothing in it (text set by code — v-html, innerHTML, {{ }} — is not reported).
+  - id: a11y-empty-heading
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: WARNING
+    message: This heading is empty. Screen reader users jump between headings to find their way, and an empty one says nothing. Put text in the heading, or remove it (use CSS for spacing).
+    pattern-regex: (?i)<(?-i:h[1-6])\b(?!(?:[=?-]>|[^>])*?(?:aria-label|aria-labelledby|v-html|v-text|innerhtml|dangerouslysetinnerhtml|\[textcontent\]))(?:[=?-]>|[^>])*>(?:\s|&nbsp;|&#160;)*</h[1-6]\s*>
+    metadata: { wcag: "2.4.6 Headings and Labels", level: AA, confidence: HIGH, category: accessibility }
+
+  # A table with no header cells (<th>). A layout table must say so with role="presentation".
+  - id: a11y-table-missing-headers
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: WARNING
+    message: This table has no header cells (<th>), so screen reader users hear the numbers without knowing which column or row they belong to. Put the column titles in <th> (e.g. in <thead>). If the table is only for layout, add role="presentation".
+    pattern-regex: (?i)<(?-i:table)\b(?!(?:[=?-]>|[^>])*?\brole\s*=\s*["'](?:presentation|none)["'])(?:[=?-]>|[^>])*>(?:(?!<th\b|<table\b|</table\b|<\?|@\w|\{\{|\{%|\{[a-z_]|(?-i:<[A-Z]))[\s\S])*?</table\s*>
+    metadata: { wcag: "1.3.1 Info and Relationships", level: A, confidence: MEDIUM, category: accessibility }
+
+  # role="checkbox" / "switch" / "radio" with no aria-checked (screen readers cannot say on / off).
+  - id: a11y-role-missing-state
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: ERROR
+    message: This element has role checkbox, switch or radio but no aria-checked, so screen reader users cannot hear if it is on or off. Add aria-checked="true" / "false" and change it when clicked (or use a real <input type="checkbox">).
+    pattern-regex: (?i)<(?!input\b)(?-i:[a-z][\w-]*)\b(?=(?:[=?-]>|[^>])*?\brole\s*=\s*["'](?:checkbox|switch|radio|menuitemcheckbox|menuitemradio)["'])(?!(?:[=?-]>|[^>])*?aria-checked)(?:[=?-]>|[^>])*>
+    metadata: { wcag: "4.1.2 Name, Role, Value", level: A, confidence: HIGH, category: accessibility }
+
+  - id: a11y-role-missing-value
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: ERROR
+    message: This element has role slider or spinbutton but no aria-valuenow, so screen reader users cannot hear its value. Add aria-valuenow (and aria-valuemin / aria-valuemax), or use a real <input type="range">.
+    pattern-regex: (?i)<(?!input\b)(?-i:[a-z][\w-]*)\b(?=(?:[=?-]>|[^>])*?\brole\s*=\s*["'](?:slider|spinbutton)["'])(?!(?:[=?-]>|[^>])*?aria-valuenow)(?:[=?-]>|[^>])*>
+    metadata: { wcag: "4.1.2 Name, Role, Value", level: A, confidence: HIGH, category: accessibility, same_as: a11y-role-missing-state }
+
+  # Image map areas and image buttons with no text alternative (same problem as an image without alt).
+  - id: a11y-area-missing-alt
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: ERROR
+    message: This clickable area of an image map has no alt text, so screen reader users do not know where it goes. Add alt="…" that says where the link leads.
+    pattern-regex: (?i)<(?-i:area)\b(?=(?:[=?-]>|[^>])*?\bhref)(?!(?:[=?-]>|[^>])*?(?:\s|^)(?::|v-bind:|\[(?:attr\.)?)?(?:alt|aria-label|aria-labelledby)\]?\s*=)(?:[=?-]>|[^>])*>
+    metadata: { wcag: "1.1.1 Non-text Content", level: A, confidence: HIGH, category: accessibility }
+
+  - id: a11y-image-button-missing-alt
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: ERROR
+    message: This image button (<input type="image">) has no alt text, so screen reader users do not know what it does. Add alt="…" that says the action (e.g. alt="Search").
+    pattern-regex: (?i)<(?-i:input)\b(?=(?:[=?-]>|[^>])*?\btype\s*=\s*["'{]?\s*["']?image\b)(?!(?:[=?-]>|[^>])*?(?:\s|^)(?::|v-bind:|\[(?:attr\.)?)?(?:alt|aria-label|aria-labelledby|title)\]?\s*=)(?:[=?-]>|[^>])*>
+    metadata: { wcag: "1.1.1 Non-text Content", level: A, confidence: HIGH, category: accessibility, same_as: a11y-area-missing-alt }
+
+  # <a href="#"> or href="javascript:…" with a click handler: it is really a button, but is announced as a link.
+  - id: a11y-link-used-as-button
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.js", "*.vue", "*.svelte", "*.ts", "*.php", "*.cshtml", "*.razor"] }
+    severity: WARNING
+    message: This link does not go anywhere (href="#" or javascript:) and only runs code when clicked, so it is really a button. Screen readers call it a link, and the Space key does not work on it. Use a <button type="button"> (styled like a link if needed).
+    pattern-regex: (?i)<(?-i:a)\b(?=(?:[=?-]>|[^>])*?\bhref\s*=\s*["'{]?\s*["']?(?:#["']|javascript:))(?=(?:[=?-]>|[^>])*?(?:\bonclick|@click|v-on:click|\(click\)|@onclick)\s*=)(?!(?:[=?-]>|[^>])*?\brole\s*=\s*["']button)(?:[=?-]>|[^>])*>
+    metadata: { wcag: "4.1.2 Name, Role, Value", level: A, confidence: MEDIUM, category: accessibility }
+
+  # lang with a value that is not a language code (e.g. lang="english", lang=""). Values set by code are not reported.
+  - id: a11y-invalid-lang
+    languages: [regex]
+    paths: { include: ["*.html", "*.htm", "*.jsx", "*.tsx", "*.php", "*.cshtml"] }
+    severity: ERROR
+    message: The page language is not a valid language code, so screen readers cannot use it. Use a code such as lang="en", "en-US", "ur" or "ar".
+    pattern-regex: (?i)<html\b[^>]*?\blang\s*=\s*["'](?![a-z]{2,3}(?:-[a-z0-9]{2,8})*["']|[^"']*(?:<\?|\{|@|\$|%))[^"']*["']
+    metadata: { wcag: "3.1.1 Language of Page", level: A, confidence: HIGH, category: accessibility }

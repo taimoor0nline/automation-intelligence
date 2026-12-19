@@ -108,7 +108,7 @@ const CWE_TO_AREA = {
 const AREA_OF_CWE = Object.fromEntries(Object.entries(CWE_TO_AREA).flatMap(([area, list]) => list.map((n) => [n, area])));
 function securityAreaOf(f) {
   const cat = String(f?.category || '').toUpperCase();
-  if (cat === 'QUALITY') return null; // code quality is not a security problem
+  if (cat === 'QUALITY' || cat === 'ACCESSIBILITY') return null; // code quality and accessibility are not security problems
   const n = cweNumber(f?.cwe);
   if (n && AREA_OF_CWE[n]) return AREA_OF_CWE[n];
   if (cat === 'SCA' || (cat === 'CONTAINER' && f?.cve)) return 'DEPENDENCY_VULNERABILITY_SCAN';

@@ -94,6 +94,179 @@ async function runRules(runId, dir, ctx, part) {
   }), note: [folders.length ? 'Rules: ' + folders.map(label).join(', ') : '', extras.length ? (part === 'QUALITY' ? 'Error handling and resource leaks: basic TestNexus rules (limited)' : 'Limited coverage (basic TestNexus rules only, not a full rule set): ' + extras.map((f) => EXTRA_LABEL[f]).join(', ')) : ''].filter(Boolean).join(' · ') + (notCovered.length ? ' · Not covered: ' + notCovered.join(', ') : '') };
 }
 
+// Accessibility in code (sir: "Accessibility in code scan as well"): TestNexus's own WCAG rules (rules/a11y.yml) on
+// HTML, React (JSX/TSX), Vue, Svelte, Angular (incl. inline templates in .ts), PHP / Laravel, .NET (Razor) pages and
+// CSS. Only problems that can be seen in the code itself (missing alt text, names, labels, mouse-only clicks, wrong
+// ARIA, page language, removed focus outline); colour contrast and similar need the running page and stay with the
+// website Accessibility check. The WCAG criterion + level (A / AA) is kept in the cwe field.
+const A11Y_LANGS = new Set(['html', 'htm', 'jsx', 'tsx', 'js', 'ts', 'vue', 'svelte', 'php', 'cshtml', 'razor', 'css', 'scss', 'sass', 'less']);
+// A fixed attribute value of the matched tag (e.g. the id of a field, the for of a label).
+function a11yTagValue(x, attr) {
+  const lines = String(x.extra?.lines || '');
+  const tag = lines.slice(Math.max(0, (x.start?.col || 1) - 1)).match(/^<[a-z]+\b(?:[=?-]>|[^>])*>/);
+  const m = tag && tag[0].match(new RegExp('(?<![\\w:.[-])(?:' + attr + ')\\s*=\\s*["\']([A-Za-z_][\\w:.-]*)["\']'));
+  return m ? m[1] : null;
+}
+// Values of one attribute in each of the given files ("file\0value"), read on the scanner host.
+async function a11yFileValues(runId, dir, files, attr, name) {
+  const pattern = '(^|[^[:alnum:]_.:-])(' + attr + ')[[:space:]]*=[[:space:]]*[{]?[[:space:]]*["\'][^"\']+';
+  const g = await runner.runScript(dir, name, 'cd "$HOME/tnscans/' + runId + '/src" && grep -HoE ' + runner.q(pattern) + ' -- ' + files.map((f) => runner.q(f)).join(' ') + '; true', 120000);
+  const values = new Set();
+  for (const line of String(g.stdout || '').split(/\r?\n/)) {
+    // "file:for="id" — the file is one of those asked for (a file name may itself contain ":").
+    const file = files.filter((f) => line.startsWith(f + ':')).sort((a, b) => b.length - a.length)[0];
+    const m = file && line.slice(file.length + 1).match(/["']([^"']+)$/);
+    if (m) values.add(file + '\0' + m[1].trim());
+  }
+  return values;
+}
+// Checks a rule cannot do alone, because they need the rest of the file (read here while the code is still there):
+//   • check_label_for: a field with a fixed id counts as labelled when a <label for="that id"> (htmlFor in React)
+//     is in the same file;
+//   • check_for_target: a <label for="x"> is fine when an element in the same file has id="x".
+async function a11yFileChecks(runId, dir, results) {
+  const filesOf = (flag) => [...new Set(results.filter((x) => x.extra?.metadata?.[flag]).map((x) => String(x.path)))].slice(0, 500);
+  const labelFiles = filesOf('check_label_for'), idFiles = filesOf('check_for_target');
+  const labels = labelFiles.length ? await a11yFileValues(runId, dir, labelFiles, 'htmlFor|for', 'a11y-labels') : new Set();
+  const ids = idFiles.length ? await a11yFileValues(runId, dir, idFiles, 'id', 'a11y-ids') : new Set();
+  return results.filter((x) => {
+    const meta = x.extra?.metadata || {};
+    if (meta.check_label_for) { const id = a11yTagValue(x, 'id'); return !id || !labels.has(String(x.path) + '\0' + id); }
+    if (meta.check_for_target) { const target = a11yTagValue(x, 'htmlFor|for'); return !target || !ids.has(String(x.path) + '\0' + target); }
+    return true;
+  });
+}
+async function runA11y(runId, dir, ctx) {
+  const found = Object.keys(ctx.languages).filter((e) => A11Y_LANGS.has(e));
+  const ruleFile = path.join(EXTRA_DIR, 'a11y.yml');
+  if (!found.length) return { skipped: 'No website files (HTML, CSS, React, Vue, Svelte, Angular, PHP, .NET Razor) in this repository.' };
+  if (!fs.existsSync(ruleFile)) return { skipped: 'Accessibility rules are not installed.' };
+  const out = path.join(dir, 'opengrep-a11y.json');
+  const r = await runner.runScript(dir, 'opengrep-a11y', 'cd "$HOME/tnscans/' + runId + '/src" && opengrep scan --quiet --json --output ' + runner.q(runner.hostPath(out))
+    + ' --config ' + runner.q(runner.hostPath(ruleFile)) + ' --exclude node_modules --exclude vendor --exclude dist --exclude build --exclude "*.min.js" .', TIMEOUT_MS);
+  const d = readJson(out);
+  if (!d) throw new Error(failure(r, 'OpenGrep'));
+  const sev = { ERROR: 'HIGH', WARNING: 'MEDIUM', INFO: 'LOW' };
+  const results = await a11yFileChecks(runId, dir,(d.results || []).filter((x) => String(x.extra?.metadata?.category || '').toLowerCase() === 'accessibility'));
+  const own = results.map((x) => {
+    const meta = x.extra?.metadata || {};
+    // same_as: shown as that rule (one problem type for the user, found two ways).
+    const rule = String(meta.same_as || String(x.check_id || '').split('.').pop());
+    return { category: 'ACCESSIBILITY', scanner: 'OpenGrep', ruleId: rule, title: a11yTitle(rule), severity: sev[x.extra?.severity] || 'MEDIUM',
+      cwe: meta.wcag ? clean('WCAG ' + meta.wcag + (meta.level ? ' (Level ' + meta.level + ')' : ''), 120) : null,
+      filePath: rel(x.path), line: x.start?.line || null, message: clean(x.extra?.message, 1000),
+      confidence: confidenceOf('OpenGrep', x),
+      key: [rule, rel(x.path), clean(x.extra?.lines, 300)].join('|') };
+  });
+  // The official checkers of React / Vue / Angular, when installed on the scanning server. The same problem found by
+  // both (same type, file and line) is kept once; each finds problems the other misses, so both are used.
+  const fw = await runFrameworkA11y(runId, dir, ctx.languages).catch((e) => ({ findings: [], note: 'Official checkers could not run: ' + clean(e.message, 200) }));
+  // A whole-page problem (no language, no title) is one per file, whichever line each checker points at.
+  const PAGE_TYPES = new Set(['a11y-html-missing-lang', 'a11y-page-missing-title']);
+  const dupKey = (f) => [f.ruleId, f.filePath, PAGE_TYPES.has(f.ruleId) ? 'page' : f.line].join('|');
+  const seen = new Set(own.map(dupKey));
+  const extra = fw.findings.filter((f) => { const k = dupKey(f); if (seen.has(k)) return false; seen.add(k); return true; });
+  return { findings: [...own, ...extra],
+    note: 'WCAG A / AA problems visible in the code: TestNexus rules on ' + found.map((e) => '.' + e).join(', ') + ' files' + (fw.note ? ' · ' + fw.note : '') + '. Colour contrast and other visual checks: website Accessibility tab.' };
+}
+
+// "a11y-img-missing-alt" → "img missing alt" (the problem's title in the findings list).
+const a11yTitle = (rule) => clean(String(rule).replace(/^a11y-/, '').replace(/[-_]/g, ' '), 200);
+
+// Official accessibility checkers, installed on the scanning server by tools/a11y-eslint/install.sh:
+//  • React / Vue / Angular: ESLint + jsx-a11y / vuejs-accessibility / angular-eslint. TestNexus's own ESLint setting is
+//    used (never the repository's), inline "eslint-disable" comments are ignored, only WCAG A / AA rules are on.
+//  • HTML (.html / .htm, not in Angular projects, whose templates the Angular checker reads): axe-core, the same engine
+//    and version as the website Accessibility tab, on each file (tools/a11y-eslint/axeHtml.cjs; page scripts never run).
+// Like CI_OPENGREP_RULES: "$HOME/…" is allowed (expanded on the scanner host), so only " ` \ are removed.
+const A11Y_TOOLS_DIR = () => '"' + String(process.env.CI_A11Y_TOOLS || '$HOME/tn-tools/a11y-eslint').replace(/["`\\]/g, '') + '"';
+const A11Y_ESLINT_CONFIG = path.join(__dirname, 'tools', 'a11y-eslint', 'eslint.config.mjs');
+const A11Y_AXE_SCRIPT = path.join(__dirname, 'tools', 'a11y-eslint', 'axeHtml.cjs');
+const FRAMEWORK_LANGS = new Set(['jsx', 'tsx', 'js', 'mjs', 'cjs', 'ts', 'vue', 'html', 'htm']);
+async function runFrameworkA11y(runId, dir, languages) {
+  if (!Object.keys(languages).some((e) => FRAMEWORK_LANGS.has(e))) return { findings: [] };
+  const out = path.join(dir, 'eslint-a11y.json');
+  const axeOut = path.join(dir, 'axe-a11y.json');
+  const html = languages.html || languages.htm ? 1 : 0;
+  const code = ['jsx', 'tsx', 'js', 'mjs', 'cjs', 'ts', 'mts', 'cts', 'vue'].some((e) => languages[e]) ? 1 : 0;
+  const src = '"$HOME/tnscans/' + runId + '/src"';
+  // Angular project = an angular.json (or @angular/core in a package.json) near the top of the repository.
+  const r = await runner.runScript(dir, 'eslint-a11y', [
+    'export PATH="$HOME/.local/bin:$PATH"', 'T=' + A11Y_TOOLS_DIR(),
+    'if ! command -v node >/dev/null; then echo TN_NOT_INSTALLED; exit 0; fi',
+    'cd ' + src,
+    'NG=0; if [ -n "$(find . -maxdepth 3 -name angular.json -not -path "*/node_modules/*" | head -1)" ] || grep -qs \'"@angular/core"\' package.json; then NG=1; fi',
+    'echo "TN_ANGULAR=$NG"',
+    // React project = .jsx / .tsx files, "react" in a package.json, or files that import React (plain JavaScript is not React).
+    'RX=0; if [ -n "$(find . -maxdepth 6 \\( -name "*.jsx" -o -name "*.tsx" \\) -not -path "*/node_modules/*" | head -1)" ] || grep -qs \'"react"\' package.json */package.json || grep -rqsP --include="*.js" --include="*.mjs" --include="*.cjs" --exclude-dir=node_modules "from [\\x27\\x22]react[\\x27\\x22]|require\\([\\x27\\x22]react[\\x27\\x22]\\)" .; then RX=1; fi',
+    'echo "TN_REACT=$RX"',
+    // ESLint only when there is React / Vue / Angular code (a repository of only HTML files has nothing for it).
+    'if [ ' + code + ' = 0 ] && [ "$NG" = 0 ]; then echo TN_ESLINT_NO_FILES',
+    'elif [ -f "$T/node_modules/eslint/bin/eslint.js" ]; then',
+    '  CI_A11Y_TOOLS="$T" TN_A11Y_ANGULAR=$NG node --max-old-space-size=2048 "$T/node_modules/eslint/bin/eslint.js" -c ' + runner.q(runner.hostPath(A11Y_ESLINT_CONFIG))
+      + ' --no-inline-config --no-warn-ignored --no-error-on-unmatched-pattern -f json -o ' + runner.q(runner.hostPath(out)) + ' .',
+    '  echo "TN_EXIT=$?"',
+    'else echo TN_ESLINT_NOT_INSTALLED; fi',
+    'if [ ' + html + ' = 1 ] && [ "$NG" = 0 ]; then',
+    '  CI_A11Y_TOOLS="$T" node --max-old-space-size=2048 ' + runner.q(runner.hostPath(A11Y_AXE_SCRIPT)) + ' . ' + runner.q(runner.hostPath(axeOut)),
+    'fi',
+  ].join('\n'), TIMEOUT_MS);
+  if (/TN_NOT_INSTALLED/.test(r.stdout)) return { findings: [], note: 'Official React / Vue / Angular / HTML checkers are not installed on the scanning server (TestNexus rules only)' };
+  const { typeOf, axeTypeOf } = require('./tools/a11y-eslint/rulesMap');
+  const findings = [], notes = [];
+
+  // React / Vue / Angular (ESLint). ESLint exit 2 = it could not run (setting or crash), not "problems found".
+  const d = readJson(out);
+  if (/TN_ESLINT_NO_FILES/.test(r.stdout)) { /* no React / Vue / Angular code */ }
+  else if (/TN_ESLINT_NOT_INSTALLED/.test(r.stdout)) notes.push('React / Vue / Angular checkers are not installed on the scanning server');
+  else if (!Array.isArray(d)) notes.push('React / Vue / Angular checkers could not run: ' + clean(/TN_EXIT=2/.test(r.stdout) ? (r.stderr || r.stdout) : 'no result', 200));
+  else {
+    const angular = /TN_ANGULAR=1/.test(r.stdout);
+    const used = new Set();
+    let checked = 0, unreadable = 0;
+    for (const file of d) {
+      const filePath = rel(String(file.filePath || '').replace(/^.*?\/tnscans\/[^/]+\/src\//, ''));
+      if ((file.messages || []).some((m) => m.fatal)) { unreadable++; continue; }
+      checked++;
+      const lines = typeof file.source === 'string' ? file.source.split('\n') : null;
+      for (const m of file.messages || []) {
+        const t = typeOf(m.ruleId, m.message);
+        if (!t) continue;
+        used.add(t.framework);
+        const code = lines && m.line ? lines[m.line - 1] : '';
+        findings.push({ category: 'ACCESSIBILITY', scanner: 'ESLint', ruleId: t.type, title: a11yTitle(t.type), severity: t.severity,
+          cwe: clean('WCAG ' + t.wcag + ' (Level ' + t.level + ')', 120), filePath, line: m.line || null, message: clean(t.message, 1000), confidence: 'HIGH',
+          key: [t.type, filePath, clean(code, 300) || 'line ' + m.line].join('|') });
+      }
+    }
+    // Name only the checkers that had files to read (React: .jsx/.tsx/.js of a React project, Vue: .vue, Angular: templates).
+    const exts = new Set(d.filter((f) => !(f.messages || []).some((m) => m.fatal)).map((f) => String(f.filePath || '').split('.').pop().toLowerCase()));
+    const react = /TN_REACT=1/.test(r.stdout) || used.has('React');
+    const kinds = [react && ['jsx', 'tsx', 'js', 'mjs', 'cjs'].some((e) => exts.has(e)) ? 'React' : null, exts.has('vue') ? 'Vue' : null, angular && (exts.has('html') || used.has('Angular')) ? 'Angular' : null].filter(Boolean);
+    if (kinds.length) notes.push('Official ' + kinds.join(' / ') + ' accessibility checkers: ' + checked + ' file' + (checked === 1 ? '' : 's') + ' checked'
+      + (unreadable ? ', ' + unreadable + ' could not be read (TestNexus rules still checked them)' : ''));
+  }
+
+  // HTML (axe-core).
+  if (/TN_AXE_NOT_INSTALLED/.test(r.stdout)) notes.push('HTML checker is not installed on the scanning server');
+  else if (/TN_AXE_DONE/.test(r.stdout)) {
+    const a = readJson(axeOut);
+    if (!a || !Array.isArray(a.findings)) notes.push('HTML checker could not run');
+    else {
+      for (const x of a.findings) {
+        const t = axeTypeOf(x.rule, x.tags || [], x.impact, x.help, x.description);
+        const filePath = rel(x.file);
+        findings.push({ category: 'ACCESSIBILITY', scanner: 'axe-core', ruleId: t.type, title: a11yTitle(t.type), severity: t.severity,
+          cwe: clean('WCAG ' + t.wcag + ' (Level ' + t.level + ')', 120), filePath, line: x.line || null, message: clean(t.message, 1000), confidence: 'HIGH',
+          key: [t.type, filePath, clean(x.html, 300) || 'line ' + x.line].join('|') });
+      }
+      if (a.checked) notes.push('Official HTML checker (same engine as the website Accessibility scan): ' + a.checked + ' file' + (a.checked === 1 ? '' : 's') + ' checked'
+        + (a.unreadable ? ', ' + a.unreadable + ' could not be read' : '') + (a.tooBig ? ', ' + a.tooBig + ' too big (over 1 MB)' : ''));
+    }
+  } else if (html && !/TN_ANGULAR=1/.test(r.stdout)) notes.push('HTML checker could not run');
+  return { findings, note: notes.join(' · ') || undefined };
+}
+
 // Code quality measures: complex functions, long functions, too many parameters (Lizard) and duplicate code (TestNexus).
 const QUALITY_LIMITS = () => ({
   complexity: Math.max(5, Number(process.env.CI_QUALITY_MAX_COMPLEXITY || 15)),
@@ -197,6 +370,11 @@ const ADAPTERS = {
       const measures = await measureQuality(runId, dir);
       return { findings: [...(rules.findings || []), ...measures.findings], note: [rules.note || rules.skipped, measures.note].filter(Boolean).join(' · ') };
     },
+  },
+  // Accessibility in code — WCAG A / AA problems in front-end code (TestNexus rules, run by OpenGrep).
+  ACCESSIBILITY: {
+    scanner: 'OpenGrep',
+    run: (runId, dir, ctx) => runA11y(runId, dir, ctx),
   },
   // Secrets — Gitleaks; values are always redacted, the raw secret is never stored or shown.
   // Custom rules / allowlist (sir 2.4):
@@ -373,6 +551,12 @@ async function ruleVersion(category, dir) {
       : Object.keys(EXTRA_LABEL).map((f) => path.join(EXTRA_DIR, f));
     return 'rules ' + (clean(r.stdout, 40) || 'unknown') + ' · TestNexus rules ' + fileHash(own);
   }
+  if (category === 'ACCESSIBILITY') {
+    const tools = path.join(__dirname, 'tools', 'a11y-eslint');
+    let fw = '';
+    try { const p = JSON.parse(fs.readFileSync(path.join(tools, 'package.json'), 'utf8')).dependencies; fw = ' · React checker ' + p['eslint-plugin-jsx-a11y'] + ', Vue checker ' + p['eslint-plugin-vuejs-accessibility'] + ', Angular checker ' + p['@angular-eslint/eslint-plugin-template'] + ', HTML checker ' + p['axe-core']; } catch {}
+    return 'TestNexus accessibility rules ' + fileHash([path.join(EXTRA_DIR, 'a11y.yml'), path.join(tools, 'eslint.config.mjs'), path.join(tools, 'rulesMap.js'), path.join(tools, 'axeHtml.cjs')]) + fw;
+  }
   if (category === 'SCA') { const d = await trivyDbDate(dir); return d ? 'vulnerability database ' + d : null; }
   if (category === 'AI_REVIEW') return 'AI model tier ' + require('./aiCodeReview').MODEL_TIER;
   if (category === 'SECRETS') {
@@ -443,8 +627,8 @@ async function captureSnippets(runId, dir, findings) {
 }
 
 // Story checks → adapters.
-const CHECK_TO_ADAPTER = { CODE_SAST: 'SAST', CODE_SECRETS: 'SECRETS', CODE_SCA: 'SCA', CODE_QUALITY: 'QUALITY', CODE_AI_REVIEW: 'AI_REVIEW' };
+const CHECK_TO_ADAPTER = { CODE_SAST: 'SAST', CODE_SECRETS: 'SECRETS', CODE_SCA: 'SCA', CODE_QUALITY: 'QUALITY', CODE_AI_REVIEW: 'AI_REVIEW', CODE_ACCESSIBILITY: 'ACCESSIBILITY' };
 const NOT_AVAILABLE = {};
-const VERSION_CMD = { SAST: 'opengrep --version', SECRETS: 'gitleaks version', SCA: 'trivy --version', QUALITY: 'lizard --version' };
+const VERSION_CMD = { SAST: 'opengrep --version', SECRETS: 'gitleaks version', SCA: 'trivy --version', QUALITY: 'lizard --version', ACCESSIBILITY: 'opengrep --version' };
 
 module.exports = { ADAPTERS, CHECK_TO_ADAPTER, NOT_AVAILABLE, VERSION_CMD, detectLanguages, version, captureSnippets, maskSecrets, trivyDbDate, ruleVersion };
