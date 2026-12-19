@@ -53,14 +53,15 @@ async function applyProjectWorkflow({sessionId,projectId,runNumber,executedBy}){
     if(who)await client.query("insert into notification_outbox(project_id,user_id,channel,event_type,subject,payload_json,status) values($1,$2,'IN_APP','WORK_ITEM_ASSIGNED',$3,$4::jsonb,'PENDING')",[projectId,who,'Failed test needs review: '+r.title,JSON.stringify({workItemId:t.rows[0].id,runId:run.rows[0].id})]);
     return 'created';
    }
-   if(r.passed&&active.rowCount&&!(policy.auto_close_verified_retests&&active.rows[0].status==='READY_FOR_RETEST')){
+   if(r.passed&&active.rowCount&&active.rows[0].status!=='READY_FOR_RETEST'){
     await client.query("insert into work_item_history(work_item_id,event_type,old_status,new_status,performed_by,comment) values($1,'TEST_PASSED',$2,$2,$3,$4)",[active.rows[0].id,active.rows[0].status,executedBy||null,'Passed in Run #'+runNo+'.']);
     await client.query('update work_items set updated_at=now() where id=$1',[active.rows[0].id]);
     return 'unchanged';
    }
-   if(r.passed&&policy.auto_close_verified_retests&&active.rowCount&&active.rows[0].status==='READY_FOR_RETEST'){
+   // A task in Ready for retest whose test passes is completed (the retest proves the fix); the Tasks list shows it on top until someone clicks OK.
+   if(r.passed&&active.rowCount&&active.rows[0].status==='READY_FOR_RETEST'){
     await client.query("update work_items set status='COMPLETED',completed_at=now(),closed_at=now(),closed_by=$1,updated_by=$1,updated_at=now() where id=$2",[executedBy||null,active.rows[0].id]);
-    await client.query("insert into work_item_history(work_item_id,event_type,old_status,new_status,performed_by,comment) values($1,'VERIFIED_RETEST_PASSED','READY_FOR_RETEST','COMPLETED',$2,$3)",[active.rows[0].id,executedBy||null,'Closed following a passing execution with project auto-close enabled.']);
+    await client.query("insert into work_item_history(work_item_id,event_type,old_status,new_status,performed_by,comment) values($1,'VERIFIED_RETEST_PASSED','READY_FOR_RETEST','COMPLETED',$2,$3)",[active.rows[0].id,executedBy||null,'Retest passed in Run #'+runNo+': task completed.']);
     return 'closed';
    }
    return 'unchanged';

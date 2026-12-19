@@ -61,6 +61,8 @@
       #tnProject .tn-btn-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       #tnProject .tn-btn-kicker{color:#64748b;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px}
       #tnProject .tn-panel{top:calc(100% + 4px);min-width:290px;padding:12px}
+      /* The project button is on the left of the bar, so its box opens to the right. In the Web testing strip it is on the right side. */
+      #tnProject .tn-panel.right{left:0;right:auto}.tn-strip #tnProject .tn-panel.right{left:auto;right:0}
       #tnProject .tn-field+.tn-field{margin-top:10px}
       #tnProject .tn-field label{display:block;margin:0 0 5px;color:#475569;font-size:11px;font-weight:700}
       #tnProject .tn-field select{width:100%;margin:0;padding:8px 9px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#10141c;font-size:12.5px}
@@ -194,7 +196,7 @@
     const name = el('span', 'tn-btn-name', 'Select project');
     btn.append(el('span', 'tn-btn-kicker', 'Project'), name, el('span', 'tn-caret', '▾'));
     btn.onclick = (e) => { e.stopPropagation(); const open = !wrap.classList.contains('open'); closeMenus(wrap); wrap.classList.toggle('open', open); };
-    const panel = el('div', 'tn-panel right'); // opens to the left, so it stays on screen at the top-right
+    const panel = el('div', 'tn-panel right'); // which side it opens to: see the #tnProject .tn-panel.right styles
     wrap.append(btn, panel);
 
     async function moveInto(id, label) {

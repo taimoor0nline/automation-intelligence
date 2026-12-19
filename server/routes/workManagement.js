@@ -125,11 +125,17 @@ router.get('/api/projects/:projectId/work-items', requireAuth, async (req,res) =
     // Failed tests as tasks: team, the failed case's category / type / source, and the latest failed run.
     const result=await db.query(`select w.*,u.display_name assigned_to_name,u.email assigned_to_email,ab.display_name assigned_by_name,cb.display_name created_by_name,ub.display_name updated_by_name,
         tm.name team_name,tc.test_category case_category,tc.type case_type,tc.source case_source,coalesce(lr.project_run_number,lr.run_number) last_failed_run_number,
-        pw.task_number parent_task_number,pw.title parent_title,st.reference_no story_ref,st.title story_title,st.story_points story_story_points
+        pw.task_number parent_task_number,pw.title parent_title,st.reference_no story_ref,st.title story_title,st.story_points story_story_points,
+        case when w.status<>'CANCELLED' and rr.event_type in ('VERIFIED_RETEST_PASSED','SECURITY_FIXED','ACCESSIBILITY_FIXED','CODE_FIXED','SETUP_FIXED') then 'PASSED' end retest_result,
+        rr.comment retest_comment,rr.created_at retest_at
       from work_items w left join users u on u.id=w.assigned_to left join users ab on ab.id=w.assigned_by left join users cb on cb.id=w.created_by left join users ub on ub.id=w.updated_by
       left join teams tm on tm.id=w.team_id left join test_cases tc on tc.session_id=w.session_id and tc.external_case_id=w.external_case_id
       left join test_runs lr on lr.id=coalesce(w.last_failed_run_id,w.run_id)
       left join work_items pw on pw.id=w.parent_work_item_id left join project_stories st on st.id=w.story_id
+      -- A passing retest that completed the task, shown on top of the Tasks list until someone clicks OK.
+      left join lateral (select h.event_type,h.comment,h.created_at from work_item_history h where h.work_item_id=w.id
+        and h.event_type in ('VERIFIED_RETEST_PASSED','SECURITY_FIXED','ACCESSIBILITY_FIXED','CODE_FIXED','SETUP_FIXED','RETEST_RESULT_SEEN','TASK_REOPEN')
+        order by h.created_at desc limit 1) rr on true
       where ${conditions.join(' and ')} order by case w.status when 'IN_PROGRESS' then 1 when 'READY_FOR_RETEST' then 2 when 'PENDING' then 3 when 'ON_HOLD' then 4 else 5 end,w.updated_at desc limit 500`,values);
     res.json({ ok:true, workItems:result.rows });
   } catch(err) { res.status(err.statusCode||500).json({ reply:err.message }); }

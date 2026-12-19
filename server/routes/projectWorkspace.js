@@ -288,6 +288,10 @@ router.post('/api/projects/:projectId/security-stop',requireAuth,async(req,res)=
 router.post('/api/projects/:projectId/accessibility/report/ai',requireAuth,async(req,res)=>{
  try{await access(req,req.params.projectId);res.json({ok:true,...await require('../services/accessibility').aiSummary(req.params.projectId)});}catch(e){respond(res,e);}
 });
+// Accessibility report → Code scans: summary of the accessibility problems in the website's code (Code scans tab).
+router.get('/api/projects/:projectId/accessibility/code-scans',requireAuth,async(req,res)=>{
+ try{await access(req,req.params.projectId);res.json({ok:true,...await require('../services/accessibility').codeScans(req.params.projectId)});}catch(e){respond(res,e);}
+});
 // Accessibility tab → Pages: the latest check of every page with its score.
 router.get('/api/projects/:projectId/accessibility/pages',requireAuth,async(req,res)=>{
  try{await access(req,req.params.projectId);res.json({ok:true,pages:await require('../services/accessibility').pages(req.params.projectId)});}catch(e){respond(res,e);}
@@ -675,7 +679,12 @@ router.patch('/api/work-items/:id/lifecycle',requireAuth,async(req,res)=>{
  try{
  const ctx=await task(req),item=ctx.item,action=s(req.body?.action,30).toUpperCase();
  const isManager=ctx.role==='PROJECT_MANAGER',isQA=ctx.role==='QA',isAssignee=String(item.assigned_to||'')===String(req.user.sub);
- if(!isManager && !isQA && !(action==='ETA' && isAssignee))throw fail(403,'Only project manager/QA can change lifecycle.');
+ if(!isManager && !isQA && !((action==='ETA'||action==='SEEN') && isAssignee))throw fail(403,'Only project manager/QA can change lifecycle.');
+ // "Keep open" / "OK" on a retest result shown on top of the Tasks list: only recorded, the task itself does not change.
+ if(action==='SEEN'){
+  await db.query("insert into work_item_history(work_item_id,event_type,old_status,new_status,performed_by,comment) values($1,'RETEST_RESULT_SEEN',$2,$2,$3,$4)",[item.id,item.status,req.user.sub,s(req.body?.comment,1000)||'Retest result seen.']);
+  return res.json({ok:true,task:item});
+ }
  const sets=[],params=[];const put=(column,value)=>{params.push(value);sets.push(column+'=$'+params.length);};
  if(action==='ETA'){put('eta_at',req.body?.etaAt||null);}
  else if(action==='DEFER'){if(!req.body?.deferredUntil || !s(req.body?.reason,1000))throw fail(400,'Deferral date and reason required.');put('status','ON_HOLD');put('deferred_until',req.body.deferredUntil);put('deferred_reason',s(req.body.reason,1000));}

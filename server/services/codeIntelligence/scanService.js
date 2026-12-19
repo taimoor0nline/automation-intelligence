@@ -117,7 +117,7 @@ async function execute({ run, repository }) {
     const languages = await detectLanguages(id, dir);
     await setRun(id, { status: 'RUNNING' });
     const jobs = (await db.query("select * from ci_scan_jobs where scan_run_id=$1 and status='QUEUED' order by category", [id])).rows;
-    const all = [];
+    const all = [], byJob = [];
     let failed = 0;
     for (const job of jobs) {
       const adapter = ADAPTERS[job.category];
@@ -126,6 +126,7 @@ async function execute({ run, repository }) {
         const res = await adapter.run(id, dir, { languages, allowlist, history: historyCommits != null, historyCommits });
         if (res.skipped) { await db.query("update ci_scan_jobs set status='SKIPPED',error=$2,completed_at=now() where id=$1", [job.id, res.skipped]); continue; }
         all.push(...res.findings);
+        byJob.push({ job, findings: res.findings });
         await db.query("update ci_scan_jobs set status='COMPLETED',findings_count=$2,error=$3,completed_at=now() where id=$1", [job.id, res.findings.length, res.note || null]);
       } catch (err) {
         failed++;
@@ -138,7 +139,24 @@ async function execute({ run, repository }) {
     await setRun(id, { status: 'NORMALIZING' });
     // Keep ~10 lines of code around each finding (secrets masked) for "Explain with AI", before the code is deleted.
     await captureSnippets(id, dir, all).catch(() => 0);
-    const summary = await persist(run, all);
+    // Each check's problems are saved on their own: when one check's problems cannot be saved, only that check is
+    // shown as failed (with the reason) and the other checks keep their results (the scan is "Partly completed").
+    // A failed check is not counted as run, so its earlier problems are not taken as fixed.
+    const summary = { total: 0, raw: 0, newFindings: 0, bySeverity: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 }, byCategory: {} };
+    for (const { job, findings } of byJob) {
+      try {
+        const s = await persist(run, findings);
+        summary.total += s.total; summary.raw += s.raw; summary.newFindings += s.newFindings;
+        for (const [k, v] of Object.entries(s.bySeverity)) summary.bySeverity[k] = (summary.bySeverity[k] || 0) + v;
+        for (const [k, v] of Object.entries(s.byCategory)) summary.byCategory[k] = (summary.byCategory[k] || 0) + v;
+      } catch (saveErr) {
+        failed++;
+        const why = /_category_check|check constraint/.test(String(saveErr.message))
+          ? 'The database is not up to date for this check. Ask the administrator to run the database update (npm run db:migrate), then scan again.'
+          : 'Could not be saved: ' + String(saveErr.message).slice(0, 300);
+        await db.query("update ci_scan_jobs set status='FAILED',error=$2 where id=$1", [job.id, 'Found ' + findings.length + ' problem(s), but they were not saved. ' + why]);
+      }
+    }
     summary.commitLabel = label; summary.files = co.files; summary.languages = Object.keys(languages).slice(0, 12);
     if (extra.changed) summary.changed = extra.changed;
     if (historyCommits != null) summary.historyCommits = historyCommits;
@@ -207,7 +225,7 @@ async function persist(run, findings) {
 async function checkStatus() {
   const id = 'checks-' + Date.now().toString(36);
   const dir = runner.workDir(id);
-  const CHECK_OF = { SAST: 'CODE_SAST', SECRETS: 'CODE_SECRETS', SCA: 'CODE_SCA', QUALITY: 'CODE_QUALITY' };
+  const CHECK_OF = { SAST: 'CODE_SAST', SECRETS: 'CODE_SECRETS', SCA: 'CODE_SCA', QUALITY: 'CODE_QUALITY', ACCESSIBILITY: 'CODE_ACCESSIBILITY' };
     // AI code review needs no scanner tool: ready when AI is turned on and configured on this server.
   try {
     const checks = [];

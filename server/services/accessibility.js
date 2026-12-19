@@ -272,4 +272,26 @@ async function aiSummary(projectId) {
   return { summary: clip(out.summary, 1200), actions: (Array.isArray(out.actions) ? out.actions : []).map((a) => clip(a, 250)).filter(Boolean).slice(0, 4), cached: Boolean(out.cached) };
 }
 
-module.exports = { aiSummary, settingsFor, findings, pages, decide, afterRun, saveSettings, ownerOf, clean, rules };
+// Accessibility report → Code scans: open accessibility problems in the website's code per repository (by level and
+// severity), the problem types, and the latest Accessibility check of each repository. The problems and their tasks
+// stay on the Code scans tab; this is only the summary (same as the Code scans part of the Security report).
+async function codeScans(projectId) {
+  const q = (sql) => db.query(sql, [projectId]).then((r) => r.rows).catch(() => []);
+  const OPEN = "f.status in ('OPEN','CONFIRMED','REOPENED')";
+  const repos = await q(`select f.repository_id, coalesce((select s.repo_full_name from ci_scan_runs s where s.repository_id = f.repository_id order by s.created_at desc limit 1), 'Repository') repo,
+      count(*) filter (where ${OPEN})::int open,
+      count(*) filter (where ${OPEN} and f.cwe like '%(Level A)%')::int level_a,
+      count(*) filter (where ${OPEN} and f.cwe like '%(Level AA)%')::int level_aa,
+      count(*) filter (where ${OPEN} and upper(f.severity) in ('CRITICAL','HIGH'))::int high,
+      count(*) filter (where ${OPEN} and upper(f.severity) = 'MEDIUM')::int medium,
+      count(*) filter (where ${OPEN} and upper(f.severity) in ('LOW','INFO'))::int low,
+      count(*) filter (where f.status = 'FIXED')::int fixed, count(*) filter (where f.status = 'REOPENED')::int reopened
+    from ci_findings f where f.project_id = $1 and f.category = 'ACCESSIBILITY' group by 1 order by open desc`);
+  const types = await q(`select f.title, min(f.cwe) wcag, count(*)::int open from ci_findings f
+    where f.project_id = $1 and f.category = 'ACCESSIBILITY' and ${OPEN} group by 1 order by 3 desc, 1 limit 30`);
+  const coverage = await q(`select distinct on (s.repository_id) s.repo_full_name repo, s.scan_number, s.completed_at, j.status, j.findings_count, left(coalesce(j.error,''), 160) error
+    from ci_scan_runs s join ci_scan_jobs j on j.scan_run_id = s.id where s.project_id = $1 and j.category = 'ACCESSIBILITY' order by s.repository_id, s.created_at desc`);
+  return { repos, types, coverage };
+}
+
+module.exports = { codeScans, aiSummary, settingsFor, findings, pages, decide, afterRun, saveSettings, ownerOf, clean, rules };

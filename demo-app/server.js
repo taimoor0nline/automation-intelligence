@@ -652,6 +652,9 @@ app.post("/api/feedback", (req, res) => {
   });
 });
 
+// Northgate Supply: a realistic customer portal for the active security tests (/portal), see portal.js.
+require("./portal")(app, { USERS, SESSIONS, currentUser });
+
 app.listen(PORT, HOST, () => {
   console.log(`[demo-app] Listening on ${HOST}:${PORT}`);
   console.log(`[demo-app] Customer Feedback Form available at http://${HOST}:${PORT}/feedback`);

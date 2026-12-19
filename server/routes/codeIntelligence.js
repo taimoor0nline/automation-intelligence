@@ -57,7 +57,7 @@ router.post('/api/projects/:projectId/code-intelligence/scans', requireAuth, asy
       if (!repository) throw fail(409, 'The repository of this scan is no longer linked. Link it again in the Source code tab.');
       targetType = prev.target_type; target = prev.target; storyId = prev.story_id || null;
       const ran = (await db.query('select distinct unnest(categories) c from ci_scan_runs where project_id=$1 and scan_number=$2', [projectId, prev.scan_number])).rows.map((r) => 'CODE_' + r.c);
-      checks = ran.filter((c) => ['CODE_SAST', 'CODE_SECRETS', 'CODE_SCA', 'CODE_QUALITY', 'CODE_AI_REVIEW'].includes(c));
+      checks = ran.filter((c) => ['CODE_SAST', 'CODE_SECRETS', 'CODE_SCA', 'CODE_QUALITY', 'CODE_AI_REVIEW', 'CODE_ACCESSIBILITY'].includes(c));
       if (!checks.length) checks = null;
     } else if (isId(req.body?.taskId)) {
       // {taskId} = a code-problem task: scan again what its scan scanned (same repository, branch / pull request /
@@ -72,7 +72,7 @@ router.post('/api/projects/:projectId/code-intelligence/scans', requireAuth, asy
       targetType = prev?.target_type || 'BRANCH';
       target = prev?.target || repository.default_branch || 'main';
       storyId = prev?.story_id || null;
-      const CHECK_OF = { SAST: 'CODE_SAST', SECRETS: 'CODE_SECRETS', SCA: 'CODE_SCA', CONTAINER: 'CODE_SCA', IAC: 'CODE_SCA', QUALITY: 'CODE_QUALITY', AI_REVIEW: 'CODE_AI_REVIEW' };
+      const CHECK_OF = { SAST: 'CODE_SAST', SECRETS: 'CODE_SECRETS', SCA: 'CODE_SCA', CONTAINER: 'CODE_SCA', IAC: 'CODE_SCA', QUALITY: 'CODE_QUALITY', AI_REVIEW: 'CODE_AI_REVIEW', ACCESSIBILITY: 'CODE_ACCESSIBILITY' };
       checks = CHECK_OF[t.metadata?.category] ? [CHECK_OF[t.metadata.category]] : null;
     } else if (isId(req.body?.storyId)) {
       const st = (await db.query('select id,story_types,code_target_type,code_target,code_branch,code_repository_id from project_stories where id=$1 and project_id=$2', [req.body.storyId, projectId])).rows[0];
@@ -101,7 +101,7 @@ router.post('/api/projects/:projectId/code-intelligence/scans', requireAuth, asy
         } else if (targetType !== 'BRANCH') throw fail(400, 'Choose a ' + (targetType === 'PULL_REQUEST' ? 'pull request' : 'commit') + ' from the list.');
       }
       if (Array.isArray(req.body?.checks)) {
-        checks = [...new Set(req.body.checks.map((c) => String(c).toUpperCase()).filter((c) => ['CODE_SAST', 'CODE_SECRETS', 'CODE_SCA', 'CODE_QUALITY', 'CODE_AI_REVIEW'].includes(c)))];
+        checks = [...new Set(req.body.checks.map((c) => String(c).toUpperCase()).filter((c) => ['CODE_SAST', 'CODE_SECRETS', 'CODE_SCA', 'CODE_QUALITY', 'CODE_AI_REVIEW', 'CODE_ACCESSIBILITY'].includes(c)))];
         if (!checks.length) throw fail(400, 'Tick at least one check.');
       }
     }
@@ -321,7 +321,7 @@ async function aiWriteTask(taskId, user) {
     if (!task || !places.length) return { written: false, note: 'No code problem linked.' };
     const rep = places.find((p) => p.code_snippet) || places[0];
     const { result, model } = await ai.writeTask(rep, places);
-    const CAT = { SAST: 'Code problem', SCA: 'Risky library', SECRETS: 'Exposed secret', CONTAINER: 'Docker setting', IAC: 'Infrastructure setting', QUALITY: 'Code quality', AI_REVIEW: 'AI review finding' };
+    const CAT = { SAST: 'Code problem', SCA: 'Risky library', SECRETS: 'Exposed secret', CONTAINER: 'Docker setting', IAC: 'Infrastructure setting', QUALITY: 'Code quality', AI_REVIEW: 'AI review finding', ACCESSIBILITY: 'Accessibility' };
     const title = ((CAT[rep.category] || 'Code problem') + ' · ' + result.title).slice(0, 500);
     const aiTask = { ...result, model, createdAt: new Date().toISOString(), createdBy: user.sub, createdByName: user.name || null, scannerTitle: rep.title };
     await db.withTransaction(async (client) => {
@@ -470,7 +470,7 @@ router.post('/api/projects/:projectId/code-intelligence/schedules', requireAuth,
     if (!['BRANCH', 'COMMIT'].includes(targetType)) throw fail(400, 'A schedule scans a branch (or one commit); pull requests change too often to schedule.');
     const target = String(req.body?.target || repo.default_branch || 'main').trim();
     if (!(targetType === 'BRANCH' ? REF_OK(target) : /^[0-9a-f]{7,40}$/i.test(target))) throw fail(400, 'Choose a branch or commit from the list.');
-    const checks = [...new Set((Array.isArray(req.body?.checks) ? req.body.checks : []).map((c) => String(c).toUpperCase()).filter((c) => ['CODE_SAST', 'CODE_SECRETS', 'CODE_SCA', 'CODE_QUALITY', 'CODE_AI_REVIEW'].includes(c)))];
+    const checks = [...new Set((Array.isArray(req.body?.checks) ? req.body.checks : []).map((c) => String(c).toUpperCase()).filter((c) => ['CODE_SAST', 'CODE_SECRETS', 'CODE_SCA', 'CODE_QUALITY', 'CODE_AI_REVIEW', 'CODE_ACCESSIBILITY'].includes(c)))];
     if (!checks.length) throw fail(400, 'Tick at least one check.');
     const { frequency, hour, weekday } = repeatFrom(req.body, targetType);
     const options = scanOptionsFrom(req.body?.options);
@@ -508,7 +508,7 @@ router.put('/api/projects/:projectId/code-intelligence/schedules/:scheduleId', r
     if (!isId(req.params.scheduleId)) throw fail(400, 'Invalid schedule ID.');
     const s = (await db.query('select * from ci_scan_schedules where id=$1 and project_id=$2', [req.params.scheduleId, req.params.projectId])).rows[0];
     if (!s) throw fail(404, 'Schedule not found.');
-    const checks = [...new Set((Array.isArray(req.body?.checks) ? req.body.checks : []).map((c) => String(c).toUpperCase()).filter((c) => ['CODE_SAST', 'CODE_SECRETS', 'CODE_SCA', 'CODE_QUALITY', 'CODE_AI_REVIEW'].includes(c)))];
+    const checks = [...new Set((Array.isArray(req.body?.checks) ? req.body.checks : []).map((c) => String(c).toUpperCase()).filter((c) => ['CODE_SAST', 'CODE_SECRETS', 'CODE_SCA', 'CODE_QUALITY', 'CODE_AI_REVIEW', 'CODE_ACCESSIBILITY'].includes(c)))];
     if (!checks.length) throw fail(400, 'Tick at least one check.');
     const { frequency, hour, weekday } = repeatFrom(req.body, s.target_type);
     const next = scheduler.nextRun(frequency, hour, weekday, new Date());

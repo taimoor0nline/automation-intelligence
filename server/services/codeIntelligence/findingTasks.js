@@ -12,7 +12,7 @@ const { chooseAssignee, ROLE_LABELS, OPEN } = require('../failureAssignment');
 
 const RANK = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
 const SEV_WORD = { CRITICAL: 'Critical', HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low', INFO: 'Info' };
-const CAT_WORD = { SAST: 'Code problem', SCA: 'Risky library', SECRETS: 'Exposed secret', CONTAINER: 'Docker setting', IAC: 'Infrastructure setting', QUALITY: 'Code quality', AI_REVIEW: 'AI review finding' };
+const CAT_WORD = { SAST: 'Code problem', SCA: 'Risky library', SECRETS: 'Exposed secret', CONTAINER: 'Docker setting', IAC: 'Infrastructure setting', QUALITY: 'Code quality', AI_REVIEW: 'AI review finding', ACCESSIBILITY: 'Accessibility' };
 // Which scanner job checks which kind of problem (a fix is confirmed only when that check ran in the scan).
 const JOB_OF = { SAST: 'SAST', SECRETS: 'SECRETS', SCA: 'SCA', CONTAINER: 'SCA', IAC: 'SCA' };
 // The same grouping as the findings popup.

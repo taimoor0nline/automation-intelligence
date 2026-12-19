@@ -45,7 +45,7 @@ async function regressionAndCode(projectId) {
   }
   const order = { CAME_BACK: 0, OPEN: 1, FIXED: 2 };
   regression.sort((a, b) => order[a.status] - order[b.status] || new Date(b.lastAt) - new Date(a.lastAt));
-  // Code scans: open findings per repository (name from its latest scan), by severity and category; latest scan coverage.
+  // Code scans (security checks only; Accessibility code problems are in the Accessibility report): open findings per repository (name from its latest scan), by severity and category; latest scan coverage.
   const repos = (await db.query(`select f.repository_id, coalesce((select s.repo_full_name from ci_scan_runs s where s.repository_id = f.repository_id order by s.created_at desc limit 1), 'Repository') repo,
       count(*) filter (where f.status in ('OPEN','CONFIRMED','REOPENED'))::int open,
       count(*) filter (where f.status in ('OPEN','CONFIRMED','REOPENED') and upper(f.severity) = 'CRITICAL')::int critical,
@@ -54,10 +54,10 @@ async function regressionAndCode(projectId) {
       count(*) filter (where f.status in ('OPEN','CONFIRMED','REOPENED') and upper(f.severity) in ('LOW','INFO'))::int low,
       count(*) filter (where f.status = 'FIXED')::int fixed, count(*) filter (where f.status = 'REOPENED')::int reopened,
       count(*) filter (where f.status = 'FALSE_POSITIVE')::int false_positive
-    from ci_findings f where f.project_id = $1 group by 1 order by open desc`, [projectId]).catch(() => ({ rows: [] }))).rows;
-  const byCategory = (await db.query(`select category, count(*)::int open from ci_findings where project_id = $1 and status in ('OPEN','CONFIRMED','REOPENED') group by 1 order by 2 desc`, [projectId]).catch(() => ({ rows: [] }))).rows;
+    from ci_findings f where f.project_id = $1 and f.category <> 'ACCESSIBILITY' group by 1 order by open desc`, [projectId]).catch(() => ({ rows: [] }))).rows;
+  const byCategory = (await db.query(`select category, count(*)::int open from ci_findings where project_id = $1 and category <> 'ACCESSIBILITY' and status in ('OPEN','CONFIRMED','REOPENED') group by 1 order by 2 desc`, [projectId]).catch(() => ({ rows: [] }))).rows;
   const coverage = (await db.query(`select distinct on (s.repository_id, j.category) s.repo_full_name repo, s.scan_number, s.completed_at, j.category, j.status, j.findings_count, left(coalesce(j.error,''), 160) error
-    from ci_scan_runs s join ci_scan_jobs j on j.scan_run_id = s.id where s.project_id = $1 order by s.repository_id, j.category, s.created_at desc`, [projectId]).catch(() => ({ rows: [] }))).rows;
+    from ci_scan_runs s join ci_scan_jobs j on j.scan_run_id = s.id where s.project_id = $1 and j.category <> 'ACCESSIBILITY' order by s.repository_id, j.category, s.created_at desc`, [projectId]).catch(() => ({ rows: [] }))).rows;
   return { regression: regression.slice(0, 200), codeScans: { repos, byCategory, coverage } };
 }
 

@@ -3,6 +3,13 @@ const fs=require('fs');
 const path=require('path');
 const crypto=require('crypto');
 const db=require('./index');
+// Fingerprint of a migration file. Line endings do not count: Git on Windows (core.autocrlf) can turn \n into \r\n
+// on checkout, which changes the bytes but not the SQL. A real change to the SQL still changes the fingerprint.
+const sha=(text)=>crypto.createHash('sha256').update(text).digest('hex');
+const lfText=(sql)=>sql.replace(/^﻿/,'').replace(/\r\n/g,'\n');
+const fingerprint=(sql)=>sha(lfText(sql));
+// Fingerprints saved before this rule were taken of the file as it was then (with \n or with \r\n): all forms match.
+const sameMigration=(saved,sql)=>{const lf=lfText(sql);return saved===sha(lf)||saved===sha(lf.replace(/\n/g,'\r\n'))||saved===sha(sql);};
 
 async function main(){
  if(!db.isConfigured())throw new Error('DATABASE_URL is not configured.');
@@ -24,17 +31,17 @@ async function main(){
    if(!existing.rows[0].sessions||!existing.rows[0].runs)throw new Error('Baseline requires an existing TestNexus database schema.');
    await client.query('begin');
    try{
-    for(const file of files){if(file>baseline)break;const sql=fs.readFileSync(path.join(__dirname,file),'utf8');const checksum=crypto.createHash('sha256').update(sql).digest('hex');await client.query('insert into schema_migrations(filename,checksum) values($1,$2)',[file,checksum]);}
+    for(const file of files){if(file>baseline)break;const sql=fs.readFileSync(path.join(__dirname,file),'utf8');const checksum=fingerprint(sql);await client.query('insert into schema_migrations(filename,checksum) values($1,$2)',[file,checksum]);}
     await client.query('commit');
    }catch(error){await client.query('rollback');throw error;}
    console.log('[db:migrate] existing schema baselined through '+baseline);
   }
   for(const file of files){
    const sql=fs.readFileSync(path.join(__dirname,file),'utf8');
-   const checksum=crypto.createHash('sha256').update(sql).digest('hex');
+   const checksum=fingerprint(sql);
    const previous=await client.query('select checksum from schema_migrations where filename=$1',[file]);
    if(previous.rowCount){
-    if(previous.rows[0].checksum!==checksum)throw new Error('Applied migration changed: '+file+'. Create a new migration rather than editing an applied file.');
+    if(!sameMigration(previous.rows[0].checksum,sql))throw new Error('Applied migration changed: '+file+'. Create a new migration rather than editing an applied file.');
     console.log('[db:migrate] skipping '+file);
     continue;
    }
