@@ -973,6 +973,8 @@ h1.tn-title{margin:0 0 12px;line-height:1.2}
 .tn-src{display:inline-block;padding:1px 9px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap}
 .tn-src-ai{background:#ede9fe;color:#6d28d9}
 .tn-src-manual{background:#e0f2fe;color:#0369a1}
+.tn-src-web{background:#f1f5f9;color:#334155}
+.tn-src-api{background:#dcfce7;color:#166534}
 
 /* Failed tests as tasks */
 .tn-task-chip{display:table;margin-top:5px;padding:1px 9px;border:1px solid #fecaca;border-radius:99px;background:#fef2f2;color:#b91c1c;font-size:11.5px;font-weight:600;white-space:nowrap;cursor:pointer}
@@ -1322,7 +1324,7 @@ h1.tn-title{margin:0 0 12px;line-height:1.2}
 .tn-check-card .tn-kpi-sub{grid-column:1/-1}
 .tn-check-card .tn-kpi-label{align-items:flex-start}
 .tn-check-card .tn-kpi-label strong{display:block;color:#0f172a;font-size:13.5px;font-weight:700}
-.tn-check-what{display:block;font-size:12px;color:#64748b;font-weight:500}
+.tn-check-what{display:block;font-size:12px;color:var(--text);font-weight:500}
 .tn-check-state{margin-top:2px;font-size:12.5px;font-weight:600}
 .tn-check-card.is-clean{--kpi-accent:#34d399}.tn-check-card.is-clean .tn-kpi-icon{background:#ecfdf5;color:#047857}.tn-check-card.is-clean .tn-check-state{color:#047857}
 .tn-check-card.is-found{--kpi-accent:#f59e0b}.tn-check-card.is-found .tn-kpi-icon{background:#fffbeb;color:#b45309}.tn-check-card.is-found .tn-check-state{color:#b45309}
@@ -1360,7 +1362,7 @@ h1.tn-title{margin:0 0 12px;line-height:1.2}
 .tn-check-status.ok{color:#15803d}.tn-check-status.off{color:#b91c1c}
 .tn-check-off{opacity:.6;cursor:not-allowed}
 /* Scan page check cards: the check note (coverage, skipped reason, saved database), small and wrapped. */
-.tn-check-card .tn-check-note-line{margin-top:6px;font-size:11.5px;line-height:1.35;color:#64748b;white-space:normal;overflow-wrap:anywhere}
+.tn-check-card .tn-check-note-line{margin-top:6px;font-size:11.5px;line-height:1.35;color:var(--text);white-space:normal;overflow-wrap:anywhere}
 .tn-check-card .tn-check-note-line.is-failed{color:#b91c1c}
 
 /* 🔗 Webhook popup of an "On every push" schedule */
@@ -1379,7 +1381,7 @@ h1.tn-title{margin:0 0 12px;line-height:1.2}
 .tn-owasp{margin-top:14px;border:1px solid #e5eaf3;border-radius:12px;padding:14px 16px;background:#fff}
 .tn-owasp-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .tn-owasp-head strong{font-size:14.5px;color:#0f172a;margin-right:10px}
-.tn-owasp-sub,.tn-owasp-hint{font-size:12px;color:#64748b}
+.tn-owasp-sub,.tn-owasp-hint{font-size:12px;color:var(--text)}
 .tn-owasp-active{font-size:12.5px;color:#1e3a8a;display:flex;align-items:center;gap:8px}
 .tn-owasp-clear{border:0;background:#2563eb;color:#fff;border-radius:99px;padding:3px 11px;font-size:12px;cursor:pointer}
 .tn-owasp-clear:hover{background:#1d4ed8}
@@ -1793,3 +1795,13 @@ fieldset.tn-a11y-field{border:0;padding:0;margin:0}fieldset.tn-a11y-field legend
 .tn-retest-btn:disabled{opacity:.6}
 .tn-retest-count{display:inline-block;margin-left:4px;font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:#dcfce7;color:#15803d;border:1px solid #bbf7d0;vertical-align:1px}
 .tn-retest-count[hidden]{display:none}
+/* Project → APIs tab */
+.tn-api-name{display:flex;align-items:center;gap:7px;font-size:13px}.tn-api-link{border:0;background:none;padding:0;color:#1d4ed8;font-weight:600;font-size:13px;cursor:pointer}.tn-api-link:hover{text-decoration:underline}
+.tn-api-method{display:inline-block;min-width:54px;text-align:center;font-size:11px;font-weight:700;color:#1e3a8a;background:#e0e7ff;border-radius:5px;padding:2px 7px}.tn-api-path{font:12.5px Consolas,monospace;word-break:break-all}
+.tn-api-add{margin-top:18px;padding-top:14px;border-top:1px solid #e2e8f0}.tn-api-add h3{font-size:15px;font-weight:700;margin:0 0 10px}.tn-api-add-row{display:grid;grid-template-columns:130px 1fr;gap:12px}.tn-api-more{margin:4px 0 10px}.tn-api-more>summary{cursor:pointer;color:#1d4ed8;font-size:13px;font-weight:600;margin-bottom:8px}
+.tn-json{font:12.5px Consolas,monospace;min-height:62px}.tn-api-edit{display:flex;gap:6px;align-items:center}.tn-api-edit input{flex:1;min-width:0}
+/* Story form: API testing story — API and endpoints to test */
+.tn-api-story-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.tn-api-story-ops{max-height:210px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px;padding:4px 10px;background:#fff}
+.tn-api-story-op{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px;border-bottom:1px solid #f1f5f9;cursor:pointer}.tn-api-story-op:last-child{border-bottom:0}.tn-api-story-op .tn-muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tn-api-import-row{display:flex;gap:8px}.tn-api-import-row input{flex:1;min-width:0}
+#apiOpModal .tn-json{min-height:48px;height:58px}.tn-api-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:640px){.tn-api-two{grid-template-columns:1fr}}

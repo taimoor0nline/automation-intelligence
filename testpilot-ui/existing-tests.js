@@ -113,7 +113,7 @@ body.tn-existing-mode #runBtn{display:none!important}`;
       run.after(btn); document.body.classList.add('tn-existing-mode'); // the page's own button stays hidden in this mode
       btn.addEventListener('click', start);
     }
-    call('/api/projects/' + encodeURIComponent(projectId) + '/existing-tests' + (onlySession ? '?sessionId=' + encodeURIComponent(onlySession) : storyId ? '?storyId=' + encodeURIComponent(storyId) : ''))
+    call('/api/projects/' + encodeURIComponent(projectId) + '/existing-tests' + (onlySession ? '?sessionId=' + encodeURIComponent(onlySession) : '?target=WEB' + (storyId ? '&storyId=' + encodeURIComponent(storyId) : '')))
       .then((d) => { data = d; render(); })
       .catch((e) => { host.innerHTML = '<div class="ex-empty">' + esc(e.message) + '</div>'; });
   }
@@ -170,7 +170,7 @@ body.tn-existing-mode #runBtn{display:none!important}`;
   // of the page's list, the readiness check runs again, and the saved list reloads.
   let exEdit = null; // { index, before } while the editor shows a saved case
   function reload() {
-    return call('/api/projects/' + encodeURIComponent(projectId) + '/existing-tests' + (onlySession ? '?sessionId=' + encodeURIComponent(onlySession) : storyId ? '?storyId=' + encodeURIComponent(storyId) : ''))
+    return call('/api/projects/' + encodeURIComponent(projectId) + '/existing-tests' + (onlySession ? '?sessionId=' + encodeURIComponent(onlySession) : '?target=WEB' + (storyId ? '&storyId=' + encodeURIComponent(storyId) : '')))
       .then((d) => { data = d; render(); });
   }
   function restoreList() {
@@ -231,7 +231,7 @@ body.tn-existing-mode #runBtn{display:none!important}`;
     projectId = projectId || c.projectId || $('platformProject')?.value || ''; storyId = storyId || c.storyId || '';
     let sid = null; try { sid = typeof sessionId !== 'undefined' ? sessionId : null; } catch {}
     if (!projectId || sid) return;
-    let d; try { d = await call('/api/projects/' + encodeURIComponent(projectId) + '/existing-tests' + (storyId ? '?storyId=' + encodeURIComponent(storyId) : '')); } catch { return; }
+    let d; try { d = await call('/api/projects/' + encodeURIComponent(projectId) + '/existing-tests?target=WEB' + (storyId ? '&storyId=' + encodeURIComponent(storyId) : '')); } catch { return; }
     if (!d.cases?.length) { setUrl('new'); return; }
     const manual = d.cases.filter((x) => /^human/i.test(String(x.source || ''))).length;
     const box = document.createElement('dialog');

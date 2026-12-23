@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TestNexus | Project Workspace</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-<link href="/workspace.css?v=20261219a" rel="stylesheet">
+<link href="/workspace.css?v=20261223a" rel="stylesheet">
 <link href="/forms-alignment.css" rel="stylesheet">
 <style id="tnReportCss">
 /* Run details page */
@@ -95,6 +95,7 @@
   <button type="button" role="tab" data-view="team" aria-controls="view-team">Team</button>
   <button type="button" role="tab" data-view="attachments" aria-controls="view-attachments">Attachments</button>
   <button type="button" role="tab" data-view="environments" aria-controls="view-environments">Environments</button>
+  <button type="button" role="tab" data-view="apis" aria-controls="view-apis">APIs</button>
   <button type="button" role="tab" data-view="source" aria-controls="view-source">Source code</button>
   <button type="button" role="tab" data-view="jira" aria-controls="view-jira">Jira</button>
   <button type="button" role="tab" data-view="scans" aria-controls="view-scans">Code scans</button>
@@ -175,6 +176,16 @@
    <div id="envSecurityBanner" class="tn-env-stop" role="alert" hidden></div>
    <div id="envA11yBanner" class="tn-env-stop" role="status" hidden></div>
    <div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Environment</th><th>Stage</th><th>Application URL</th><th>Status</th><th>Security testing</th><th>Accessibility</th><th>Usage</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="envRows"></tbody></table></div>
+  </div>
+ </section>
+ <section id="view-apis" class="tn-view" role="tabpanel">
+  <div class="tn-card"><div class="tn-card-head"><div><h2>Project APIs <span id="apiCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1">REST APIs and their endpoints that API testing uses</div></div><button type="button" id="apiCreate" class="btn btn-outline-primary tn-btn">+ Add API</button></div>
+   <div class="tn-scroll"><table class="table tn-table tn-api-table"><thead><tr><th>API</th><th>Base URL</th><th>Endpoints</th><th>Login</th><th>Added from</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="apiRows"></tbody></table></div>
+  </div>
+ </section>
+ <section id="view-api" class="tn-view" role="tabpanel">
+  <div class="tn-card"><div class="tn-card-head"><div><h2><span id="apiPageTitle">API</span> <span id="apiOpsCount" class="tn-badge-counter">0</span></h2><div class="tn-muted mt-1" id="apiPageMeta"></div></div><div class="d-flex gap-2 flex-wrap"><button type="button" id="apiImport" class="btn btn-outline-primary tn-btn">Import from Swagger</button><button type="button" id="apiOpCreate" class="btn btn-outline-primary tn-btn">+ Add endpoint</button><button type="button" id="apiPageBack" class="btn btn-outline-secondary tn-btn">Back to APIs</button></div></div>
+   <div class="tn-scroll"><table class="table tn-table tn-api-ops"><thead><tr><th>Method</th><th>Path</th><th>Description</th><th>Added from</th><th>Actions</th></tr></thead><tbody id="apiOpsRows"></tbody></table></div>
   </div>
  </section>
  <section id="view-source" class="tn-view" role="tabpanel">
@@ -278,7 +289,7 @@
   </div>
  </section>
  <section id="view-inventory" class="tn-view" role="tabpanel">
-  <div class="tn-card mb-3"><div class="tn-card-head"><h2>Project test inventory</h2></div><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Story</th><th>Case</th><th>Source</th><th>Category</th><th>Type</th><th>Priority</th><th>Created</th><th>Last updated</th><th>Session</th></tr></thead><tbody id="inventoryCases"></tbody></table></div></div>
+  <div class="tn-card mb-3"><div class="tn-card-head"><h2>Project test inventory</h2></div><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Story</th><th>Case</th><th>Source</th><th>Tested on</th><th>Category</th><th>Type</th><th>Priority</th><th>Created</th><th>Last updated</th><th>Session</th></tr></thead><tbody id="inventoryCases"></tbody></table></div></div>
  </section>
  <section id="view-learning" class="tn-view" role="tabpanel">
   <div class="tn-card"><div class="tn-card-head"><div><h2>AI learning recommendations</h2><div class="tn-muted">Verified fixes from repaired tests. The AI reuses them on the same pages.</div></div><div class="tn-segment tn-learning-scope" id="learningScopeToggle" role="radiogroup" aria-label="Learning scope"><button type="button" role="radio" aria-checked="true" data-learning-view="project">Local</button><button type="button" role="radio" aria-checked="false" data-learning-view="global">Global</button></div></div><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Recommendation</th><th>Page</th><th>Scope</th><th>Verified</th><th>Successful reuses</th><th>Created</th><th>Last updated</th><th>Actions</th></tr></thead><tbody id="repairMemoryList" aria-live="polite"></tbody></table></div></div>
@@ -453,6 +464,55 @@
   <div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary tn-btn" type="submit" id="repoSave">Save</button></div>
  </form></div></div>
 </div>
+<!-- Project → APIs: add / edit one API (no passwords or tokens are saved: they are typed on the API testing page when running) -->
+<div class="modal fade" id="apiModal" tabindex="-1" aria-labelledby="apiModalTitle" aria-hidden="true">
+ <div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form id="apiEditForm" novalidate>
+  <div class="modal-header"><h2 id="apiModalTitle">Add API</h2><button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button></div>
+  <div class="modal-body">
+   <div id="apiFormError" class="alert alert-danger d-none" role="alert"></div>
+   <input type="hidden" id="apiId">
+   <div class="tn-field"><label class="form-label" for="apiName">Name *</label><input id="apiName" class="form-control" autocomplete="off" placeholder="e.g. Customer API"></div>
+   <div class="tn-field"><span class="form-label d-block">Endpoints from</span><div class="d-flex gap-4"><label class="form-check"><input class="form-check-input" type="radio" name="apiMode" value="OPENAPI" checked> Swagger</label><label class="form-check"><input class="form-check-input" type="radio" name="apiMode" value="MANUAL"> Manual</label></div></div>
+   <div class="tn-field" id="apiSpecField"><label class="form-label" for="apiSpecUrl">Swagger link *</label><input id="apiSpecUrl" class="form-control" autocomplete="off" placeholder="e.g. https://api.example.com/swagger/v1/swagger.json"></div>
+   <div class="tn-field"><label class="form-label" for="apiBaseUrl" id="apiBaseLabel">Base URL</label><input id="apiBaseUrl" class="form-control" autocomplete="off" placeholder="e.g. https://api.example.com"><div class="tn-muted tn-edit-hint" id="apiBaseHint">Empty = the address in the Swagger file.</div></div>
+   <div class="tn-field"><label class="form-label" for="apiAuthType">Login</label><select id="apiAuthType" class="form-select"><option value="NONE">No login</option><option value="BEARER">Bearer token</option><option value="BASIC">User name and password</option><option value="API_KEY_HEADER">API key</option></select><div class="tn-muted tn-edit-hint">Passwords and tokens are not saved.</div></div>
+   <div class="tn-field" id="apiKeyField" hidden><label class="form-label" for="apiKeyHeader">API key header *</label><input id="apiKeyHeader" class="form-control" autocomplete="off" value="X-API-Key"></div>
+  </div>
+  <div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary tn-btn" type="submit" id="apiSave">Save</button></div>
+ </form></div></div>
+</div>
+<!-- API page: add / edit one endpoint -->
+<div class="modal fade" id="apiOpModal" tabindex="-1" aria-labelledby="apiOpTitle" aria-hidden="true">
+ <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content"><form id="apiOpForm" novalidate>
+  <div class="modal-header"><h2 id="apiOpTitle">Add endpoint</h2><button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button></div>
+  <div class="modal-body">
+   <div id="apiOpError" class="alert alert-danger d-none" role="alert"></div>
+   <input type="hidden" id="apiOpId">
+   <div class="tn-api-add-row"><div class="tn-field"><label class="form-label" for="apiOpMethod">Method</label><select id="apiOpMethod" class="form-select"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select></div>
+    <div class="tn-field"><label class="form-label" for="apiOpPath">Path *</label><input id="apiOpPath" class="form-control" autocomplete="off" placeholder="e.g. /api/customers/{id}"></div></div>
+   <div class="tn-field"><label class="form-label" for="apiOpSummary">Description</label><input id="apiOpSummary" class="form-control" autocomplete="off" name="tn-endpoint-description" placeholder="e.g. Get one customer"></div>
+   <div class="tn-muted tn-edit-hint mb-2" id="apiOpSwaggerNote" hidden>From Swagger: only the description can be changed here.</div>
+   <details id="apiOpMore" class="tn-api-more"><summary>More options</summary>
+    <div class="tn-api-two"><div class="tn-field"><label class="form-label" for="apiOpQuery">Query parameters (JSON)</label><textarea id="apiOpQuery" class="form-control tn-json" spellcheck="false" placeholder='e.g. {"page":1}'></textarea></div>
+    <div class="tn-field"><label class="form-label" for="apiOpPathParams">Path parameters (JSON)</label><textarea id="apiOpPathParams" class="form-control tn-json" spellcheck="false" placeholder='e.g. {"id":"123"}'></textarea></div></div>
+    <div class="tn-field"><label class="form-label" for="apiOpHeaders">Headers (JSON)</label><textarea id="apiOpHeaders" class="form-control tn-json" spellcheck="false" placeholder='e.g. {"Accept":"application/json"}'></textarea><div class="tn-muted tn-edit-hint">No tokens or keys here: choose the login on the API.</div></div>
+   </details>
+   <div class="tn-field"><label class="form-label" for="apiOpBody">Request body (JSON)</label><textarea id="apiOpBody" class="form-control tn-json" spellcheck="false" placeholder='e.g. {"name":"Example customer"}'></textarea><div class="tn-muted tn-edit-hint">For POST, PUT and PATCH. Empty for GET.</div></div>
+  </div>
+  <div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary tn-btn" type="submit" id="apiOpSave">Save</button></div>
+ </form></div></div>
+</div>
+<!-- API page: import endpoints from a Swagger link -->
+<div class="modal fade" id="apiImportModal" tabindex="-1" aria-labelledby="apiImportTitle" aria-hidden="true">
+ <div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form id="apiImportForm" novalidate>
+  <div class="modal-header"><h2 id="apiImportTitle">Import from Swagger</h2><button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button></div>
+  <div class="modal-body">
+   <div id="apiImportError" class="alert alert-danger d-none" role="alert"></div>
+   <div class="tn-field"><label class="form-label" for="apiImportUrl">Swagger link *</label><input id="apiImportUrl" class="form-control" autocomplete="off" placeholder="e.g. https://api.example.com/swagger/v1/swagger.json"><div class="tn-muted tn-edit-hint">Endpoints added by hand stay.</div></div>
+  </div>
+  <div class="modal-footer"><button type="button" class="btn btn-outline-secondary tn-btn" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary tn-btn" type="submit" id="apiImportBtn">Import</button></div>
+ </form></div></div>
+</div>
 <div class="modal fade" id="storyModal" tabindex="-1" aria-labelledby="storyFormTitle" aria-hidden="true">
  <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content"><form id="storyForm">
   <div class="modal-header"><h2 id="storyFormTitle">Write business story</h2><span class="tn-tag ms-2" id="storyFormTag">AI-first testing</span><button class="btn-close" data-bs-dismiss="modal" type="button" aria-label="Close"></button></div>
@@ -464,11 +524,14 @@
     <div class="col-md-7 tn-field"><label class="form-label">Title *</label><input class="form-control" name="title" required placeholder="Customer login validation" aria-label="Title"></div>
     <div class="col-md-5 tn-field"><label class="form-label">Story Reference No.</label><input class="form-control" name="referenceNo" placeholder="Generated after saving" aria-label="Reference number" readonly></div>
     <div class="col-md-6 tn-field"><label class="form-label">Environment</label><select name="environmentId" id="storyEnvironment" class="form-select" aria-label="Story environment"></select></div>
-    <div class="col-md-6 tn-field"><label class="form-label" id="storyTypeLabel">Story type</label><details class="tn-multi" id="storyTypePick"><summary class="form-select" id="storyTypeSummary" aria-labelledby="storyTypeLabel">Functional</summary><div class="tn-multi-menu" role="group" aria-labelledby="storyTypeLabel"><label><input type="radio" name="storyKind" value="FUNCTIONAL" checked> Functional <span class="tn-muted">· tests the website</span></label><label><input type="radio" name="storyKind" value="SECURITY"> Security testing <span class="tn-muted">· OWASP security tests on the website</span></label><label class="tn-multi-group"><input type="radio" name="storyKind" value="CODE"> Code Intelligence</label><label class="tn-multi-sub"><input type="checkbox" name="storyTypes" value="CODE_SAST"> SAST <span class="tn-muted">· unsafe code</span></label><label class="tn-multi-sub"><input type="checkbox" name="storyTypes" value="CODE_SECRETS"> Secrets <span class="tn-muted">· passwords/keys in code</span></label><label class="tn-multi-sub"><input type="checkbox" name="storyTypes" value="CODE_SCA"> SCA <span class="tn-muted">· old/vulnerable packages</span></label><label class="tn-multi-sub"><input type="checkbox" name="storyTypes" value="CODE_AI_REVIEW"> AI code review <span class="tn-muted">· explain + suggest fixes</span></label><label class="tn-multi-sub"><input type="checkbox" name="storyTypes" value="CODE_QUALITY"> Code quality <span class="tn-muted">· messy/risky code</span></label></div></details></div>
+    <div class="col-md-6 tn-field"><label class="form-label" id="storyTypeLabel">Story type</label><details class="tn-multi" id="storyTypePick"><summary class="form-select" id="storyTypeSummary" aria-labelledby="storyTypeLabel">Functional</summary><div class="tn-multi-menu" role="group" aria-labelledby="storyTypeLabel"><label><input type="radio" name="storyKind" value="FUNCTIONAL" checked> Functional <span class="tn-muted">· tests the website</span></label><label><input type="radio" name="storyKind" value="SECURITY"> Security testing <span class="tn-muted">· OWASP security tests on the website</span></label><label><input type="radio" name="storyKind" value="API"> API testing <span class="tn-muted">· tests the API</span></label><label class="tn-multi-group"><input type="radio" name="storyKind" value="CODE"> Code Intelligence</label><label class="tn-multi-sub"><input type="checkbox" name="storyTypes" value="CODE_SAST"> SAST <span class="tn-muted">· unsafe code</span></label><label class="tn-multi-sub"><input type="checkbox" name="storyTypes" value="CODE_SECRETS"> Secrets <span class="tn-muted">· passwords/keys in code</span></label><label class="tn-multi-sub"><input type="checkbox" name="storyTypes" value="CODE_SCA"> SCA <span class="tn-muted">· old/vulnerable packages</span></label><label class="tn-multi-sub"><input type="checkbox" name="storyTypes" value="CODE_AI_REVIEW"> AI code review <span class="tn-muted">· explain + suggest fixes</span></label><label class="tn-multi-sub"><input type="checkbox" name="storyTypes" value="CODE_QUALITY"> Code quality <span class="tn-muted">· messy/risky code</span></label></div></details></div>
     <div class="col-12 tn-field" id="storySecurityField" hidden><span class="form-label d-block">Security tests *</span><div class="tn-sec-picked" id="storySecurityPicked"></div><button type="button" class="btn btn-sm btn-outline-primary tn-btn mt-1" id="storySecurityChoose">Choose tests…</button><div id="storySecurityChecks" class="tn-scan-checks" hidden></div>
      <div id="storySecurityRoleWrap" hidden><label class="form-label mt-2" for="storySecurityRole">Log in as (role) *</label><select id="storySecurityRole" class="form-select"></select><div class="tn-muted tn-edit-hint">Access-control tests log in as the test user of this role (Environments → test users) and try pages or records this role must not open.</div></div>
      <label class="form-label mt-2" for="storySecurityTargets">Pages / APIs to check (one per line)</label><textarea id="storySecurityTargets" class="form-control" rows="3" placeholder="/invoices&#10;/api/invoices"></textarea><div id="storyRuleNames" class="small mt-1" hidden></div>
      <div class="tn-muted tn-edit-hint">Start testing on this story adds these security test cases. They run only on an environment set to Active with recorded permission.</div></div>
+    <div class="col-12 tn-field" id="storyApiField" hidden><label class="form-label" for="storyApiTarget">API</label><select id="storyApiTarget" class="form-select"></select>
+     <div class="tn-api-story-head mt-2"><span class="form-label mb-0">Endpoints to test</span><button type="button" class="btn btn-sm btn-outline-primary tn-btn" id="storyApiSuggest">Suggest from story</button></div><div id="storyApiOps" class="tn-api-story-ops mt-1"></div><div id="storyApiMsg" class="small mt-1" hidden></div>
+     <div class="tn-muted tn-edit-hint">Start testing on this story opens API testing with this API and only these endpoints ticked. With no API chosen, the page picks the endpoints written in the story.</div></div>
     <div class="col-12 tn-field" id="storyBranchField" hidden><label class="form-label" for="storyCodeBranch">Scan by</label><div class="tn-branch-row"><select id="storyRepo" class="form-select tn-target-repo" aria-label="Repository"></select><div class="tn-searchbar tn-target-bar"><select id="storyTargetType" class="form-select tn-target-type" aria-label="Scan by"><option value="PULL_REQUEST">Pull request</option><option value="BRANCH">Branch</option><option value="COMMIT">Commit</option></select><input id="storyCodeBranch" class="form-control" placeholder="Search" aria-describedby="storyBranchHint"></div></div><div class="tn-muted tn-edit-hint" id="storyBranchHint"></div></div>
     <div class="col-md-3 tn-field"><label class="form-label">Story points</label><input name="storyPoints" type="text" inputmode="numeric" maxlength="2" pattern="(10|[1-9])" title="Enter a whole number from 1 to 10" class="form-control" placeholder="Add story points" aria-label="Story points (1 to 10)"></div>
     <div class="col-md-3 tn-field"><label class="form-label">Priority</label><select name="priority" class="form-select" aria-label="Priority"><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option><option>LOW</option></select></div>
@@ -525,7 +588,7 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="/confirm-dialog.js"></script>
 <script src="/profile-menu.js"></script>
-<script src="/run-progress.js"></script><script src="/searchable-pick.js"></script><script src="/workspace.js?v=20261218a"></script>
+<script src="/run-progress.js"></script><script src="/searchable-pick.js"></script><script src="/workspace.js?v=20261223b"></script>
 <script src="/workspace-testing-launcher.js"></script>
 <script src="/table-controls.js?v=20261209c"></script>
 </body>

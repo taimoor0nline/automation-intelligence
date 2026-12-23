@@ -302,6 +302,11 @@ async function initEnvironmentForm(){
  const A11Y_LEVEL_HINT={AA:nAA+' rules. Standard level, required by law in most countries (US, EU, UK): all '+nA+' A rules plus '+(nAA-nA)+' more (mostly colour contrast).',A:nA+' rules. Basic checks only (labels, image text, keyboard). Not enough for the law.'};
  const syncA11y=()=>{const m=form.querySelector('input[name="a11yMode"]:checked')?.value||'ON';$('mgA11yLevelHint').textContent=A11Y_LEVEL_HINT[a11yLevelNow()];$('mgA11yHint').textContent=A11Y_HINT[m];};
  form.addEventListener('change',e=>{if(e.target.name==='a11yMode'||e.target.name==='a11yLevel'){syncA11y();a11yCount();}});syncA11y();
+ // API addresses: the address of each project API in this environment (empty = the API's base URL). Saved with the environment.
+ let envApis=[];
+ try{envApis=(await api('/api/projects/'+encodeURIComponent(projectId)+'/api-addresses'+(env?'?environmentId='+encodeURIComponent(env.id):''))).apis||[];}catch{}
+ $('mgEnvApisField').hidden=!envApis.length;
+ $('mgEnvApis').innerHTML=envApis.map((a,i)=>'<div class="mg-env-api"><span>'+esc(a.name)+'</span><input data-env-api="'+i+'" autocomplete="off" aria-label="Address of '+esc(a.name)+' in this environment" placeholder="'+esc(a.baseUrl)+'" value="'+esc(a.apiUrl||'')+'"></div>').join('');
  $('mgEnvAddUser').onclick=()=>{addEnvUserRow({});$('mgEnvUsers').lastElementChild?.querySelector('[data-role]')?.focus();};
  if(mode==='view'||mode==='delete'||!canManage){
   form.querySelectorAll('input,select').forEach(n=>n.disabled=true);
@@ -343,6 +348,9 @@ async function initEnvironmentForm(){
    if(envId&&canManage)await api('/api/projects/'+encodeURIComponent(projectId)+'/environments/'+encodeURIComponent(envId)+'/accessibility',{method:'PUT',body:JSON.stringify({
     mode:form.querySelector('input[name="a11yMode"]:checked')?.value||'ON',level:form.querySelector('input[name="a11yLevel"]:checked')?.value||'AA',
     skip:[...a11ySkipped]})});
+   // Only changed API addresses are saved; an emptied box goes back to the API's base URL.
+   if(envId)for(const box of form.querySelectorAll('[data-env-api]')){const a=envApis[Number(box.dataset.envApi)],v=box.value.trim();if(!a||v===(a.apiUrl||''))continue;
+    try{await api('/api/rest-targets/'+encodeURIComponent(a.id)+'/environments/'+encodeURIComponent(envId),{method:'PUT',body:JSON.stringify({baseUrl:v})});}catch(e){throw Error(a.name+': '+e.message);}}
    if(envId&&(skip.length||(env?.security_skip||[]).length))await api('/api/projects/'+encodeURIComponent(projectId)+'/environments/'+encodeURIComponent(envId)+'/security-skip',{method:'PUT',body:JSON.stringify({skip})});
    doneEnvForm(true,env?'Environment saved.':'Environment created.');
   }catch(err){feedback(err.message);lock(null,false);}

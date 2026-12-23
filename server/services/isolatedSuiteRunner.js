@@ -26,7 +26,7 @@ async function executeIsolatedSuite({ testCases = [], executionContext = {}, val
   const evidenceDir = path.join(ISOLATED_EVIDENCE_DIR, runId); fs.rmSync(evidenceDir,{recursive:true,force:true}); fs.mkdirSync(evidenceDir,{recursive:true});
   const suiteStartedAt=Date.now(), tests=[], screenshotsByTestCase={}, videosByTestCase={}, ownedRunIds=[], cleanupResults=[];
   let browser=executionOptions.browser||process.env.AUTOMATION_BROWSER||'chrome';
-  const emit=(type,payload={})=>{if(typeof onEvent==='function')onEvent(type,{runId,total:testCases.length,completed:tests.length,passed:tests.filter(t=>t.pass).length,failed:tests.filter(t=>t.fail).length,tests:[...tests],...payload});};
+  const emit=(type,payload={})=>{if(typeof onEvent==='function')onEvent(type,{runId,total:testCases.length,completed:tests.length,passed:tests.filter(t=>t.pass).length,failed:tests.filter(t=>t.fail).length,skipped:tests.filter(t=>t.state==='skipped').length,tests:[...tests],...payload});};
   emit('RUN_STARTED',{status:'RUNNING',currentIndex:0,currentTestCaseId:null});
 
   for(let index=0;index<testCases.length;index+=1){
@@ -37,8 +37,8 @@ async function executeIsolatedSuite({ testCases = [], executionContext = {}, val
       emit('TEST_STARTED',{status:'RUNNING',currentIndex:index+1,currentTestCaseId:testCase.id,...classification,title:testCase.title});
       const sec=await require('./securityTests').runForTestCase({projectId:executionContext.projectId,environmentName:executionContext.environmentName,testCase,executionOptions});
       if(sec.runId){ownedRunIds.push(sec.runId);cleanupResults.push({testCaseId:testCase.id,runId:sec.runId,...await cleanupAutomationBrowsers({runId:sec.runId,reason:`post-test verification ${testCase.id}`,log:true,attempts:4,verifyDelayMs:350})});}
-      const result={title:`${testCase.id} — ${testCase.title}`,testCaseId:testCase.id,...classification,pass:sec.pass,fail:!sec.pass,state:sec.pass?'passed':'failed',durationMs:sec.durationMs,
-        err:sec.pass?null:{message:sec.message},evidence:{screenshotAvailable:false,securityScenario:sec.scenario,securitySummary:sec.message,securityResults:sec.results,securityBlocked:Boolean(sec.blocked),securityFix:sec.remediation||null,securitySetup:!sec.pass&&!(sec.results||[]).some(x=>x.verdict==='VULNERABLE'),securityNotApplicable:Boolean(sec.notApplicable),securityEnvironment:sec.environment||null,securityRequests:sec.requests||0}};
+      const result={title:`${testCase.id} — ${testCase.title}`,testCaseId:testCase.id,...classification,pass:sec.pass,fail:!sec.pass&&!sec.busy,state:sec.pass?'passed':sec.busy?'skipped':'failed',durationMs:sec.durationMs,
+        err:sec.pass?null:{message:sec.message},evidence:{screenshotAvailable:false,securityScenario:sec.scenario,securitySummary:sec.message,securityResults:sec.results,securityBlocked:Boolean(sec.blocked),securityBusy:Boolean(sec.busy),securityFix:sec.remediation||null,securitySetup:!sec.pass&&!(sec.results||[]).some(x=>x.verdict==='VULNERABLE'),securityNotApplicable:Boolean(sec.notApplicable),securityEnvironment:sec.environment||null,securityRequests:sec.requests||0}};
       tests.push(result);emit('TEST_COMPLETED',{status:'RUNNING',currentIndex:index+1,currentTestCaseId:testCase.id,result,screenshotAvailable:false});
       continue;
     }
@@ -64,8 +64,8 @@ async function executeIsolatedSuite({ testCases = [], executionContext = {}, val
 
   const finalChecks=[];for(const ownedRunId of [...new Set(ownedRunIds)])finalChecks.push(await cleanupAutomationBrowsers({runId:ownedRunId,reason:`final suite verification ${runId}`,log:true,attempts:5,verifyDelayMs:400}));
   const finalCleanup={verifiedGone:finalChecks.every(item=>item.verifiedGone!==false),checkedRunIds:[...new Set(ownedRunIds)],checks:finalChecks};
-  const passed=tests.filter(t=>t.pass).length,failed=tests.filter(t=>t.fail).length;
-  const summary={total:tests.length,passed,failed,pending:0,skipped:0,durationMs:Date.now()-suiteStartedAt,browser,tests,forcedTeardown:!finalCleanup.verifiedGone,executionMode:'isolated-per-test'};
+  const passed=tests.filter(t=>t.pass).length,failed=tests.filter(t=>t.fail).length,skipped=tests.filter(t=>t.state==='skipped').length;
+  const summary={total:tests.length,passed,failed,pending:0,skipped,durationMs:Date.now()-suiteStartedAt,browser,tests,forcedTeardown:!finalCleanup.verifiedGone,executionMode:'isolated-per-test'};
   const artifacts={sharedVideo:null,videosByTestCase,screenshotsByTestCase};
   emit('RUN_COMPLETED',{status:'DONE',currentIndex:testCases.length,currentTestCaseId:null,summary,finalCleanup,cleanupResults,complete:true});
   return {ok:true,runId,summary,artifacts,finalCleanup,cleanupResults};

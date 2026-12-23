@@ -291,7 +291,7 @@
     if (canTest) {
       sub.appendChild(dropdown('Start Testing', [
         { label: 'Web UI testing', current: page === 'web', onClick: () => go(TESTING_PAGE) },
-        { label: 'REST API testing', current: page === 'rest', onClick: () => go('/rest.html') },
+        { label: 'API testing', current: page === 'rest', onClick: () => go('/rest.html') },
       ], { active: testing }));
     }
 
@@ -321,8 +321,8 @@
     header.appendChild(right);
     const switcher = PROJECT_SELECT[page] ? buildProjectSwitcher() : null;
     if (switcher) sub.prepend(switcher);
-    if (page === 'web') {
-      // Breadcrumb (Projects › project › Start testing) sits at the left of the strip; tools on the right.
+    if (page === 'web' || page === 'rest') {
+      // Breadcrumb (Projects › project › Start testing) sits at the left of the strip; tools on the right (both testing pages look the same).
       sub.classList.add('tn-strip');
       let crumb = document.getElementById('testCrumb');
       if (!crumb) { crumb = el('nav', 'testing-crumb'); crumb.id = 'testCrumb'; crumb.setAttribute('aria-label', 'Breadcrumb'); }

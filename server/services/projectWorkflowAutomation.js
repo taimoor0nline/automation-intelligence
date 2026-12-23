@@ -9,10 +9,10 @@ async function applyProjectWorkflow({sessionId,projectId,runNumber,executedBy}){
  const run=await db.query('select id,coalesce(project_run_number,run_number) as number from test_runs where project_id=$1 and session_id=$2 and run_number=$3',[projectId,sessionId,runNumber]);
  const runNo=run.rows[0]?.number||runNumber;
  if(!run.rowCount)return {created:0,closed:0};
- const results=await db.query('select id,external_case_id,title,test_category,priority,passed,error_message,duration_ms,(evidence_json->>\'securitySetup\')=\'true\' setup,evidence_json->>\'securityFix\' fix from test_results where run_id=$1',[run.rows[0].id]);
+ const results=await db.query('select id,external_case_id,title,test_category,priority,passed,error_message,duration_ms,(evidence_json->>\'securitySetup\')=\'true\' setup,(evidence_json->>\'securityBusy\')=\'true\' busy,evidence_json->>\'securityFix\' fix from test_results where run_id=$1',[run.rows[0].id]);
  let created=0,closed=0;
  for(const r of results.rows){
-  if(!r.external_case_id)continue;
+  if(!r.external_case_id||r.busy)continue; // could not run (browser busy): no task, nothing closed
   const outcome=await db.withTransaction(async client=>{
    await client.query('select pg_advisory_xact_lock(hashtext($1),hashtext($2))',[String(projectId),String(sessionId)+':'+String(r.external_case_id)]);
    const active=await client.query("select w.id,w.status,w.origin,w.metadata from work_items w where w.project_id=$1 and w.deleted_at is null and w.status not in ('COMPLETED','CANCELLED') and ((w.session_id=$2 and upper(w.external_case_id)=upper($3)) or exists (select 1 from task_test_case_links l where l.work_item_id=w.id and l.project_id=$1 and l.session_id=$2 and upper(l.external_case_id)=upper($3))) order by w.created_at desc limit 1 for update of w",[projectId,sessionId,r.external_case_id]);
@@ -46,7 +46,7 @@ async function applyProjectWorkflow({sessionId,projectId,runNumber,executedBy}){
     // New failure: the system assigns it to the project's team, the role that fits (QA checks first) and the least busy member.
     const pick=await chooseAssignee(client,{projectId,category:r.test_category,reason:'UNANALYSED',fallbackDeveloper:policy.default_developer||null});
     const who=pick.userId;
-    const caseTitle=String(r.title||'').replace(/^\s*(?:test execution\s+)?TC(?:\d{3}|-H\d{3})\s*[-—:·]?\s*/i,'').trim()||'Test case';
+    const caseTitle=String(r.title||'').replace(/^.*?\[TC[\w-]*\]\s*/i,'').replace(/^\s*(?:test execution\s+)?TC(?:\d{3}|-H\d{3})\s*[-—:·]?\s*/i,'').trim()||'Test case'; // REST results carry the suite name and [TC001] in front
     const t=await client.query("insert into work_items(project_id,session_id,run_id,test_result_id,external_case_id,work_type,title,description,priority,assigned_to,created_by,updated_by,metadata,origin,team_id,assigned_role,failure_count,first_failed_run_id,last_failed_run_id,assigned_by_system) values($1,$2,$3,$4,$5,'INVESTIGATION',$6,$7,$8,$9,$10,$10,$11::jsonb,'FAILED_TEST',$12,$13,1,$3,$3,$14) returning id",[projectId,sessionId,run.rows[0].id,r.id,r.external_case_id,(r.external_case_id+' failed · '+caseTitle).slice(0,500),r.error_message?String(r.error_message).slice(0,3000)+(r.fix?'\n\nHow to fix: '+String(r.fix).slice(0,900):''):null,priority(r.priority),who,executedBy||null,JSON.stringify({source:'project_workflow',testCategory:r.test_category||null,executionRunId:run.rows[0].id,aiReason:'UNANALYSED'}),pick.teamId,pick.role,Boolean(who)]);
     await client.query("insert into task_test_case_links(project_id,work_item_id,session_id,external_case_id,created_by) values($1,$2,$3,$4,$5) on conflict do nothing",[projectId,t.rows[0].id,sessionId,r.external_case_id,executedBy||null]);
     await client.query("insert into work_item_history(work_item_id,event_type,new_status,performed_by,comment) values($1,'WORKFLOW_FAILED_TEST','PENDING',$2,$3)",[t.rows[0].id,executedBy||null,'Created automatically: failed in Run #'+runNo+'. '+(who?'Assigned by the system to '+(pick.teamName?pick.teamName+' · ':'')+(ROLE_LABELS[pick.role]||pick.role)+'.':'Not assigned: '+pick.note)+(who&&pick.note?' '+pick.note:'')]);

@@ -75,7 +75,8 @@
     skip.style.strokeDasharray = lenN + ' ' + C; skip.style.strokeDashoffset = String(-(lenP + lenF));
     p.querySelector('.n').textContent = notRun; p.querySelector('.notrun').hidden = !notRun;
     p.querySelector('.count').textContent = done + '/' + total;
-    p.querySelector('.pct').textContent = Math.round(done / total * 100) + '%';
+    // Progress, not the pass rate: when the run is finished it says "Done" so nobody reads 100% as all passed.
+    p.querySelector('.pct').textContent = finished ? 'Done' : Math.round(done / total * 100) + '%';
     p.querySelector('.p').textContent = passed;
     p.querySelector('.f').textContent = failed;
     p.querySelector('.r').textContent = Math.max(0, total - done);
@@ -106,7 +107,9 @@
   let wasRunning = false, finishedByPage = false;
   const finish = (s) => {
     const total = Number(s.total ?? (Array.isArray(s.tests) ? s.tests.length : 0)), failed = Number(s.failed || 0);
-    show({ total, completed: total, passed: Number(s.passed || 0), failed, finished: true, title: failed ? 'Completed with failures' : 'Completed', note: 'Results and the AI report are ready below.' });
+    // Could not run (e.g. the browser was busy): not passed, not failed.
+    const notRun = Number(s.skipped || 0) || (Array.isArray(s.tests) ? s.tests.filter((t) => t && t.state === 'skipped').length : 0);
+    show({ total, completed: total, passed: Number(s.passed || 0), failed, notRun, finished: true, title: failed ? 'Completed with failures' : notRun ? 'Completed · ' + notRun + ' could not run' : 'Completed', note: 'Results and the AI report are ready below.' });
   };
   // The final ring uses the same final result as the Execution & analytics panel (the run just started), so a
   // re-run in the same session can never show the previous run's numbers or an empty 0 / 0.
