@@ -189,6 +189,14 @@
     status.className = bad ? 'status bad' : 'status ok';
   }
 
+  // One result row, same as the website testing page: "TC001 — title", Duration, PASS / FAIL.
+  function resultRow(test) {
+    const raw = String(test.title || '');
+    const id = test.testCaseId || (raw.match(/\[(TC[^\]]*)\]/) || [])[1] || '';
+    const name = raw.replace(/^.*?\[TC[^\]]*\]\s*/, '');
+    return `<div class="result"><div class="result-title">${esc(id ? id + ' — ' + name : name)}${test.durationMs != null ? `<div class="expected">Duration: ${esc(test.durationMs)} ms</div>` : ''}${test.err?.message ? `<div class="expected">${esc(String(test.err.message).split(/\s\((?:webpack|https?):\/\/|\n\s+at\s/)[0].slice(0, 260))}</div>` : ''}${!test.pass && id ? `<div class="result-actions"><button type="button" class="btn small" data-retest="${esc(id)}">Re-test This Test</button></div>` : ''}</div><span class="badge ${test.pass ? 'pass' : test.state === 'skipped' ? 'skip' : 'fail'}">${test.pass ? 'PASS' : test.state === 'skipped' ? 'COULD NOT RUN' : 'FAIL'}</span></div>`;
+  }
+
   function renderProgress(progress) {
     const total = Number(progress?.total || 0);
     const completed = Number(progress?.completed || 0);
@@ -198,13 +206,12 @@
     if ($('mPassed')) $('mPassed').textContent = passed;
     if ($('mFailed')) $('mFailed').textContent = failed;
     if ($('mRate')) $('mRate').textContent = completed ? `${Math.round((passed * 100) / completed)}%` : '—';
-    if ($('runState')) $('runState').textContent = progress?.status === 'DONE' ? 'Complete' : `Running ${completed}/${total}`;
+    if ($('runState')) $('runState').textContent = progress?.status === 'DONE' ? 'Completed' : `Running ${completed}/${total}`;
+    if (progress?.status !== 'DONE') window.TNRunPopup?.show({ title: 'Running tests', total, completed, passed, failed, finished: false });
 
-    const rows = Array.isArray(progress?.tests) ? progress.tests.map((test) =>
-      `<div class="result"><span>${esc(test.testCaseId || '')} · ${esc(test.title || '')}${test.durationMs != null ? `<div class="sub">${esc(test.durationMs)} ms</div>` : ''}${test.err?.message ? `<div class="sub">${esc(test.err.message)}</div>` : ''}</span><span class="${test.pass ? 'pass' : 'fail'}">${test.pass ? 'PASS' : 'FAIL'}</span></div>`
-    ).join('') : '';
+    const rows = Array.isArray(progress?.tests) ? progress.tests.map(resultRow).join('') : '';
     const remaining = Math.max(0, total - completed);
-    if ($('results')) $('results').innerHTML = rows + (remaining ? `<div class="sub" style="padding:9px 0">${remaining} REST test${remaining === 1 ? '' : 's'} remaining…</div>` : '');
+    if ($('results')) $('results').innerHTML = rows + (remaining ? `<div class="sub" style="padding:9px 0">${remaining} test${remaining === 1 ? '' : 's'} remaining…</div>` : '');
   }
 
   async function openStream(sessionId) {
@@ -258,9 +265,7 @@
     if ($('mPassed')) $('mPassed').textContent = passed;
     if ($('mFailed')) $('mFailed').textContent = failed;
     if ($('mRate')) $('mRate').textContent = total ? `${Math.round((passed * 100) / total)}%` : '—';
-    if ($('results')) $('results').innerHTML = (summary?.tests || []).map((test) =>
-      `<div class="result"><span>${esc(test.testCaseId || '')} · ${esc(test.title || '')}${test.durationMs != null ? `<div class="sub">Duration: ${esc(test.durationMs)} ms</div>` : ''}${test.err?.message ? `<div class="sub">${esc(test.err.message)}</div>` : ''}</span><span class="${test.pass ? 'pass' : 'fail'}">${test.pass ? 'PASS' : 'FAIL'}</span></div>`
-    ).join('') || '<div class="sub">No test results.</div>';
+    if ($('results')) $('results').innerHTML = (summary?.tests || []).map(resultRow).join('') || '<div class="empty">No automation results returned.</div>';
   }
 
   function installRunHandler() {
@@ -276,12 +281,14 @@
       if ($('analyze')) $('analyze').disabled = true;
       if ($('report')) $('report').classList.add('hidden');
       try {
-        if (!activeSessionId) throw new Error('Generate REST test cases before execution.');
+        if (!activeSessionId) throw new Error('Generate test cases first (step 1).');
         const allCases = reviewedCases();
         const approved = approvedIds(allCases);
-        if (!approved.length) throw new Error('Select at least one REST test.');
+        if (!approved.length) throw new Error('Select at least one test case.');
 
-        setStatus('Starting isolated REST execution…');
+        setStatus('');
+        // Same as the website testing page: the button says what runs, then offers Re-test Approved Tests.
+        runButton.textContent = runButton.dataset.retestId ? 'Re-testing ' + runButton.dataset.retestId + '…' : 'Starting tests…';
         if ($('runState')) $('runState').textContent = 'Starting';
         if ($('results')) $('results').innerHTML = '<div class="sub">Results appear here one by one.</div>';
 
@@ -296,25 +303,29 @@
             apiAuth: runtimeAuth(),
           }),
         });
-        setStatus(`Running ${started.total} test${started.total === 1 ? '' : 's'}…`);
+        setStatus('');
         await consumeStream(reader);
         reader = null;
 
         const result = await apiJson(`/api/test-runs/result/${encodeURIComponent(activeSessionId)}`, { cache: 'no-store' });
         renderFinal(result.summary);
-        if ($('runState')) $('runState').textContent = 'Complete';
+        if ($('runState')) $('runState').textContent = 'Completed';
+        { const s = result.summary || {}, failedN = Number(s.failed || 0), totalN = Number(s.total || 0); window.TNRunPopup?.show({ total: totalN, completed: totalN, passed: Number(s.passed || 0), failed: failedN, finished: true, title: failedN ? 'Completed with failures' : 'Completed', note: 'Results are ready below. Generate AI Analysis Report opens the report.' }); }
         if ($('analyze')) $('analyze').disabled = !(Number(result.summary?.failed || 0) > 0);
         if ($('report')) {
           $('report').href = result.reportUrl || `/api/reports/${encodeURIComponent(activeSessionId)}`;
           $('report').classList.remove('hidden');
         }
-        setStatus(`Finished: ${result.summary?.passed || 0} passed, ${result.summary?.failed || 0} failed.`);
+        setStatus('');
       } catch (err) {
         if (reader) { try { await reader.cancel(); } catch {} }
+        window.TNRunPopup?.hide();
         setStatus(err.message || 'REST execution failed.', true);
-        if ($('runState')) $('runState').textContent = 'Failed';
+        if ($('runState')) $('runState').textContent = 'Error';
       } finally {
         runButton.disabled = false;
+        delete runButton.dataset.retestId;
+        if (/^(Starting tests|Re-testing)/.test(runButton.textContent)) runButton.textContent = 'Re-test Approved Tests';
       }
     });
   }

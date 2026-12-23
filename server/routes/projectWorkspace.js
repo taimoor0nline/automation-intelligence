@@ -413,10 +413,11 @@ router.delete('/api/projects/:projectId/environments/:environmentId',requireAuth
 // Page scope of a story: its Known pages and linked pages (default), or only the environment's starting page.
 function pageScope(v){return String(v||'').toUpperCase()==='STARTING_PAGE_ONLY'?'STARTING_PAGE_ONLY':'ALL_DISCOVERED_PAGES';}
 // Story type: Functional (website tests) OR Code Intelligence checks (code scan only), not both.
-const STORY_TYPES=['FUNCTIONAL','SECURITY','CODE_SAST','CODE_SECRETS','CODE_SCA','CODE_AI_REVIEW','CODE_QUALITY'];
+const STORY_TYPES=['FUNCTIONAL','SECURITY','API','CODE_SAST','CODE_SECRETS','CODE_SCA','CODE_AI_REVIEW','CODE_QUALITY'];
 function storyTypes(v){const list=(Array.isArray(v)?v:String(v||'').split(',')).map(x=>String(x).trim().toUpperCase()).filter(x=>STORY_TYPES.includes(x));
  if(list.includes('FUNCTIONAL')&&list.some(x=>x.startsWith('CODE_')))throw fail(400,'A story is either Functional or Code Intelligence, not both.');
  if(list.includes('SECURITY')&&list.length>1)throw fail(400,'A Security story has only the Security type.');
+ if(list.includes('API')&&list.length>1)throw fail(400,'An API testing story has only the API testing type.');
  return list.length?[...new Set(list)]:['FUNCTIONAL'];}
 // Security story (sir 3.1 / 7): the library scenarios to run and the pages / APIs to check. Other stories have none.
 async function securityStoryFields(projectId,types,scenarios,targets,role=null){
@@ -429,6 +430,18 @@ async function securityStoryFields(projectId,types,scenarios,targets,role=null){
  const needsRole=ids.some(x=>/^AUTHZ-|^BIZ-|^AUTH-00[3-6]$|^(MASS-001|SESS-001|TOKEN-001|SESS-002|SESS-003)$/.test(x)),usesRole=needsRole||ids.some(x=>['API-001','XSS-001','CSRF-001','METHOD-001','UPLOAD-001','VALID-001','PAGE-001','PARAM-001','SCHEMA-001','XSS-002','XSS-003','CSRF-002'].includes(x)),who=usesRole?(s(role,60)||null):null;
  if(needsRole&&!who)throw fail(400,'Choose the role to log in as (needed for access-control, business logic, mass assignment and logout tests).');
  return {scenarios:ids,targets:list,role:who};
+}
+// API testing story: the project API and its endpoints to test (Project → APIs). Both optional: an empty choice
+// lets the API testing page pick from the story text. Endpoints are kept by key ("GET /api/orders"), so a Swagger
+// import again keeps them; only endpoints of that API that are switched on are kept.
+const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+async function apiStoryFields(projectId,types,targetId,operationKeys){
+ if(!types.includes('API'))return {target:null,operations:[]};
+ const tid=s(targetId,60);if(!tid)return {target:null,operations:[]};
+ if(!UUID_RE.test(tid)||!(await db.query('select 1 from api_targets where id=$1 and project_id=$2',[tid,projectId])).rowCount)throw fail(400,'Choose an API of this project (Project → APIs).');
+ const keys=[...new Set((Array.isArray(operationKeys)?operationKeys:[]).map(x=>s(x,600)).filter(Boolean))].slice(0,100);
+ const ok=keys.length?(await db.query('select operation_key from api_operations where api_target_id=$1 and enabled=true and operation_key=any($2::text[])',[tid,keys])).rows.map(r=>r.operation_key):[];
+ return {target:tid,operations:keys.filter(x=>ok.includes(x))};
 }
 // Code branch of a story with any Code Intelligence check (empty = the project's default branch).
 function codeBranch(v,types){if(!types.some(t=>t.startsWith('CODE_')))return null;const b=s(v,250);if(!b)return null;if(!/^[\w.\-\/]+$/.test(b)||b.includes('..'))throw fail(400,'Code branch name is not valid.');return b;}
@@ -457,6 +470,8 @@ router.post('/api/projects/:projectId/stories',requireAuth,async(req,res)=>{
  const result=await db.query('insert into project_stories(project_id,environment_id,reference_no,title,story,acceptance_criteria,page_paths,priority,created_by,updated_by,story_points,page_scope,story_types,code_branch,code_target_type,code_target,code_repository_id) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11,$12,$13,$14,$15,$16) returning *',
  [req.params.projectId,eid,'ST-'+require('crypto').randomUUID().slice(0,8).toUpperCase(),title,story,s(req.body?.acceptanceCriteria,8000)||null,s(req.body?.pagePaths,1500)||null,s(req.body?.priority,20)||'MEDIUM',req.user.sub,points,scope,types,branch,target.type,target.value,repoId]);
  const sec=await securityStoryFields(req.params.projectId,types,req.body?.securityScenarios,req.body?.securityTargets,req.body?.securityRole);
+ const apiPick=await apiStoryFields(req.params.projectId,types,req.body?.apiTargetId,req.body?.apiOperationKeys);
+ if(apiPick.target){await db.query('update project_stories set api_target_id=$1,api_operation_keys=$2::text[] where id=$3',[apiPick.target,apiPick.operations,result.rows[0].id]);Object.assign(result.rows[0],{api_target_id:apiPick.target,api_operation_keys:apiPick.operations});}
  if(types.includes('SECURITY')){await db.query('update project_stories set security_scenarios=$1::text[],security_targets=$2::text[],security_role=$4 where id=$3',[sec.scenarios,sec.targets,result.rows[0].id,sec.role]);Object.assign(result.rows[0],{security_scenarios:sec.scenarios,security_targets:sec.targets,security_role:sec.role});}
  await db.query('insert into project_audit_events(project_id,story_id,actor_id,event_type,metadata) values($1,$2,$3,$4,$5::jsonb)',[req.params.projectId,result.rows[0].id,req.user.sub,'STORY_CREATED',JSON.stringify({referenceNo:result.rows[0].reference_no})]);
  res.status(201).json({ok:true,story:result.rows[0]});
@@ -574,7 +589,11 @@ router.patch('/api/projects/:projectId/stories/:storyId',requireAuth,async(req,r
  const sec=await securityStoryFields(req.params.projectId,types,'securityScenarios' in b?b.securityScenarios:old.security_scenarios,'securityTargets' in b?b.securityTargets:old.security_targets,'securityRole' in b?b.securityRole:old.security_role);
  await client.query('update project_stories set security_scenarios=$1::text[],security_targets=$2::text[],security_role=$4 where id=$3',[sec.scenarios,sec.targets,req.params.storyId,sec.role]);
  if(updated.rows[0])Object.assign(updated.rows[0],{security_scenarios:sec.scenarios,security_targets:sec.targets,security_role:sec.role});
- await client.query("insert into project_audit_events(project_id,story_id,actor_id,event_type,metadata) values($1,$2,$3,'STORY_UPDATED',$4::jsonb)",[req.params.projectId,req.params.storyId,req.user.sub,JSON.stringify({previousUpdatedAt:old.updated_at,newUpdatedAt:updated.rows[0].updated_at,fields:['title','story','acceptance_criteria','page_paths','priority','story_types','code_branch','code_target_type','code_target','code_repository_id'].filter(k=>String(old[k]??'')!==String(updated.rows[0][k]??''))})]);
+ // API testing story: its API and endpoints (cleared when the story is no longer an API testing story).
+ const apiPick=await apiStoryFields(req.params.projectId,types,'apiTargetId' in b?b.apiTargetId:old.api_target_id,'apiOperationKeys' in b?b.apiOperationKeys:old.api_operation_keys);
+ await client.query('update project_stories set api_target_id=$1,api_operation_keys=$2::text[] where id=$3',[apiPick.target,apiPick.operations,req.params.storyId]);
+ if(updated.rows[0])Object.assign(updated.rows[0],{api_target_id:apiPick.target,api_operation_keys:apiPick.operations});
+ await client.query("insert into project_audit_events(project_id,story_id,actor_id,event_type,metadata) values($1,$2,$3,'STORY_UPDATED',$4::jsonb)",[req.params.projectId,req.params.storyId,req.user.sub,JSON.stringify({previousUpdatedAt:old.updated_at,newUpdatedAt:updated.rows[0].updated_at,fields:['title','story','acceptance_criteria','page_paths','priority','story_types','code_branch','code_target_type','code_target','code_repository_id','api_target_id','api_operation_keys'].filter(k=>String(old[k]??'')!==String(updated.rows[0][k]??''))})]);
  return updated.rows[0];
  });
  res.json({ok:true,story:updated});
@@ -909,6 +928,8 @@ router.get('/api/projects/:projectId/existing-tests',requireAuth,requireRole('QA
  const storyId=id(req.query.storyId)?req.query.storyId:null;
  // ?sessionId=…: only that testing session (▶ on a failed-test task re-runs its saved case).
  const onlySession=s(req.query.sessionId,120)||null;
+ // ?target=REST: only API test cases (API testing page); ?target=WEB: only website test cases. No target: both.
+ const target=['REST','WEB'].includes(String(req.query.target||'').toUpperCase())?String(req.query.target).toUpperCase():null;
  const rows=(onlySession
   ?await db.query('select s.id session_id,s.updated_at,s.environment,ps.reference_no story_ref,ps.title story_title from test_sessions s left join project_stories ps on ps.id=s.project_story_id where s.project_id=$1 and s.id=$2',[req.params.projectId,onlySession])
   :storyId
@@ -919,11 +940,15 @@ router.get('/api/projects/:projectId/existing-tests',requireAuth,requireRole('QA
  // result is listed once (newest session), even if the AI worded its title differently. Cases that cannot run are left out.
  const norm=v=>String(v??'').trim().toLowerCase().replace(/\s+/g,' ');
  const signature=tc=>JSON.stringify([(tc.steps||[]).map(st=>typeof st==='string'?norm(st):[norm(st.action),norm(st.target),norm(st.value)]),
-  (tc.expectedResults||[]).map(norm),Object.entries(tc.testData||{}).map(([k,v])=>[norm(k),norm(typeof v==='string'?v:JSON.stringify(v))]).sort()]);
+  (tc.expectedResults||[]).map(norm),Object.entries(tc.testData||{}).map(([k,v])=>[norm(k),norm(typeof v==='string'?v:JSON.stringify(v))]).sort(),
+  // API test cases have no steps: their request and checks tell them apart.
+  tc.apiRequest?JSON.stringify(tc.apiRequest):null,tc.apiAssertions?JSON.stringify(tc.apiAssertions):null]);
  const seen=new Set(),cases=[];
  for(const row of rows){
   const session=await projectSession(row.session_id,req.params.projectId);
   if(!session||String(session.projectId)!==String(req.params.projectId)||!session.readinessValidated||!['AWAITING_APPROVAL','DONE'].includes(session.state))continue;
+  const rest=String(session.targetType||'WEB').toUpperCase()==='REST';
+  if((target==='REST'&&!rest)||(target==='WEB'&&rest))continue;
   for(const tc of session.testCases||[]){
    if(tc.automationReadiness?.status!=='READY'||tc.approved===false)continue;
    if(tc.canonicalIr&&!gateCheck(session,tc).ok)continue;
@@ -933,7 +958,8 @@ router.get('/api/projects/:projectId/existing-tests',requireAuth,requireRole('QA
     // Full text for the Edit popup.
     stepList:(Array.isArray(tc.steps)?tc.steps:[]).map(st=>typeof st==='string'?{action:st,target:'',value:null}:{action:st?.action||'',target:st?.target||'',value:st?.value??null}),
     expectedList:Array.isArray(tc.expectedResults)?tc.expectedResults:[],preconditions:Array.isArray(tc.preconditions)?tc.preconditions:[],expected:(Array.isArray(tc.expectedResults)?tc.expectedResults:[]).slice(0,2).join(' · '),
-    savedAt:row.updated_at,environment:session.environment||row.environment||null,story:row.story_ref?(row.story_ref+' · '+(row.story_title||'')):null});
+    savedAt:row.updated_at,environment:session.environment||row.environment||null,story:row.story_ref?(row.story_ref+' · '+(row.story_title||'')):null,
+    ...(rest?{targetType:'REST',apiRequest:tc.apiRequest||null,apiAssertions:tc.apiAssertions||[]}:{})});
   }
  }
  const envs=(await db.query('select id,name,base_url,is_default from project_environments where project_id=$1 and is_active=true order by is_default desc,name',[req.params.projectId])).rows;
@@ -984,10 +1010,17 @@ router.post('/api/projects/:projectId/sessions/:sessionId/environment',requireAu
  const session=await projectSession(s(req.params.sessionId,120),req.params.projectId);
  if(!session)throw fail(404,'This testing session can no longer be restored.');
  if(session.state==='RUNNING')throw fail(409,'A test is already running in this session.');
- session.targetUrl=env.rows[0].base_url;session.environment=env.rows[0].name;
+ // API test session: the API's address in that environment (API page → Address per environment), not the website address.
+ let targetUrl=env.rows[0].base_url;
+ if(String(session.targetType||'').toUpperCase()==='REST'){
+  const target=(await db.query('select * from api_targets where id=$1 and project_id=$2',[session.apiTargetId||null,req.params.projectId])).rows[0];
+  if(!target)throw fail(409,'The API of this testing session no longer exists. Generate the test cases again.');
+  targetUrl=(await require('../services/restEnvironmentAddress').resolveApiAddress(target,req.body.environmentId)).baseUrl;
+ }
+ session.targetUrl=targetUrl;session.environment=env.rows[0].name;
  await persistence.persistSession(req.params.sessionId,session,{projectId:req.params.projectId,repositoryId:session.repositoryId||null,userId:req.user.sub});
- await db.query('update test_sessions set environment=$1,target_url=$4 where id=$2 and project_id=$3',[env.rows[0].name,req.params.sessionId,req.params.projectId,env.rows[0].base_url]);
- res.json({ok:true,environment:env.rows[0].name,targetUrl:env.rows[0].base_url});
+ await db.query('update test_sessions set environment=$1,target_url=$4 where id=$2 and project_id=$3',[env.rows[0].name,req.params.sessionId,req.params.projectId,targetUrl]);
+ res.json({ok:true,environment:env.rows[0].name,targetUrl});
  }catch(e){respond(res,e);}
 });
 
@@ -1266,7 +1299,7 @@ router.put('/api/projects/:projectId/assignment-rules',requireAuth,async(req,res
 router.get('/api/projects/:projectId/test-inventory',requireAuth,async(req,res)=>{try{
  await access(req,req.params.projectId);
  const [cases,runs,stories]=await Promise.all([
- db.query(`select tc.session_id,tc.external_case_id,tc.title,tc.priority,tc.source,tc.test_category,tc.type,tc.created_at,tc.updated_at,cu.display_name as created_by_name,uu.display_name as updated_by_name,sts.story_id,ps.reference_no as story_reference from test_cases tc join test_sessions ts on ts.id=tc.session_id left join users cu on cu.id=tc.created_by left join users uu on uu.id=tc.updated_by left join story_test_sessions sts on sts.session_id=ts.id left join project_stories ps on ps.id=sts.story_id where ts.project_id=$1 order by tc.created_at desc limit 1000`,[req.params.projectId]),
+ db.query(`select tc.session_id,tc.external_case_id,tc.title,tc.priority,tc.source,tc.test_category,tc.type,ts.target_type,tc.created_at,tc.updated_at,cu.display_name as created_by_name,uu.display_name as updated_by_name,sts.story_id,ps.reference_no as story_reference from test_cases tc join test_sessions ts on ts.id=tc.session_id left join users cu on cu.id=tc.created_by left join users uu on uu.id=tc.updated_by left join story_test_sessions sts on sts.session_id=ts.id left join project_stories ps on ps.id=sts.story_id where ts.project_id=$1 order by tc.created_at desc limit 1000`,[req.params.projectId]),
  db.query('select id,session_id,run_number,total,passed,failed,executed_by,completed_at from test_runs where project_id=$1 order by completed_at desc limit 500',[req.params.projectId]),
  db.query(`select ps.id,ps.reference_no,ps.title,count(distinct sts.session_id)::int as generation_count,count(distinct tc.id)::int as case_count,count(distinct tr.id)::int as execution_count from project_stories ps left join story_test_sessions sts on sts.story_id=ps.id left join test_cases tc on tc.session_id=sts.session_id left join test_runs tr on tr.session_id=sts.session_id where ps.project_id=$1 group by ps.id order by ps.created_at desc`,[req.params.projectId])
  ]);

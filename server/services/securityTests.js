@@ -1104,7 +1104,9 @@ async function runAuthzForTestCase({ sc, ref, env, controls, projectId, out, exe
     const bad = x.verdict === 'VULNERABLE';
     return { ...x, severity: bad ? 'HIGH' : null, cwe: bad ? sc.cwe : null, owasp: bad ? sc.owasp : null };
   });
-  if (!exec?.ok || !t) return out(false, 'The access-control test could not run: ' + clean(exec?.error || 'no result from the browser', 300), results, { environment: env.name, runId: exec?.runId || null });
+  // The browser was busy with another run: this test never ran, so it is "Could not run" (no pass, no fail, no task).
+  if (exec?.busy) return out(false, 'Could not run: the browser was busy with another run. Run this test again when it finishes.', [], { busy: true, environment: env.name, runId: null });
+  if (!exec?.ok || !t) return out(false, 'The ' + sc.id + ' test could not run: ' + clean(exec?.error || 'no result from the browser', 300), results, { environment: env.name, runId: exec?.runId || null });
   if (!results.length) return out(false, clean(t.err?.message || 'The browser test stopped before checking any address.', 400), [], { environment: env.name, runId: exec.runId });
   const vulnerable = results.filter((x) => x.verdict === 'VULNERABLE');
   // A page that was never reached (XSS-001 without a login) must not count as a pass: it shows as setup needed.

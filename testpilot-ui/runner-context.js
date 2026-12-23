@@ -123,7 +123,7 @@
   // Story type + Code branch of the selected story, and its Code Intelligence checks above the review list.
   // The checks only run once a scanning engine is connected; until then they are listed as waiting.
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const STORY_TYPE_LABELS={FUNCTIONAL:'Functional',SECURITY:'Security testing',CODE_SAST:'SAST',CODE_SECRETS:'Secrets',CODE_SCA:'SCA',CODE_AI_REVIEW:'AI code review',CODE_QUALITY:'Code quality'};
+  const STORY_TYPE_LABELS={FUNCTIONAL:'Functional',SECURITY:'Security testing',API:'API testing',CODE_SAST:'SAST',CODE_SECRETS:'Secrets',CODE_SCA:'SCA',CODE_AI_REVIEW:'AI code review',CODE_QUALITY:'Code quality'};
   const CODE_CHECK_HINTS={CODE_SAST:'unsafe code',CODE_SECRETS:'passwords/keys in code',CODE_SCA:'old/vulnerable packages',CODE_AI_REVIEW:'explain + suggest fixes',CODE_QUALITY:'messy/risky code'};
   // "Pull request #45", "Branch main", "Commit a1b2c3d" (empty = project default branch). Same wording as the story form.
   function targetText(x){const t=x.code_target_type||'BRANCH',v=x.code_target||x.code_branch||'';if(!v)return 'Project default branch';return t==='PULL_REQUEST'?'Pull request #'+v:t==='COMMIT'?'Commit '+v.slice(0,7):'Branch '+v;}
@@ -133,13 +133,18 @@
     const code=types.filter(t=>String(t).startsWith('CODE_'));
     if(box){
       box.hidden=!story;
-      box.innerHTML=story?'<div><span>Story type</span><b>'+esc([types.includes('FUNCTIONAL')?'Functional':'',types.includes('SECURITY')?'Security testing':'',code.length?'Code: '+code.map(t=>STORY_TYPE_LABELS[t]||t).join(' · '):''].filter(Boolean).join(' + '))+'</b></div>'
+      box.innerHTML=story?'<div><span>Story type</span><b>'+esc([types.includes('FUNCTIONAL')?'Functional':'',types.includes('SECURITY')?'Security testing':'',types.includes('API')?'API testing':'',code.length?'Code: '+code.map(t=>STORY_TYPE_LABELS[t]||t).join(' · '):''].filter(Boolean).join(' + '))+'</b></div>'
         +(code.length?'<div><span>Scan by</span><b>'+esc(targetText(story))+'</b></div>':''):'';
     }
     let block=$('codeChecksBlock');
     const cases=$('cases');
     if(!block&&cases){block=document.createElement('div');block.id='codeChecksBlock';block.className='code-checks-block';cases.before(block);}
     if(!block)return;
+    // API testing story: its tests are made on the REST API testing page, not here.
+    // A fresh start with an API story goes straight to the REST API page; otherwise the website Generate is switched off for it.
+    const gen=$('generateBtn');if(gen){if(types.includes('API')){gen.disabled=true;gen.title='API testing stories are tested on the API testing page.';gen.dataset.apiLock='1';}else if(gen.dataset.apiLock){gen.disabled=false;gen.title='';delete gen.dataset.apiLock;}}
+    if(types.includes('API')&&new URLSearchParams(location.search).get('mode')==='new'){location.replace('/rest.html?projectId='+encodeURIComponent(story.project_id||'')+'&storyId='+encodeURIComponent(story.id));return;}
+    if(types.includes('API')){window.testnexusSecurityStory=null;block.hidden=false;block.innerHTML='<div class="code-checks-head"><b>API testing story</b></div><div class="code-checks-note">This story is tested on the API testing page. <a href="/rest.html?projectId='+encodeURIComponent(story.project_id||'')+'&storyId='+encodeURIComponent(story.id)+'">Open API testing for this story</a></div>';return;}
     // Security story: its security tests are listed here; Generate adds them as test cases (manual-cases.js).
     const sec=types.includes('SECURITY')?(story.security_scenarios||[]):[];
     window.testnexusSecurityStory=sec.length?{id:story.id,scenarios:sec,targets:story.security_targets||[],role:story.security_role||''}:null;

@@ -29,7 +29,7 @@
     const nav = document.createElement('nav');
     nav.id = 'testModeSwitch';
     nav.setAttribute('aria-label', 'Testing mode');
-    nav.innerHTML = `<a href="/" class="${rest ? '' : 'active'}" ${rest ? '' : 'aria-current="page"'}>Web UI</a><a href="/rest.html" class="${rest ? 'active' : ''}" ${rest ? 'aria-current="page"' : ''}>REST API</a>`;
+    nav.innerHTML = `<a href="/" class="${rest ? '' : 'active'}" ${rest ? '' : 'aria-current="page"'}>Web UI</a><a href="/rest.html" class="${rest ? 'active' : ''}" ${rest ? 'aria-current="page"' : ''}>API</a>`;
 
     const existingActions = header.querySelector('.platform-header-actions,.header-actions');
     if (existingActions) existingActions.insertBefore(nav, existingActions.firstChild);

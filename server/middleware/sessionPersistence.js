@@ -3,9 +3,14 @@ const db = require('../db');
 const canonicalArtifacts = require('../services/canonicalArtifactStore');
 const behaviorRuleStore = require('../services/behaviorRuleStore');
 const { getSession, hydrateSession, isHydrated, markHydrated } = require('../data/sessionStore');
+const { applyProjectWorkflow } = require('../services/projectWorkflowAutomation');
 
 function resolveSessionId(req) {
-  return String(req.body?.sessionId || req.params?.sessionId || req.query?.sessionId || '').trim();
+  const id = String(req.body?.sessionId || req.params?.sessionId || req.query?.sessionId || '').trim();
+  if (id) return id;
+  // REST API test sessions carry their id in the address (/api/rest/sessions/<id>/generate or /run), not in the body.
+  const m = /^\/api\/rest\/sessions\/([^/]+)\//.exec(String(req.path || ''));
+  return m ? decodeURIComponent(m[1]).trim() : '';
 }
 
 async function saveNormalizedRun(sessionId, session, userId) {
@@ -31,6 +36,8 @@ async function sessionPersistence(req, res, next) {
       const stored = await persistence.loadSession(sessionId);
       const session = stored ? hydrateSession(sessionId, stored) : getSession(sessionId);
       if (!stored) markHydrated(sessionId);
+      // REST runs stored before this point already had their chance at tasks: only new runs create them.
+      if (stored && session.targetType === 'REST' && session.workflowAppliedRun == null) session.workflowAppliedRun = session.lastResults?.runNumber || 0;
       try {
         const artifacts = await canonicalArtifacts.load(sessionId);
         canonicalArtifacts.applyLoadedArtifacts(session, artifacts);
@@ -73,6 +80,15 @@ async function sessionPersistence(req, res, next) {
         catch (err) { console.error('[session-persistence] behavior rule save skipped', err.message); }
       })
       .then(() => saveNormalizedRun(sessionId, session, requestUserId))
+      .then(async () => {
+        // A finished REST API run: failed API tests become developer tasks (and passed retests close them), like website runs.
+        // Once per run: the session is saved again on later requests, which must not count the same failure twice.
+        const runNumber = session.lastResults?.runNumber;
+        if (session.targetType !== 'REST' || !runNumber || session.workflowAppliedRun === runNumber) return;
+        session.workflowAppliedRun = runNumber;
+        try { await applyProjectWorkflow({ sessionId, projectId: session.projectId, runNumber, executedBy: requestUserId || session.createdBy || null }); }
+        catch (err) { console.error('[project-workflow] REST run tasks failed', err.message); }
+      })
       .catch((err) => console.error('[session-persistence] save failed', err));
   });
   next();

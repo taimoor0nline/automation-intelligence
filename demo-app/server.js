@@ -283,7 +283,7 @@ app.get("/api/token/admin/users", tokenAuth({ checkExpiry: true }), (req, res) =
  *   GET  /api/customers-safe?limit= at most 100 records; bad values get 400                  -> SECURE
  *   GET  /api/catalog?debug=true   debug switch adds internal fields                         -> VULNERABLE (parameter tampering)
  *   GET  /api/catalog-safe         ignores unknown switches                                  -> SECURE
- *   GET  /openapi.json             the API description used by the schema test (/api/me matches; /api/profile does not)
+ *   GET  /openapi.json             the API description (Swagger): imported in TestNexus → Project → APIs, and used by the schema test (/api/me matches; /api/profile does not)
  */
 app.post("/api/orders-create", (req, res) => {
   const b = req.body || {};
@@ -308,9 +308,15 @@ app.get("/api/catalog-safe", (req, res) => res.json(CATALOG));
 app.get("/openapi.json", (req, res) => res.json({
   openapi: "3.0.3", info: { title: "Demo API", version: "1.0" },
   paths: {
-    "/api/me": { get: { responses: { 200: { content: { "application/json": { schema: { $ref: "#/components/schemas/Me" } } } } } } },
-    "/api/profile": { get: { responses: { 200: { content: { "application/json": { schema: { $ref: "#/components/schemas/Profile" } } } } } } },
-    "/api/catalog-safe": { get: { responses: { 200: { content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/Product" } } } } } } } },
+    "/api/me": { get: { summary: "Signed-in user (needs login)", responses: { 200: { content: { "application/json": { schema: { $ref: "#/components/schemas/Me" } } } } } } },
+    "/api/profile": { get: { summary: "Signed-in user profile (needs login)", responses: { 200: { content: { "application/json": { schema: { $ref: "#/components/schemas/Profile" } } } } } } },
+    "/api/catalog-safe": { get: { summary: "List products", responses: { 200: { content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/Product" } } } } } } } },
+    // Functional API testing (Project → APIs → Import from Swagger). The three paths above stay as they are for the schema test.
+    "/api/login": { post: { summary: "Sign in", requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["username", "password"], properties: { username: { type: "string" }, password: { type: "string" } } }, example: { username: "admin", password: "admin123" } } } }, responses: { 200: { description: "Signed in" }, 401: { description: "Wrong user name or password" } } } },
+    "/api/products-safe": { get: { summary: "Products by category", parameters: [{ name: "category", in: "query", required: true, schema: { type: "string", enum: ["books", "audio", "home"] }, example: "books" }], responses: { 200: { description: "Products of the category (empty list for an unknown one)" } } } },
+    "/api/customers-safe": { get: { summary: "List customers (at most 100)", parameters: [{ name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100 }, example: 5 }], responses: { 200: { description: "Customers" }, 400: { description: "limit is not a whole number from 1 to 100" } } } },
+    "/portal/api/products": { get: { summary: "Portal: products by category", parameters: [{ name: "category", in: "query", schema: { type: "string", enum: ["seating", "desks", "storage", "lighting"] }, example: "seating" }], responses: { 200: { description: "Products (all of them when no category is given)" } } } },
+    "/portal/api/stock": { get: { summary: "Portal: stock by warehouse", parameters: [{ name: "warehouse", in: "query", required: true, schema: { type: "string" }, example: "Hamburg" }], responses: { 200: { description: "Stock of the warehouse (empty list for an unknown one)" } } } },
   },
   components: { schemas: {
     Me: { type: "object", required: ["username", "role"], additionalProperties: false, properties: { username: { type: "string" }, role: { type: "string", enum: ["Admin", "Customer"] } } },

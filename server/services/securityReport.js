@@ -58,7 +58,17 @@ async function regressionAndCode(projectId) {
   const byCategory = (await db.query(`select category, count(*)::int open from ci_findings where project_id = $1 and category <> 'ACCESSIBILITY' and status in ('OPEN','CONFIRMED','REOPENED') group by 1 order by 2 desc`, [projectId]).catch(() => ({ rows: [] }))).rows;
   const coverage = (await db.query(`select distinct on (s.repository_id, j.category) s.repo_full_name repo, s.scan_number, s.completed_at, j.category, j.status, j.findings_count, left(coalesce(j.error,''), 160) error
     from ci_scan_runs s join ci_scan_jobs j on j.scan_run_id = s.id where s.project_id = $1 and j.category <> 'ACCESSIBILITY' order by s.repository_id, j.category, s.created_at desc`, [projectId]).catch(() => ({ rows: [] }))).rows;
-  return { regression: regression.slice(0, 200), codeScans: { repos, byCategory, coverage } };
+  // Security checks only (no Code quality, no Accessibility): open findings by type and severity, for the Summary and Statistics.
+  const security = (await db.query(`select category, case when upper(coalesce(severity,'')) in ('CRITICAL','HIGH','MEDIUM') then upper(severity) else 'LOW' end severity, count(*)::int n
+    from ci_findings where project_id = $1 and category not in ('ACCESSIBILITY','QUALITY') and status in ('OPEN','CONFIRMED','REOPENED') group by 1, 2`, [projectId]).catch(() => ({ rows: [] }))).rows;
+  // The open security code findings themselves, for the Findings summary and details (no code snippet: it may hold a secret).
+  const list = (await db.query(`select f.category, f.rule_id, f.title, case when upper(f.severity) in ('CRITICAL','HIGH','MEDIUM') then upper(f.severity) else 'LOW' end severity,
+      f.cwe, f.cve, f.file_path, f.line, f.package_name, f.installed_version, f.fixed_version, left(coalesce(f.message,''), 300) message,
+      coalesce(s.repo_full_name, 'Repository') repo, s.scan_number, coalesce(s.completed_at, f.updated_at) at
+    from ci_findings f left join ci_scan_runs s on s.id = f.last_seen_scan_id
+    where f.project_id = $1 and f.category not in ('ACCESSIBILITY','QUALITY') and f.status in ('OPEN','CONFIRMED','REOPENED')
+    order by array_position(array['CRITICAL','HIGH','MEDIUM','LOW'], upper(f.severity)) nulls last, f.title, f.file_path, f.line limit 500`, [projectId]).catch(() => ({ rows: [] }))).rows;
+  return { regression: regression.slice(0, 200), codeScans: { repos, byCategory, coverage, security, list } };
 }
 
 async function report(projectId) {

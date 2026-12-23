@@ -3,72 +3,144 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TestNexus · REST API testing</title>
+<title>TestNexus · API testing</title>
 <style>
-:root{--bg:#f6f8fc;--border:#dfe6f1;--text:#152237;--muted:#56657d;--blue:#2563eb;--green:#15803d;--red:#b91c1c}
+/* Same look as the website testing page (runner): three columns, numbered steps, coloured result tiles. */
+:root{--bg:#f6f8fb;--border:#e2e8f0;--text:#0f172a;--muted:#334155;--blue:#3158ea;--blue2:#2346d5;--green:#15803d;--red:#b91c1c;--shadow:0 1px 2px rgba(16,20,28,.04),0 8px 24px rgba(16,20,28,.04)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,system-ui,"Segoe UI",Arial,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
 header{min-height:64px;background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 24px}
 .brand b{font-size:16px}.header-actions{display:flex;gap:8px}
-.wrap{max-width:1360px;margin:auto;padding:24px}
-h1{font-size:22px;margin:0 0 20px}h2{font-size:16px;margin:0}h3{font-size:14px;margin:0}
-.grid{display:grid;grid-template-columns:minmax(320px,400px) minmax(0,1fr);gap:20px;align-items:start}
-.panel{background:#fff;border:1px solid var(--border);border-radius:12px;padding:20px;box-shadow:0 1px 2px rgba(15,23,42,.05),0 4px 14px rgba(15,23,42,.05)}
-main .panel+.panel{margin-top:20px}
-.step{display:flex;align-items:center;gap:10px;margin-bottom:16px}.step .pill{margin-left:auto}
-.num{display:grid;place-items:center;flex:0 0 26px;height:26px;border-radius:50%;background:var(--blue);color:#fff;font-size:13px;font-weight:700}
-.section{border-top:1px solid #e8edf5;margin-top:18px;padding-top:18px}
-.sub{font-size:12.5px;color:var(--muted)}
-.field{margin-top:12px}.field label{display:block;font-size:12.5px;font-weight:600;margin-bottom:5px}
-.field input,.field select,.field textarea{width:100%;border:1px solid #c9d3e2;border-radius:8px;padding:9px 11px;background:#fff}
-.field textarea{min-height:110px;resize:vertical}.field .json-area{min-height:62px;font:12.5px Consolas,monospace}
-::placeholder{color:#7a879b;font-style:italic;opacity:1}
+.wrap{max-width:1500px;margin:0 auto;padding:22px}
+h1{font-size:20px;margin:0 0 16px}h2{font-size:16px;font-weight:600;margin:0;white-space:nowrap}h3{font-size:13.5px;margin:0}
+.layout{display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1.15fr) minmax(0,.85fr);gap:24px;align-items:start}
+.panel{background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:18px;min-width:0}
+.section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.section-head .sub{margin-top:2px}
+.tc-step{display:inline-grid;place-items:center;width:24px;height:24px;margin-right:9px;border-radius:50%;background:#0f1f5c;color:#fff;font-size:12px;font-weight:700;vertical-align:1px}
+.section{border-top:1px solid #eef1f6;margin-top:16px;padding-top:14px}
+.sub{font-size:12px;color:var(--muted);line-height:1.45}
+.field{margin-top:12px}.field label{display:block;font-size:12.5px;font-weight:600;color:#0f172a;margin-bottom:5px}
+.field input,.field select,.field textarea{width:100%;border:1px solid #cbd5e1;border-radius:9px;padding:9px 11px;background:#fff;min-height:38px}
+.field input:focus,.field select:focus,.field textarea:focus{outline:0;border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+.field textarea{min-height:150px;resize:vertical;line-height:1.55}.field .json-area{min-height:62px;font:12.5px Consolas,monospace}
+::placeholder{color:#64748b;font-style:italic;opacity:1}
 :is(input,select,textarea,button,summary,a):focus-visible{outline:3px solid #a9c2ff;outline-offset:1px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.two.method{grid-template-columns:110px 1fr}
-.btn{border:1px solid #c9d3e2;border-radius:8px;min-height:38px;padding:7px 15px;background:#fff;cursor:pointer;font-size:13px;font-weight:600;text-decoration:none;color:#334155;display:inline-flex;align-items:center}
-.btn:hover{background:#f5f8ff}.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}.btn.primary:hover{background:#1d4ed8}
-.btn.secondary{border-color:var(--blue);color:var(--blue)}.btn.active{background:#eef2ff;color:#1d4ed8}.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn{border:1px solid #94a3b8;border-radius:8px;min-height:38px;padding:7px 15px;background:#fff;cursor:pointer;font-size:13px;font-weight:600;text-decoration:none;color:#0f172a;display:inline-flex;align-items:center;justify-content:center}
+.btn:hover{background:#f5f8ff}.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}.btn.primary:hover{background:var(--blue2)}
+.btn.secondary{border-color:var(--blue);color:var(--blue)}.btn.secondary:hover{background:#eef2ff}.btn.active{background:#eef2ff;color:#1d4ed8}.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.block{width:100%;margin-top:16px;min-height:42px}
+.btn.small{min-height:30px;padding:4px 11px;font-size:12px}
 .link{border:0;background:none;padding:2px 4px;color:#1d4ed8;font-size:12.5px;font-weight:600;cursor:pointer}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 .status{font-size:13px;margin-top:10px;white-space:pre-wrap;color:var(--muted)}.status:empty{display:none}.status.bad{color:var(--red)}.status.ok{color:var(--green)}
 .mode-banner{padding:11px 14px;border-radius:8px;background:#eef2ff;color:#243c8f;font-size:13px;margin-bottom:16px}
-.saved{border:1px solid var(--border);border-radius:8px;padding:11px 13px;margin-top:12px;background:#f8fafc}.saved b{display:block;word-break:break-all}
+.story-from{margin-top:10px;padding:9px 12px;border:1px solid #c7d2fe;border-radius:10px;background:#eef2ff;font-size:12.5px;color:#0f172a}
+.saved{margin-top:6px;font-size:12.5px;color:#334155}.saved b{font-weight:500;word-break:break-all;font-size:12.5px}.saved b+span:not(:empty):before{content:' · '}
 .row{display:flex;align-items:center;gap:8px}.row h3{flex:1}
-.operations{max-height:300px;overflow:auto;border:1px solid var(--border);border-radius:8px;margin-top:10px}
-.op{display:grid;grid-template-columns:18px auto 1fr;gap:10px;padding:10px 12px;border-bottom:1px solid #e8edf5;align-items:start;cursor:pointer}.op:last-child{border-bottom:0}.op input{margin-top:4px}
-.method{font-size:11.5px;font-weight:700;color:#1d4ed8;background:#eaf0ff;border-radius:5px;padding:2px 7px;height:max-content}
+.operations{max-height:260px;overflow:auto;border:1px solid var(--border);border-radius:9px;margin-top:8px}
+.label-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.label-row label{margin-bottom:5px}.manage-link{font-size:12.5px;font-weight:600;color:#1d4ed8;text-decoration:none;white-space:nowrap}.manage-link:hover{text-decoration:underline}
+.op-edit{border:0;background:none;color:#1d4ed8;font-size:13px;cursor:pointer;padding:0 4px;line-height:1.4}.op-edit:hover{color:#1e3a8a}
+.op-editing{display:flex;gap:6px;align-items:center;margin-top:4px}.op-editing input{flex:1;min-width:0;height:30px;border:1px solid #94a3b8;border-radius:7px;padding:3px 8px;font:12.5px Inter,"Segoe UI",Arial}
+.op{display:grid;grid-template-columns:18px auto 1fr auto;gap:10px;padding:9px 12px;border-bottom:1px solid #eef1f6;align-items:start;cursor:pointer}.op:last-child{border-bottom:0}.op input{margin-top:4px}
+.method{font-size:11.5px;font-weight:700;color:#1e3a8a;background:#e0e7ff;border-radius:5px;padding:2px 7px;height:max-content}
 .two.method{font-size:inherit;font-weight:inherit;color:inherit;background:none;padding:0;height:auto}
-.path{font:13px Consolas,monospace;word-break:break-all}.op small{display:block;font:12.5px Inter,"Segoe UI",Arial;color:var(--muted)}
-details>summary{cursor:pointer;color:#1d4ed8;font-size:13px;font-weight:600}.fold{margin-top:14px}
-.pill{font-size:12px;background:#eef2ff;color:#243c8f;border-radius:99px;padding:3px 11px;font-weight:600}
-.empty{padding:22px;text-align:center;color:var(--muted);border:1px dashed #c9d3e2;border-radius:8px}
-.cases{display:grid;gap:12px;margin-top:16px}.case{border:1px solid var(--border);border-radius:8px;padding:14px}
-.case-head{display:flex;gap:10px;align-items:start}.case-head input{margin-top:4px}.case-title{font-weight:600;flex:1}
-.case-meta{font-size:12.5px;font-weight:400;color:var(--muted)}.api-line{font:13px Consolas,monospace;background:#f5f7fb;border-radius:6px;padding:8px 10px;margin-top:10px;word-break:break-all}
-.checks{margin:10px 0;padding-left:20px;font-size:13px}.case textarea{width:100%;min-height:220px;margin-top:8px;font:12.5px Consolas,monospace;border:1px solid #c9d3e2;border-radius:8px;padding:10px}
-.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}.metric{border:1px solid var(--border);border-radius:8px;padding:12px}.metric b{font-size:22px;line-height:1.2}.metric span{display:block;font-size:12.5px;color:var(--muted)}
-.result{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #e8edf5;padding:11px 0;font-size:13px;word-break:break-word}.pass{color:var(--green);font-weight:700}.fail{color:var(--red);font-weight:700}
+.path{font:13px Consolas,monospace;word-break:break-all}.op small{display:block;font:12px Inter,"Segoe UI",Arial;color:var(--muted)}
+details>summary{cursor:pointer;color:#1d4ed8;font-size:13px;font-weight:600}.fold{margin-top:12px}
+.pill{font-size:12px;background:#e0e7ff;color:#1e3a8a;border-radius:99px;padding:3px 11px;font-weight:600;white-space:nowrap}
+.empty{padding:40px 16px;text-align:center;color:#334155;font-size:13px;border:1px dashed #cbd5e1;border-radius:10px}
+.case-toolbar{display:flex;align-items:center;gap:14px;margin-top:10px;padding:6px 2px}.case-toolbar .sub{margin-left:auto}
+.cases{display:grid;gap:10px;margin-top:10px;max-height:640px;overflow:auto}
+.case{border:1px solid var(--border);border-left:3px solid #2563eb;border-radius:10px;padding:12px 14px;background:#fff}
+.case.positive{border-left-color:#16a34a}.case.negative{border-left-color:#dc2626}.case.boundary{border-left-color:#d97706}.case.functional{border-left-color:#2563eb}
+.case-head{display:flex;gap:10px;align-items:start}.case-head>input{margin-top:4px}.case-body{flex:1;min-width:0}.case-title{font-weight:700;font-size:13.5px;line-height:1.4}
+.case-meta{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:11.5px;color:#334155}
+.tag{padding:2px 7px;border-radius:5px;background:#eef1f6;color:#1e293b;font-weight:600}
+.tag.type-positive{background:#dcfce7;color:#15803d;font-weight:800}.tag.type-negative{background:#fee2e2;color:#b91c1c;font-weight:800}.tag.type-boundary{background:#fef3c7;color:#92400e;font-weight:800}.tag.type-functional{background:#dbeafe;color:#1d4ed8;font-weight:800}
+.tag.ready{background:#dcfce7;color:#15803d;font-weight:800}.tag.blocked{background:#ffedd5;color:#9a3412;font-weight:800}
+.case-actions{display:flex;gap:5px;align-items:start}
+.icon-btn{display:inline-grid;place-items:center;width:32px;height:32px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#334155;cursor:pointer}.icon-btn:hover{background:#eef2ff;color:#1d4ed8;border-color:#a5b4fc}.icon-btn.danger{color:#b91c1c}.icon-btn.danger:hover{background:#fef2f2;border-color:#fca5a5;color:#991b1b}
+.case-json{display:none}
+/* Test case card: same parts and colours as the website testing page */
+.case-no{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-right:8px;padding:0 5px;border-radius:6px;background:#eef2ff;color:#3158ea;font-size:11px;font-weight:700;vertical-align:1px}
+.case-page-context{display:flex;align-items:flex-start;gap:5px;flex-wrap:wrap;margin-top:5px;font-size:11px;color:#475569;min-width:0}.case-page-context strong{color:#334155;font-weight:800}.case-page-context code{font:11.5px Consolas,monospace;color:#1e3a8a;word-break:break-all}
+.tag.test-category{font-weight:800;background:#eef2ff;color:#3730a3}.tag.context-scenario{background:#fff7ed;color:#9a3412;font-weight:800}.tag.context-api{background:#ecfdf3;color:#067647;font-weight:800}
+.expected{font-size:12px;color:#334155;margin-top:7px;line-height:1.45}
+.readiness{margin-top:8px;padding:9px 10px;border-radius:8px;font-size:11px;line-height:1.45;border:1px solid var(--border)}.readiness.ready{background:#ecfdf5;border-color:#a7f3d0;color:#047857}.readiness.blocked{background:#fff7ed;border-color:#fed7aa;color:#9a3412}
+.readiness-code{display:block;margin-top:4px;font-weight:800;font-size:10px;letter-spacing:.25px}
+dialog.editor{width:min(760px,calc(100% - 36px));max-height:92vh;padding:20px;border:1px solid var(--border);border-radius:14px;box-shadow:0 30px 70px rgba(15,23,42,.2);color:var(--text)}
+dialog.editor::backdrop{background:rgba(15,23,42,.48)}
+dialog.editor .section-head{margin-bottom:4px}dialog.editor h2{font-size:17px}
+dialog.editor .field{margin-top:12px}.field input[readonly]{background:#f1f5f9;color:#334155;cursor:not-allowed}dialog.editor .json-area{min-height:70px}
+.ed-group{margin-top:16px;padding-top:12px;border-top:1px solid #eef1f6}.ed-group>h3{margin-bottom:2px}
+.check-row{display:grid;grid-template-columns:190px minmax(0,1fr) minmax(0,1fr) 32px;gap:8px;align-items:center;margin-top:8px}
+.check-row select,.check-row input{min-height:38px;border:1px solid #cbd5e1;border-radius:9px;padding:7px 10px;background:#fff;font-size:13px;min-width:0}
+.check-row input[hidden]{display:none}.check-row.one [data-f="1"]{grid-column:span 2}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+@media(max-width:640px){.check-row{grid-template-columns:1fr 1fr}}
+.case textarea{width:100%;min-height:220px;margin-top:8px;font:12.5px Consolas,monospace;border:1px solid #cbd5e1;border-radius:8px;padding:10px}
+.runbar{display:flex;align-items:center;gap:10px;margin:14px -18px -18px;padding:14px 18px;border-top:1px solid var(--border)}.runbar .btn{margin-left:auto}
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 14px}
+.metric{padding:12px 14px;background:#fff;border:1px solid var(--border);border-top:3px solid #94a3b8;border-radius:12px}
+.metric:nth-child(1){border-top-color:#3158ea}.metric:nth-child(2){border-top-color:#16a34a}.metric:nth-child(3){border-top-color:#dc2626}.metric:nth-child(4){border-top-color:#7c3aed}
+.metric b{display:block;font-size:24px;font-weight:700;line-height:1.1}.metric span{display:block;margin-top:4px;font-size:12.5px;font-weight:600;color:#0f172a}
+#results{max-height:460px;overflow:auto}
+.result{display:grid;grid-template-columns:1fr auto;gap:10px;border-top:1px solid #eef1f6;padding:10px 0;font-size:13px;word-break:break-word}.result-title{line-height:1.4}.result .expected{margin-top:3px;font-size:12px;color:#334155}
+.badge{font-size:10px;font-weight:800;padding:4px 8px;border-radius:999px;height:max-content;white-space:nowrap}.badge.pass{background:#dcfce7;color:var(--green)}.badge.fail{background:#fee2e2;color:var(--red)}.badge.skip{background:#fef3c7;color:#92400e}
+#report{background:linear-gradient(135deg,#2f5bff,#4f7cff);border:0;box-shadow:0 7px 18px rgba(47,91,255,.18)}#report:disabled{opacity:.62;cursor:wait}
+.result-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .analysis{border:1px solid #f3c9c9;border-radius:8px;padding:12px;margin-top:10px;font-size:13px}
 .hidden,#analyze:disabled{display:none!important}
-@media(max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:560px){.wrap{padding:16px}.metrics{grid-template-columns:1fr 1fr}}
+/* Column heading with a line under it, like the website testing page */
+.panel>.section-head{margin:-18px -18px 14px;padding:16px 18px 12px;border-bottom:1px solid #eef1f6}
+/* Breadcrumb in the strip under the top bar (same as the website testing page) */
+.testing-crumb{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font:500 13px Inter,system-ui,"Segoe UI",Arial,sans-serif;color:#334155}
+.testing-crumb a{color:#1d4ed8;text-decoration:none}.testing-crumb a:hover{text-decoration:underline}.testing-crumb [aria-current]{color:#0f172a}
+/* Story box (same as the website testing page) */
+.story-card{margin:0 0 6px;padding:12px 12px 12px 14px;background:linear-gradient(180deg,#f5f8ff,#eef3ff);border:1px solid #d6e0fb;border-left:4px solid #3158ea;border-radius:12px}
+.story-card>label{display:flex;align-items:center;gap:7px;margin-bottom:6px;font-size:13px;font-weight:600;color:#0f1f5c}
+.story-card>label:before{content:"";width:18px;height:18px;background:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%233158ea%27 stroke-width=%272%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z%27/%3E%3Cpath d=%27M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5%27/%3E%3C/svg%3E") no-repeat center/16px}
+.story-kind{display:grid;gap:4px;margin-top:8px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:9px;background:#fff;font-size:12.5px}
+.story-kind div{display:flex;gap:8px;align-items:baseline}.story-kind span{color:#334155;min-width:86px}
+.story-actions{display:flex;gap:8px;margin-top:10px}
+.story-actions a,.story-actions button{display:inline-flex;cursor:pointer;align-items:center;gap:6px;height:34px;padding:0 13px;border:1px solid #3158ea;border-radius:8px;background:#fff;color:#3158ea;font-size:13px;font-weight:600;text-decoration:none}
+.story-actions a:hover,.story-actions button:hover{background:#eef2ff;color:#2346d5}
+.tn-tip{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:6px;border-radius:50%;background:#e0e7ff;color:#1e3a8a;font-size:10px;font-weight:700;cursor:help;vertical-align:middle}
+.story-note{margin-top:8px;font-size:12px;color:#334155}
+/* Review filters */
+.filters{display:grid;grid-template-columns:minmax(0,1fr) 170px 140px auto;gap:8px;margin-bottom:4px}
+.filters input,.filters select{min-height:38px;border:1px solid #cbd5e1;border-radius:9px;padding:7px 10px;background:#fff;font-size:13px;min-width:0}
+@media(max-width:1400px){.filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:1250px){.layout{grid-template-columns:minmax(300px,360px) minmax(0,1fr)}.layout>.panel:last-child{grid-column:1/-1}}
+@media(max-width:860px){.layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.wrap{padding:16px}}
 </style>
 <link href="/forms-alignment.css" rel="stylesheet"></head>
 <body>
 <header>
-  <div class="brand"><b>TestNexus · REST API testing</b></div>
+  <div class="brand"><b>TestNexus · API testing</b></div>
   <div class="header-actions">
     <a class="btn" href="/">Web UI</a>
-    <span class="btn active">REST API</span>
+    <span class="btn active">API</span>
   </div>
 </header>
 <div class="wrap">
-  <h1>REST API testing</h1>
   <div id="modeBanner" class="mode-banner hidden"></div>
-  <div class="grid">
+  <div class="layout">
     <aside class="panel">
-      <div class="step"><span class="num" aria-hidden="true">1</span><h2>Choose the API</h2></div>
+      <div class="section-head"><div><h2><span class="tc-step">1</span>What to test</h2></div></div>
+      <div id="storyBlock" class="story-card hidden">
+        <label for="storyPick">Story</label>
+        <input id="storyPick" placeholder="Select story">
+        <div id="storyKind" class="story-kind hidden"><div><span>Story type</span><b>API testing</b></div></div>
+        <div id="storyActions" class="story-actions"><a id="editStory" class="hidden" href="#">&#9998; Edit story</a><button id="customStory" type="button">+ Custom story</button></div>
+      </div>
+      <div class="field"><label for="story">What the AI will use</label><textarea id="story" placeholder="e.g. Creating a customer needs an email. A duplicate email returns 409."></textarea></div>
+      <div class="field"><label for="aiModelTier">AI quality profile <span class="tn-tip" tabindex="0" title="Fast answers quickest. Balanced and Strong use more capable AI models and take longer." aria-label="Fast answers quickest. Balanced and Strong use more capable AI models and take longer.">i</span></label><select id="aiModelTier"><option value="fast">Fast</option><option value="balanced">Balanced</option><option value="strong">Strong</option></select></div>
+      <div class="section">
+        <h3>API and endpoints</h3>
       <div id="persistentContext" class="hidden">
         <!-- The shared top bar moves these two into its Project menu. -->
         <div class="field"><label for="project">Project</label><select id="project"><option value="">Select project</option></select></div>
@@ -76,7 +148,9 @@ details>summary{cursor:pointer;color:#1d4ed8;font-size:13px;font-weight:600}.fol
       </div>
       <div id="projectHint" class="empty hidden">Select a project at the top of the page first.</div>
       <div id="apiBlock" class="hidden">
-        <div id="savedField" class="field"><label for="target">API</label><select id="target"><option value="">+ New API</option></select></div>
+        <div id="savedField" class="field"><div class="label-row"><label for="target">API</label><a id="manageApis" class="manage-link hidden" href="#" target="_blank" rel="noopener">Add or change APIs →</a></div><select id="target"><option value="">+ New API</option></select></div>
+        <div id="apiEnvField" class="field hidden"><label for="apiEnv">Environment</label><select id="apiEnv"></select><div id="apiEnvHint" class="sub"></div></div>
+        <div id="noApi" class="empty hidden">No API in this project yet.<br><a id="noApiLink" href="#" target="_blank" rel="noopener">Add one in the project (APIs) →</a></div>
         <div id="savedInfo" class="saved hidden"><b id="savedUrl"></b><span id="savedMeta" class="sub"></span> <button id="refreshTarget" type="button" class="link">Refresh</button></div>
 
         <div id="newApi">
@@ -95,7 +169,7 @@ details>summary{cursor:pointer;color:#1d4ed8;font-size:13px;font-weight:600}.fol
           <div id="operations" class="operations"></div>
           <details id="addEndpoint" class="fold"><summary>Add endpoint</summary>
             <div class="two method"><div class="field"><label for="manualMethod">Method</label><select id="manualMethod"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select></div><div class="field"><label for="manualPath">Path</label><input id="manualPath" autocomplete="off" placeholder="e.g. /api/customers/{id}"></div></div>
-            <div class="field"><label for="manualSummary">Description</label><input id="manualSummary" name="endpoint-description" autocomplete="off" placeholder="e.g. Get one customer"></div>
+            <div class="field"><label for="manualSummary">Description</label><input id="manualSummary" name="tn-endpoint-description" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" placeholder="e.g. Get one customer"></div>
             <div class="field"><label for="manualQuery">Query parameters (JSON)</label><textarea id="manualQuery" class="json-area" spellcheck="false" placeholder='e.g. {"page":1}'></textarea></div>
             <details id="moreOptions" class="fold"><summary>Headers, path parameters and body</summary>
               <div class="field"><label for="manualHeaders">Headers (JSON)</label><textarea id="manualHeaders" class="json-area" spellcheck="false" placeholder='e.g. {"Accept":"application/json"}'></textarea><div class="sub">Do not put tokens or keys here. Use Login instead.</div></div>
@@ -107,36 +181,58 @@ details>summary{cursor:pointer;color:#1d4ed8;font-size:13px;font-weight:600}.fol
           <div id="manualStatus" class="status" role="status"></div>
         </div>
       </div>
+      </div>
+      <div id="runtimeSection" class="hidden"><div class="two"><div class="field hidden" id="runtimeUserField"><label for="runtimeUser">User name</label><input id="runtimeUser" autocomplete="off"></div><div class="field hidden" id="runtimeSecretField"><label id="runtimeSecretLabel" for="runtimeSecret">Secret</label><input id="runtimeSecret" type="password" autocomplete="new-password"></div></div><div class="sub">Used for this run only. It is not saved.</div></div>
+      <button id="generate" type="button" class="btn primary block">Generate AI Test Cases</button>
     </aside>
 
-    <main>
-      <section class="panel">
-        <div class="step"><span class="num" aria-hidden="true">2</span><h2>Create and review tests</h2><span id="caseCount" class="pill hidden"></span></div>
-        <div class="field"><label for="story">What must the API do?</label><textarea id="story" placeholder="e.g. Creating a customer needs an email. A duplicate email returns 409."></textarea></div>
-        <div id="runtimeSection" class="hidden"><div class="two"><div class="field hidden" id="runtimeUserField"><label for="runtimeUser">User name</label><input id="runtimeUser" autocomplete="off"></div><div class="field hidden" id="runtimeSecretField"><label id="runtimeSecretLabel" for="runtimeSecret">Secret</label><input id="runtimeSecret" type="password" autocomplete="new-password"></div></div><div class="sub">Used for this run only. It is not saved.</div></div>
-        <div class="actions"><button id="generate" type="button" class="btn primary">Generate REST Test Cases</button></div>
-        <div id="cases" class="cases"><div class="empty">Your test cases will appear here.</div></div>
-        <div class="actions"><button id="run" type="button" class="btn primary" disabled>Run Approved REST Tests</button></div>
-        <div id="generationStatus" class="status" role="status"></div>
-      </section>
+    <section class="panel">
+      <div class="section-head"><div><h2><span class="tc-step">2</span>Review test cases</h2><div class="sub">Check each test before running it. Edit it if needed.</div></div><span id="caseCount" class="pill hidden"></span></div>
+      <div id="generationStatus" class="status" role="status"></div>
+      <div class="filters"><input id="caseSearch" type="search" placeholder="Search test ID, title or check" aria-label="Search test cases"><select id="caseType" aria-label="Scenario type"><option value="">All scenario types</option><option value="positive">Positive</option><option value="negative">Negative</option><option value="boundary">Boundary</option><option value="functional">Functional</option><option value="security">Security</option></select><select id="casePriority" aria-label="Priority"><option value="">All priorities</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select><button id="caseReset" type="button" class="btn small">Reset</button></div>
+      <div class="case-toolbar"><button id="selAll" type="button" class="link">Select all</button><button id="selNone" type="button" class="link">Deselect all</button><span id="selCount" class="sub"></span></div>
+      <div id="cases" class="cases"><div class="empty">No test cases yet. Generate them from step 1.</div></div>
+      <div class="runbar"><span class="sub">Review and select the cases you want to execute.</span><button id="run" type="button" class="btn secondary" disabled>Run Approved Tests</button></div>
+    </section>
 
-      <section class="panel">
-        <div class="step"><span class="num" aria-hidden="true">3</span><h2>Results</h2><span id="runState" class="pill">Not run yet</span></div>
-        <div class="metrics"><div class="metric"><b id="mTotal">0</b><span>Tests</span></div><div class="metric"><b id="mPassed" style="color:var(--green)">0</b><span>Passed</span></div><div class="metric"><b id="mFailed" style="color:var(--red)">0</b><span>Failed</span></div><div class="metric"><b id="mRate">—</b><span>Pass rate</span></div></div>
-        <div id="results"></div>
-        <div class="actions"><button id="analyze" type="button" class="btn secondary" disabled>Analyze Failures with AI</button><a id="report" class="btn hidden" target="_blank" rel="noopener">Open report</a></div>
-        <div id="analyses"></div>
-      </section>
-    </main>
+    <section class="panel">
+      <div class="section-head"><div><h2><span class="tc-step">3</span>Execution &amp; analytics</h2><div class="sub">Live results of the tests you run.</div></div><span id="runState" class="pill">Not run yet</span></div>
+      <div class="metrics"><div class="metric"><b id="mTotal">0</b><span>Tests</span></div><div class="metric"><b id="mPassed" style="color:var(--green)">0</b><span>Passed</span></div><div class="metric"><b id="mFailed" style="color:var(--red)">0</b><span>Failed</span></div><div class="metric"><b id="mRate" style="color:#6d28d9">—</b><span>Success</span></div></div>
+      <div id="results"><div class="empty">Results appear here after you run the selected tests.</div></div>
+      <!-- Same as the website testing page: one button makes the report (with the AI failure analysis) and opens it. -->
+      <button id="analyze" type="button" class="btn secondary hidden" disabled>Analyze Failures with AI</button><button id="report" type="button" class="btn primary block hidden">Generate AI Analysis Report</button>
+      <div id="analyses"></div>
+    </section>
   </div>
 </div>
+<dialog id="caseEditor" class="editor" aria-labelledby="edHeading">
+  <div class="section-head"><div><h2 id="edHeading">Edit Test Case</h2><div class="sub">Modify the AI proposal.</div></div><button type="button" class="btn small" id="edClose">Close</button></div>
+  <div class="field"><label for="edId">Test Case ID</label><input id="edId" readonly></div>
+  <div class="field"><label for="edTitle">Title</label><input id="edTitle" autocomplete="off" placeholder="e.g. Wrong password is refused"></div>
+  <div class="two"><div class="field"><label for="edType">Type</label><select id="edType"><option value="functional">Functional</option><option value="positive">Positive</option><option value="negative">Negative</option><option value="boundary">Boundary</option></select></div><div class="field"><label for="edPriority">Priority</label><select id="edPriority"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></div></div>
+  <div class="ed-group"><h3>Request</h3>
+    <div class="field"><label for="edEndpoint">Endpoint</label><select id="edEndpoint"></select></div>
+    <div class="field"><label for="edBody">Request body (JSON)</label><textarea id="edBody" class="json-area" spellcheck="false" placeholder='e.g. {"username":"customer","password":"…"}'></textarea></div>
+    <details class="fold"><summary>More options</summary>
+      <div class="field"><label for="edQuery">Query parameters (JSON)</label><textarea id="edQuery" class="json-area" spellcheck="false" placeholder='e.g. {"page":1}'></textarea></div>
+      <div class="field"><label for="edPathParams">Path parameters (JSON)</label><textarea id="edPathParams" class="json-area" spellcheck="false" placeholder='e.g. {"id":"123"}'></textarea></div>
+      <div class="field"><label for="edHeaders">Headers (JSON)</label><textarea id="edHeaders" class="json-area" spellcheck="false" placeholder='e.g. {"Accept":"application/json"}'></textarea><div class="sub">Do not put tokens or keys here. Use Login instead.</div></div>
+    </details>
+  </div>
+  <div class="ed-group"><div class="row"><h3>Checks</h3><button type="button" class="link" id="edAddCheck">+ Add check</button></div><div id="edChecks"></div></div>
+  <div id="edStatus" class="status" role="status"></div>
+  <div class="modal-actions"><button type="button" class="btn" id="edCancel">Cancel</button><button type="button" class="btn secondary" id="edSave">Save Test Case</button></div>
+</dialog>
+<script src="/searchable-pick.js"></script>
+<script src="/run-progress.js"></script>
+<script src="/rest-existing.js"></script>
 <script>
 (function(){
 const TOKEN_KEY='aiTestPilotToken';
 const SENSITIVE_HEADER=/^(authorization|proxy-authorization|x-api-key|api-key)$/i;
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
-let demoMode=false,user=null,targets=[],operations=[],cases=[],activeTarget=null,sessionId='rest-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);
+let storyRef=null,demoMode=false,user=null,targets=[],operations=[],cases=[],activeTarget=null,sessionId='rest-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);
 
 async function api(url,init={}){const token=sessionStorage.getItem(TOKEN_KEY)||'';const headers={...(init.headers||{}),...(token?{Authorization:'Bearer '+token}:{})};const response=await fetch(url,{...init,headers});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.reply||'Request failed ('+response.status+')');return data}
 function status(id,msg,type=''){const el=$(id);if(!el)return;el.textContent=msg||'';el.className='status '+type}
@@ -149,11 +245,17 @@ let loadingProject=false;
 function updateView(){
  const ready=demoMode||Boolean($('project').value)&&!loadingProject,saved=!demoMode&&Boolean($('target').value),has=demoMode?Boolean(activeTarget):saved;
  $('projectHint').classList.toggle('hidden',demoMode||Boolean($('project').value)||!user);$('apiBlock').classList.toggle('hidden',!ready);$('savedField').classList.toggle('hidden',demoMode);
- $('newApi').classList.toggle('hidden',saved);$('savedInfo').classList.toggle('hidden',!saved);$('endpointBlock').classList.toggle('hidden',!has);
- if(saved){const openApi=$('mode').value==='OPENAPI';$('savedUrl').textContent=$('baseUrl').value||$('specUrl').value;$('savedMeta').textContent=(openApi?'From Swagger / OpenAPI':'Manual endpoints')+' · '+(LOGIN[$('authType').value]||$('authType').value);$('refreshTarget').classList.toggle('hidden',!openApi)}
+ // Database mode: APIs and endpoints are set up in the project (APIs tab); this page only picks and runs. Demo mode keeps the form here.
+ const pid=$('project').value,apisUrl='/workspace.html?projectId='+encodeURIComponent(pid)+'#apis',none=!demoMode&&ready&&!targets.length;
+ $('manageApis').href=apisUrl;$('noApiLink').href=apisUrl;$('manageApis').classList.toggle('hidden',demoMode||!pid);
+ $('noApi').classList.toggle('hidden',!none);$('savedField').classList.toggle('hidden',demoMode||none);
+ $('newApi').classList.toggle('hidden',!demoMode);$('addEndpoint').classList.toggle('hidden',!demoMode);$('savedInfo').classList.toggle('hidden',!saved);$('endpointBlock').classList.toggle('hidden',!has);
+ if(saved){const openApi=$('mode').value==='OPENAPI';$('savedUrl').textContent=$('baseUrl').value||$('specUrl').value;$('savedMeta').textContent=[openApi?'From Swagger / OpenAPI':'',$('authType').value!=='NONE'?'Login: '+(LOGIN[$('authType').value]||$('authType').value):''].filter(Boolean).join(' · ');$('refreshTarget').classList.add('hidden')}
 }
 function checkText(a){const v=x=>typeof x==='string'?'"'+x+'"':JSON.stringify(x);switch(a.operation){case'STATUS_EQUALS':return'Status is '+a.status;case'HEADER_EXISTS':return'Header '+a.name+' is present';case'HEADER_EQUALS':return'Header '+a.name+' is '+v(a.value);case'JSON_PATH_EXISTS':return a.path+' is present';case'JSON_PATH_EQUALS':return a.path+' is '+v(a.value);case'JSON_PATH_NOT_NULL':return a.path+' is not empty (null)';case'BODY_CONTAINS':return'Answer contains '+v(a.text);case'RESPONSE_TIME_AT_MOST':return'Answer within '+a.milliseconds+' ms';default:return a.operation||'Unknown check'}}
-function caseDetails(tc){const q=new URLSearchParams(tc.apiRequest?.query||{}).toString();return'<div class="api-line">'+esc(tc.apiRequest?.method)+' '+esc(tc.apiRequest?.path)+(q?'?'+esc(q):'')+'</div><ul class="checks">'+(tc.apiAssertions||[]).map(a=>'<li>'+esc(checkText(a||{}))+'</li>').join('')+'</ul>'}
+function caseEndpoint(tc){const q=new URLSearchParams(tc.apiRequest?.query||{}).toString();return String(tc.apiRequest?.method||'')+' '+String(tc.apiRequest?.path||'')+(q?'?'+q:'')}
+// Expected line, like the website testing page: the checks this test makes.
+function caseDetails(tc){const c=(tc.apiAssertions||[]).map(a=>checkText(a||{}));return c.length?'<div class="expected">Expected: '+esc(c.join(' · '))+'</div>':''}
 function parseObject(id,label){const raw=String($(id).value||'').trim();if(!raw)return{};let parsed;try{parsed=JSON.parse(raw)}catch{throw new Error(label+' must be valid JSON.')}if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error(label+' must be a JSON object.');return parsed}
 function parseBody(){const raw=String($('manualBody').value||'').trim();if(!raw)return{supplied:false,value:null};try{return{supplied:true,value:JSON.parse(raw)}}catch{throw new Error('Request body must be valid JSON.')}}
 function validateHeaders(headers){for(const name of Object.keys(headers))if(SENSITIVE_HEADER.test(name))throw new Error(name+' is authentication-sensitive. Choose it under Login instead (Runtime authentication).')}
@@ -161,16 +263,97 @@ function currentAuthConfig(){return $('authType').value==='API_KEY_HEADER'?{head
 function targetBody(){return{discoveryMode:$('mode').value,name:$('targetName').value.trim(),specificationUrl:$('specUrl').value.trim(),baseUrl:$('baseUrl').value.trim(),authType:$('authType').value,authConfig:currentAuthConfig()}}
 function selectedOperationObjects(){const ids=new Set([...document.querySelectorAll('[data-op]:checked')].map(x=>x.dataset.op));return operations.filter(o=>ids.has(String(o.id)))}
 function selectedOperationIds(){return selectedOperationObjects().map(o=>o.id)}
-function renderOps(){const box=$('operations');if(!operations.length){box.innerHTML='<div class="sub" style="padding:12px">No endpoints yet. Add the first one below.</div>';if(activeTarget)$('addEndpoint').open=true;updateView();return}updateView();box.innerHTML=operations.map(o=>'<label class="op"><input type="checkbox" data-op="'+esc(o.id)+'" checked><span class="method">'+esc(o.method)+'</span><span class="path">'+esc(o.path)+'<small>'+esc(o.summary||'')+'</small></span></label>').join('')}
-function renderCases(){$('caseCount').textContent=cases.length+(cases.length===1?' test':' tests');$('caseCount').classList.toggle('hidden',!cases.length);$('run').disabled=!cases.length;if(!cases.length){$('cases').innerHTML='<div class="empty">Your test cases will appear here.</div>';return}$('cases').innerHTML=cases.map((tc,i)=>'<div class="case '+esc(tc.type)+'"><div class="case-head"><input type="checkbox" data-case="'+i+'" aria-label="Run '+esc(tc.id)+'" checked><div class="case-title">'+esc(tc.id)+' · '+esc(tc.title)+'<div class="case-meta">'+esc(tc.type)+' · '+esc(tc.priority)+' · '+esc(tc.automationReadiness?.status==='READY'?'ready to run':(tc.automationReadiness?.reason||tc.automationReadiness?.status||''))+'</div></div></div><div data-details="'+i+'">'+caseDetails(tc)+'</div><details><summary>Edit (JSON)</summary><textarea data-json="'+i+'" aria-label="JSON of '+esc(tc.id)+'">'+esc(JSON.stringify(tc,null,2))+'</textarea></details></div>').join('')}
+function renderOps(){storyOpKeys=null;const box=$('operations');if(!operations.length){box.innerHTML=demoMode?'<div class="sub" style="padding:12px">No endpoints yet. Add the first one below.</div>':'<div class="sub" style="padding:12px">No endpoints yet. Add them in the project: <a href="/workspace.html?projectId='+encodeURIComponent($('project').value)+'#apis" target="_blank" rel="noopener">APIs →</a></div>';if(activeTarget&&demoMode)$('addEndpoint').open=true;updateView();return}$('addEndpoint').open=false;updateView();box.innerHTML=operations.map(o=>'<label class="op"><input type="checkbox" data-op="'+esc(o.id)+'" checked><span class="method">'+esc(o.method)+'</span><span class="path">'+esc(o.path)+'<small>'+esc(o.summary||'')+'</small></span>'+''+'</label>').join('')}
+// Test case cards look like the website testing page: "TC001 — title", coloured chips, edit and delete icons. Inside: the request and its checks.
+const EDIT_ICON='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 4 4 4M4 20l4-.7L20 7a2 2 0 0 0-3-3L5 16z"/></svg>',DEL_ICON='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7M10 11v5m4-5v5"/></svg>';
+function renderCases(){$('caseCount').textContent=cases.length+(cases.length===1?' test':' tests');$('caseCount').classList.toggle('hidden',!cases.length);$('run').disabled=!cases.length;if(!cases.length){$('cases').innerHTML='<div class="empty">No test cases yet. Generate them from step 1.</div>';syncSel();return}setTimeout(syncSel);
+ $('cases').innerHTML=cases.map((tc,i)=>{const type=String(tc.type||'functional').toLowerCase(),known=['positive','negative','boundary','functional'].includes(type)?type:'functional',pr=String(tc.priority||'medium').toLowerCase(),ready=tc.automationReadiness?.status==='READY',n=(tc.apiAssertions||[]).length;
+  const rd=tc.automationReadiness||{},apiName=($('target').selectedOptions[0]?.textContent||'').replace(/\s*\(\d+ endpoints?\)\s*$/,'');
+  return '<div class="case '+known+'" data-type="'+esc(type)+'" data-priority="'+esc(pr)+'" data-q="'+esc([tc.id,tc.title,...(tc.apiAssertions||[]).map(a=>checkText(a||{})),tc.apiRequest?.path].join(' ').toLowerCase())+'"><div class="case-head"><input type="checkbox" data-case="'+i+'" aria-label="Run '+esc(tc.id)+'" checked><div class="case-body"><div class="case-title"><span class="case-no">'+(i+1)+'</span>'+esc(tc.id)+' — '+esc(tc.title)+'</div>'
+   +'<div class="case-page-context"><strong>Endpoint:</strong><code>'+esc(caseEndpoint(tc))+'</code></div>'
+   +'<div class="case-meta"><span class="tag type-'+known+'">'+esc(type)+'</span><span class="tag">'+esc(pr)+'</span><span class="tag">'+(tc.source==='human'?'Human':'AI / Reviewed')+'</span><span class="tag '+(ready?'ready':'blocked')+'">'+(ready?'Automation Ready':'Needs a fix')+'</span><span>'+n+' check'+(n===1?'':'s')+'</span><span class="tag test-category">API</span></div>'
+   +'<div class="case-meta"><span class="tag context-scenario">Scenario: '+esc(type.charAt(0).toUpperCase()+type.slice(1))+'</span>'+(apiName?'<span class="tag context-api">API: '+esc(apiName)+'</span>':'')+'</div>'
+   +'<div data-details="'+i+'">'+caseDetails(tc)+'</div>'
+   +'<div class="readiness '+(ready?'ready':'blocked')+'"><b>'+(ready?'Automation Ready':'Needs a fix')+'</b> — '+esc(ready?'The test sends this request to the chosen endpoint and checks the answer. Automation Ready means executable; it does not predict the result.':(rd.reason||'This test cannot run yet. Edit it to fix it.'))+(rd.reasonCode?'<span class="readiness-code">Reason: '+esc(rd.reasonCode)+' · Resolution: '+esc(rd.resolution||'NONE')+'</span>':'')+'</div><details class="case-json" data-json-box="'+i+'"><summary>Edit test (JSON)</summary><textarea data-json="'+i+'" aria-label="JSON of '+esc(tc.id)+'">'+esc(JSON.stringify(tc,null,2))+'</textarea></details></div>'
+   +'<div class="case-actions"><button type="button" class="icon-btn" data-edit-case="'+i+'" title="Edit test case" aria-label="Edit '+esc(tc.id)+'">'+EDIT_ICON+'</button><button type="button" class="icon-btn danger" data-del-case="'+i+'" title="Delete test case" aria-label="Delete '+esc(tc.id)+'">'+DEL_ICON+'</button></div></div></div>'}).join('')}
+function syncSel(){const all=[...document.querySelectorAll('#cases .case')],q=$('caseSearch').value.trim().toLowerCase(),ty=$('caseType').value,pr=$('casePriority').value;let shown=0;for(const c of all){const ok=(!q||c.dataset.q.includes(q))&&(!ty||c.dataset.type===ty)&&(!pr||c.dataset.priority===pr);c.hidden=!ok;if(ok)shown++}const on=document.querySelectorAll('[data-case]:checked').length;$('selCount').textContent=all.length?shown+' of '+all.length+' shown · '+on+' selected':'';$('run').disabled=!on}
+// ---- Edit Test Case window (same window as the website testing page, with the API fields inside) ----
+const CHECKS={STATUS_EQUALS:['Status is',['status','Status code','e.g. 200']],JSON_PATH_EQUALS:['Field equals',['path','Field','e.g. ok'],['value','Value','e.g. true']],JSON_PATH_EXISTS:['Field is present',['path','Field','e.g. data.id']],JSON_PATH_NOT_NULL:['Field is not empty',['path','Field','e.g. data.id']],BODY_CONTAINS:['Answer contains',['text','Text','e.g. Login successful.']],HEADER_EXISTS:['Header is present',['name','Header','e.g. content-type']],HEADER_EQUALS:['Header equals',['name','Header','e.g. content-type'],['value','Value','e.g. application/json']],RESPONSE_TIME_AT_MOST:['Answer within (ms)',['milliseconds','Milliseconds','e.g. 2000']]};
+let editIndex=-1;
+const jsonText=v=>v===undefined||v===null||(typeof v==='object'&&!Array.isArray(v)&&!Object.keys(v).length)?'':JSON.stringify(v,null,2);
+function checkRow(a){a=a||{operation:'STATUS_EQUALS'};const d=document.createElement('div');d.className='check-row';d.innerHTML='<select aria-label="Check">'+Object.entries(CHECKS).map(([k,v])=>'<option value="'+k+'">'+esc(v[0])+'</option>').join('')+'</select><input data-f="1" autocomplete="off"><input data-f="2" autocomplete="off"><button type="button" class="icon-btn danger" title="Remove check" aria-label="Remove check">×</button>';const sel=d.querySelector('select');sel.value=CHECKS[a.operation]?a.operation:'STATUS_EQUALS';
+ const draw=keep=>{const c=CHECKS[sel.value];d.classList.toggle('one',!c[2]);[1,2].forEach(n=>{const inp=d.querySelector('[data-f="'+n+'"]'),f=c[n];inp.hidden=!f;if(!f){inp.value='';return}inp.dataset.key=f[0];inp.placeholder=f[2];inp.setAttribute('aria-label',f[1]);if(keep){const v=a[f[0]];inp.value=v===undefined?'':typeof v==='string'?v:JSON.stringify(v)}else inp.value=''})};
+ sel.onchange=()=>draw(false);draw(true);d.querySelector('button').onclick=()=>d.remove();return d}
+function openEditor(i){let current;try{current=reviewedCases()}catch(err){status('generationStatus',err.message,'bad');return}cases=current;const tc=cases[i];if(!tc)return;editIndex=i;status('edStatus','');
+ $('edId').value=tc.id;$('edTitle').value=tc.title||'';$('edType').value=['positive','negative','boundary','functional'].includes(tc.type)?tc.type:'functional';$('edPriority').value=['low','medium','high'].includes(tc.priority)?tc.priority:'medium';
+ const key=(tc.apiRequest?.method||'')+' '+(tc.apiRequest?.path||''),opts=operations.map(o=>String(o.method).toUpperCase()+' '+o.path);if(!opts.includes(key))opts.unshift(key);$('edEndpoint').innerHTML=opts.map(k=>'<option>'+esc(k)+'</option>').join('');$('edEndpoint').value=key;
+ $('edBody').value=jsonText(tc.apiRequest?.body);$('edQuery').value=jsonText(tc.apiRequest?.query);$('edPathParams').value=jsonText(tc.apiRequest?.pathParams);$('edHeaders').value=jsonText(tc.apiRequest?.headers);
+ $('edChecks').innerHTML='';(tc.apiAssertions||[]).forEach(a=>$('edChecks').appendChild(checkRow(a)));if(!(tc.apiAssertions||[]).length)$('edChecks').appendChild(checkRow());
+ $('caseEditor').showModal();$('edTitle').focus()}
+function readJson(id,label,object=true){const raw=$(id).value.trim();if(!raw)return object?{}:null;let v;try{v=JSON.parse(raw)}catch{throw new Error(label+' must be valid JSON.')}if(object&&(!v||typeof v!=='object'||Array.isArray(v)))throw new Error(label+' must be a JSON object.');return v}
+function saveEditor(){try{const tc=cases[editIndex];if(!tc)return;const title=$('edTitle').value.trim();if(!title)throw new Error('Title is required.');
+ const headers=readJson('edHeaders','Headers');validateHeaders(headers);const [method,...rest]=$('edEndpoint').value.split(' '),path=rest.join(' ');
+ const checks=[...$('edChecks').querySelectorAll('.check-row')].map(r=>{const op=r.querySelector('select').value,a={operation:op};for(const inp of r.querySelectorAll('input:not([hidden])')){const v=inp.value.trim();if(!v)throw new Error('Fill in every field of the check "'+CHECKS[op][0]+'".');a[inp.dataset.key]=inp.dataset.key==='value'&&op==='JSON_PATH_EQUALS'?(()=>{try{return JSON.parse(v)}catch{return v}})():v}
+  if(op==='STATUS_EQUALS'){if(!/^\d{3}$/.test(a.status))throw new Error('Status code must be 3 digits, e.g. 200.');a.status=Number(a.status)}if(op==='RESPONSE_TIME_AT_MOST'){if(!(Number(a.milliseconds)>0))throw new Error('Milliseconds must be a number above 0.');a.milliseconds=Number(a.milliseconds)}return a});
+ if(!checks.length)throw new Error('Add at least one check.');
+ cases[editIndex]={...tc,title,type:$('edType').value,priority:$('edPriority').value,apiRequest:{...(tc.apiRequest||{}),operationKey:method+' '+path,method,path,body:readJson('edBody','Request body',false),query:readJson('edQuery','Query parameters'),pathParams:readJson('edPathParams','Path parameters'),headers},apiAssertions:checks};
+ const off=new Set([...document.querySelectorAll('[data-case]')].filter(x=>!x.checked).map(x=>x.dataset.case));renderCases();setTimeout(()=>{document.querySelectorAll('[data-case]').forEach(x=>{if(off.has(x.dataset.case))x.checked=false});syncSel()});
+ $('caseEditor').close();status('generationStatus',tc.id+' saved. It is checked again when you run it.','ok')}catch(err){status('edStatus',err.message,'bad')}}
+$('edAddCheck').onclick=()=>$('edChecks').appendChild(checkRow());$('edSave').onclick=saveEditor;$('edCancel').onclick=()=>$('caseEditor').close();$('edClose').onclick=()=>$('caseEditor').close();
 function reviewedCases(){return[...document.querySelectorAll('[data-json]')].map(t=>{try{return JSON.parse(t.value)}catch{throw new Error('One edited test case contains invalid JSON.')}})}
-function renderSummary(s){s=s||{};$('mTotal').textContent=s.total||0;$('mPassed').textContent=s.passed||0;$('mFailed').textContent=s.failed||0;$('mRate').textContent=s.total?Math.round((s.passed||0)*100/s.total)+'%':'—';$('results').innerHTML=(s.tests||[]).map(t=>'<div class="result"><span>'+esc(t.testCaseId||'')+' · '+esc(t.title||'')+(t.err?.message?'<div class="sub">'+esc(t.err.message)+'</div>':'')+'</span><span class="'+(t.pass?'pass':'fail')+'">'+(t.pass?'PASS':'FAIL')+'</span></div>').join('')||'<div class="sub">No test results.</div>'}
+function renderSummary(s){s=s||{};$('mTotal').textContent=s.total||0;$('mPassed').textContent=s.passed||0;$('mFailed').textContent=s.failed||0;$('mRate').textContent=s.total?Math.round((s.passed||0)*100/s.total)+'%':'—';$('results').innerHTML=(s.tests||[]).map(t=>{const id=t.testCaseId||((String(t.title||'').match(/\[(TC[^\]]*)\]/)||[])[1]||''),name=String(t.title||'').replace(/^.*?\[TC[^\]]*\]\s*/,'');return '<div class="result"><div class="result-title">'+esc(id?id+' — '+name:name)+(t.durationMs==null?'':'<div class="expected">Duration: '+esc(t.durationMs)+' ms</div>')+(t.err?.message?'<div class="expected">'+esc(String(t.err.message).split(/\s\((?:webpack|https?):\/\/|\n\s+at\s/)[0].slice(0,260))+'</div>':'')+(!t.pass&&id?'<div class="result-actions"><button type="button" class="btn small" data-retest="'+esc(id)+'">Re-test This Test</button></div>':'')+'</div><span class="badge '+(t.pass?'pass':'fail')+'">'+(t.pass?'PASS':'FAIL')+'</span></div>'}).join('')||'<div class="empty">No automation results returned.</div>'}
 
 async function bootPersistent(){const token=sessionStorage.getItem(TOKEN_KEY);if(!token){$('modeBanner').textContent='Sign in first to test an API.';$('modeBanner').className='mode-banner';setTimeout(()=>location.href='/login',900);return}const me=await api('/api/auth/me');user=me.user;if(!['QA','MANAGER'].includes(String(user.role).toUpperCase()))throw new Error('REST test generation requires QA or MANAGER role.');$('persistentContext').classList.remove('hidden');const d=await api('/api/projects');$('project').innerHTML='<option value="">Select project</option>'+(d.projects||[]).map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join('');updateView()}
-async function boot(){try{const health=await fetch('/health').then(r=>r.json());demoMode=!health.database?.configured;if(demoMode){$('modeBanner').textContent='Database-free demo mode: nothing is saved.';$('modeBanner').className='mode-banner demo';$('persistentContext').classList.add('hidden');updateView();}else await bootPersistent()}catch(e){$('modeBanner').textContent=e.message;$('modeBanner').className='mode-banner'}}
+// Story picker: the API testing stories of the project. Picking one fills the text for the AI and links the tests to it.
+let projectStories=[];
+function storyText(x){return[x.title,x.story,x.acceptance_criteria?'Acceptance criteria:\n'+x.acceptance_criteria:''].filter(Boolean).join('\n\n')}
+// The story names endpoints (e.g. "POST /api/login"): choose the saved API that has them and tick only those endpoints.
+// If no saved API has them, say so, so the AI is not asked to test endpoints that are not there.
+function storyEndpoints(text){const out=[];const re=/(?:\b(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+|(?<=^|[\s("'`]))(\/[A-Za-z0-9_\-{}.:]+(?:\/[A-Za-z0-9_\-{}.:]+)*)/g;let m;while((m=re.exec(String(text||''))))if(m[2].length>2)out.push({method:(m[1]||'').toUpperCase(),path:m[2].replace(/[.:]+$/,'').replace(/\/+$/,'')});return out}
+const samePath=(a,b)=>String(a||'').replace(/\/+$/,'').toLowerCase()===String(b||'').replace(/\/+$/,'').toLowerCase();
+const opMatches=(o,want)=>want.some(w=>samePath(o.path,w.path)&&(!w.method||String(o.method).toUpperCase()===w.method));
+let autoPicking=false;
+// Story with saved endpoints: the list shows only those (to test others, change the story's endpoints).
+let storyOpKeys=null;
+function resetStoryOps(){if(!storyOpKeys)return;storyOpKeys=null;document.querySelectorAll('#operations .op.hidden').forEach(l=>l.classList.remove('hidden'))}
+function showStoryOpsOnly(){document.querySelectorAll('#operations [data-op]').forEach(c=>{const o=operations.find(y=>String(y.id)===c.dataset.op);c.closest('.op').classList.toggle('hidden',!(o&&storyOpKeys.includes(o.operation_key)))})}
+// A story with its API and endpoints saved (story form → API / Endpoints to test): use exactly those.
+async function pickStoryApi(){const x=storyRef&&storyRef.projectId===$('project').value?projectStories.find(y=>String(y.id)===String(storyRef.id)):null;if(!x||!x.api_target_id){resetStoryOps();return false}
+ const t=targets.find(y=>String(y.id)===String(x.api_target_id));if(!t){status('targetStatus','The API saved on this story is no longer in the project. Choose the API and endpoints below, or edit the story.','bad');return true}
+ autoPicking=true;try{if(String(t.id)!==$('target').value){$('target').value=String(t.id);await loadOps()}
+ const keys=x.api_operation_keys||[];let n=0;document.querySelectorAll('[data-op]').forEach(c=>{const o=operations.find(y=>String(y.id)===c.dataset.op);c.checked=Boolean(o&&keys.includes(o.operation_key));if(c.checked)n++});
+ storyOpKeys=keys;showStoryOpsOnly();
+ const gone=keys.filter(k=>!operations.some(o=>o.operation_key===k));
+ status('targetStatus','Picked from the story: '+t.name+' · '+n+(n===1?' endpoint':' endpoints')+'.'+(gone.length?' Not in this API any more: '+gone.join(', ')+'.':''),gone.length||!n?'bad':'ok')}finally{autoPicking=false}return true}
+async function autoPickApi(){if(demoMode||autoPicking||!targets.length)return;if(await pickStoryApi())return;const want=storyEndpoints($('story').value);if(!want.length)return;autoPicking=true;try{
+ let best=null,bestN=0;for(const t of targets){let ops;if(String(t.id)===$('target').value)ops=operations;else{try{ops=(await api('/api/rest-targets/'+encodeURIComponent(t.id)+'/operations')).operations||[]}catch{ops=[]}}const n=ops.filter(o=>opMatches(o,want)).length;if(n>bestN){best=t;bestN=n}}
+ const names=[...new Set(want.map(w=>(w.method?w.method+' ':'')+w.path))].join(', ');
+ if(!best){status('targetStatus','The story names '+names+', but no saved API has '+(want.length===1?'it':'them')+'. Add it in the project with "Add or change APIs →", or choose another API.','bad');return}
+ if(String(best.id)!==$('target').value){$('target').value=String(best.id);await loadOps()}
+ document.querySelectorAll('[data-op]').forEach(x=>{const o=operations.find(y=>String(y.id)===x.dataset.op);x.checked=Boolean(o&&opMatches(o,want))});
+ status('targetStatus','Picked for this story: '+best.name+'.','ok');
+}finally{autoPicking=false}}
+function storyLabel(x){return (x.reference_no?x.reference_no+' · ':'')+(x.title||'')}
+// + Custom story (same as the website testing page): unlink the story and write your own text; "↩ Use selected story" brings it back.
+let customFrom=null;
+function toggleCustomStory(){if(customFrom){showStory(customFrom,true);return}const x=storyRef?projectStories.find(y=>String(y.id)===String(storyRef.id))||null:null;showStory(null);customFrom=x;$('story').value='';$('story').focus();if(x)$('customStory').textContent='↩ Use selected story'}
+function showStory(x,fill){storyRef=x?{id:x.id,projectId:$('project').value}:null;setTimeout(applyStoryEnv);const inp=$('storyPick');inp.value=x?storyLabel(x):'';inp.dataset.value=x?String(x.id):'';['storyKind','editStory'].forEach(id=>$(id).classList.toggle('hidden',!x));const clr=inp.closest('.tn-pick')?.querySelector('.tn-pick-clear');if(clr)clr.hidden=!inp.value;customFrom=null;$('customStory').textContent='+ Custom story';if(x){$('editStory').href='/workspace.html?projectId='+encodeURIComponent($('project').value)+'&editStory='+encodeURIComponent(x.id)+'#stories';if(fill)$('story').value=storyText(x);if(!loadingProject)autoPickApi()}else resetStoryOps()}
+async function loadStories(pid){$('storyBlock').classList.toggle('hidden',demoMode||!pid);projectStories=[];if(demoMode||!pid)return;try{const w=await api('/api/projects/'+encodeURIComponent(pid)+'/workspace');if($('project').value!==pid)return;projectStories=(w.stories||[]).filter(x=>(x.story_types||[]).includes('API'));window.TNPick?.attach($('storyPick'),projectStories.map(x=>({id:String(x.id),label:storyLabel(x)})),{showAllOnOpen:true,onChange:it=>{const x=it?projectStories.find(y=>String(y.id)===String(it.id)):null;showStory(x||null,Boolean(x))}});if(storyRef&&storyRef.projectId===pid){const x=projectStories.find(y=>String(y.id)===String(storyRef.id));if(x)showStory(x,false)}}catch(e){status('generationStatus',e.message,'bad')}}
+// Breadcrumb and project name in the strip under the top bar, like the website testing page (the top bar draws the strip a moment after the page).
+function renderCrumb(tries=0){const nav=$('testCrumb'),strip=$('tnSubbar');if(!nav||!strip){if(tries<20)setTimeout(()=>renderCrumb(tries+1),250);return}const pid=$('project').value,name=pid?($('project').selectedOptions[0]?.textContent||''):'';const parts=['<a href="/workspace.html#projects">Projects</a>'];if(pid)parts.push('<a href="/workspace.html?projectId='+encodeURIComponent(pid)+'#details">'+esc(name)+'</a>');parts.push('<span aria-current="page">Start testing</span>');nav.innerHTML=parts.join('<span aria-hidden="true">›</span>');let t=$('tnProjectTitle');if(!t){t=document.createElement('div');t.id='tnProjectTitle';strip.appendChild(t)}t.textContent=name;t.title=name;t.hidden=!name}
+async function openFromStory(){const q=new URLSearchParams(location.search),pid=q.get('projectId'),sid=q.get('storyId');if(demoMode||!pid||![...$('project').options].some(o=>o.value===pid))return;$('project').value=pid;$('project').dispatchEvent(new Event('change',{bubbles:true}));if(!sid)return;await loadStories(pid);const x=projectStories.find(y=>String(y.id)===sid);if(x)showStory(x,!$('story').value.trim())}
+async function boot(){try{const health=await fetch('/health').then(r=>r.json());demoMode=!health.database?.configured;if(demoMode){$('modeBanner').textContent='Database-free demo mode: nothing is saved.';$('modeBanner').className='mode-banner demo';$('persistentContext').classList.add('hidden');updateView();}else{await bootPersistent();await openFromStory()}}catch(e){$('modeBanner').textContent=e.message;$('modeBanner').className='mode-banner'}}
 
-async function loadProject(){if(demoMode)return;const p=$('project').value;$('repository').innerHTML='<option value="">Black-box guidance</option>';$('target').innerHTML='<option value="">+ New API</option>';targets=[];operations=[];activeTarget=null;loadingProject=Boolean(p);status('targetStatus','');renderOps();if(!p)return;document.getElementById('tnProject')?.classList.remove('open');try{const [r,t]=await Promise.all([api('/api/projects/'+encodeURIComponent(p)+'/repositories'),api('/api/projects/'+encodeURIComponent(p)+'/rest-targets')]);if($('project').value!==p)return;$('repository').innerHTML+=[...(r.repositories||[])].map(x=>'<option value="'+x.id+'">'+esc(x.repo_full_name)+'</option>').join('');targets=t.targets||[];$('target').innerHTML+=[...targets].map(x=>'<option value="'+x.id+'">'+esc(x.name)+' ('+Number(x.operation_count||0)+(Number(x.operation_count)===1?' endpoint':' endpoints')+')</option>').join('');loadingProject=false;if(targets.length){$('target').value=String(targets[0].id);await loadOps()}else{['targetName','baseUrl','specUrl'].forEach(id=>$(id).value='');updateView()}}catch(e){if($('project').value!==p)return;loadingProject=false;updateView();status('targetStatus',e.message,'bad')}}
-async function loadOps(){if(demoMode)return;const id=$('target').value;operations=[];activeTarget=null;if(!id){renderOps();return}try{const d=await api('/api/rest-targets/'+encodeURIComponent(id)+'/operations');operations=d.operations||[];activeTarget=targets.find(x=>x.id===id)||null;if(activeTarget){$('authType').value=activeTarget.auth_type||'NONE';if(activeTarget.auth_config?.headerName)$('apiKeyHeader').value=activeTarget.auth_config.headerName;$('targetName').value=activeTarget.name||'';$('baseUrl').value=activeTarget.base_url||'';$('specUrl').value=activeTarget.specification_url||'';$('mode').value=activeTarget.discovery_mode||'MANUAL';updateMode();updateAuth()}renderOps()}catch(e){status('targetStatus',e.message,'bad')}}
+async function loadProject(){if(demoMode)return;const p=$('project').value;$('repository').innerHTML='<option value="">Black-box guidance</option>';$('target').innerHTML='';targets=[];operations=[];activeTarget=null;loadingProject=Boolean(p);status('targetStatus','');renderOps();if(!p)return;document.getElementById('tnProject')?.classList.remove('open');try{const [r,t]=await Promise.all([api('/api/projects/'+encodeURIComponent(p)+'/repositories'),api('/api/projects/'+encodeURIComponent(p)+'/rest-targets')]);if($('project').value!==p)return;$('repository').innerHTML+=[...(r.repositories||[])].map(x=>'<option value="'+x.id+'">'+esc(x.repo_full_name)+'</option>').join('');targets=t.targets||[];$('target').innerHTML+=[...targets].map(x=>'<option value="'+x.id+'">'+esc(x.name)+' ('+Number(x.operation_count||0)+(Number(x.operation_count)===1?' endpoint':' endpoints')+')</option>').join('');loadingProject=false;if(targets.length){$('target').value=String(targets[0].id);await loadOps();await autoPickApi()}else{['targetName','baseUrl','specUrl'].forEach(id=>$(id).value='');updateView()}}catch(e){if($('project').value!==p)return;loadingProject=false;updateView();status('targetStatus',e.message,'bad')}}
+async function loadOps(){if(demoMode)return;const id=$('target').value;operations=[];activeTarget=null;if(!id){renderOps();return}try{const d=await api('/api/rest-targets/'+encodeURIComponent(id)+'/operations');operations=d.operations||[];activeTarget=targets.find(x=>x.id===id)||null;if(activeTarget){$('authType').value=activeTarget.auth_type||'NONE';if(activeTarget.auth_config?.headerName)$('apiKeyHeader').value=activeTarget.auth_config.headerName;$('targetName').value=activeTarget.name||'';$('baseUrl').value=activeTarget.base_url||'';$('specUrl').value=activeTarget.specification_url||'';$('mode').value=activeTarget.discovery_mode||'MANUAL';updateMode();updateAuth()}renderOps();loadApiEnvs()}catch(e){status('targetStatus',e.message,'bad')}}
+// Environment: the same tests run on QA, Staging, Live… with the API's address in that environment (API page → Address per environment).
+let apiEnvList=[];
+async function loadApiEnvs(){const f=$('apiEnvField'),id=$('target').value;f.classList.add('hidden');$('apiEnv').innerHTML='';apiEnvList=[];if(demoMode||!id)return;try{const d=await api('/api/rest-targets/'+encodeURIComponent(id)+'/environments');if($('target').value!==id)return;apiEnvList=d.environments||[];if(!apiEnvList.length)return;$('apiEnv').innerHTML=apiEnvList.map(e=>'<option value="'+esc(e.id)+'">'+esc(e.name)+(e.isDefault?' (default)':'')+'</option>').join('');f.classList.remove('hidden');applyStoryEnv()}catch{}}
+// Starts on the story's environment (story form → Environment), like the website testing page; otherwise the default. It can still be changed.
+function applyStoryEnv(){if(!apiEnvList.length)return;const s=storyRef&&projectStories.find(y=>String(y.id)===String(storyRef.id)),want=s?.environment_id&&apiEnvList.find(e=>String(e.id)===String(s.environment_id));$('apiEnv').value=want?want.id:(apiEnvList.find(e=>e.isDefault)||apiEnvList[0]).id;showApiEnv()}
+function showApiEnv(){const e=apiEnvList.find(x=>x.id===$('apiEnv').value);$('apiEnvHint').textContent=e?'Tests will call '+e.address:''}
+// Changed after generating: the generated tests now run on the new environment's address (no need to generate again).
+$('apiEnv').addEventListener('change',async()=>{showApiEnv();const pid=$('project').value,env=$('apiEnv').value;if(!cases.length||!pid||!env||document.body.classList.contains('tn-existing-mode'))return;try{const d=await api('/api/projects/'+encodeURIComponent(pid)+'/sessions/'+encodeURIComponent(sessionId)+'/environment',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({environmentId:env})});status('generationStatus','Environment changed to '+d.environment+'. The tests will call '+d.targetUrl+'.','ok')}catch(e){status('generationStatus',e.message,'bad')}});
 
 async function createTarget(){try{status('targetStatus','Saving…');const body=targetBody();if(demoMode){const d=await api('/api/rest-demo/discover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});activeTarget=d.target;operations=d.operations||[];renderOps();if(activeTarget){$('targetName').value=activeTarget.name||'';$('baseUrl').value=activeTarget.baseUrl||'';$('specUrl').value=activeTarget.specificationUrl||body.specificationUrl||''}status('targetStatus',d.imported?'Imported '+d.imported.operationCount+' endpoints.':'API ready. Now add an endpoint.','ok');return}const p=$('project').value;if(!p)throw new Error('Select a project first.');const d=await api('/api/projects/'+encodeURIComponent(p)+'/rest-targets',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});await loadProject();$('target').value=d.target.id;await loadOps();status('targetStatus',d.imported?'Imported '+d.imported.operationCount+' endpoints.':'API saved. Now add an endpoint.','ok')}catch(e){status('targetStatus',e.message,'bad')}}
 
@@ -178,13 +361,25 @@ async function addOperation(){try{status('manualStatus','');const headers=parseO
 
 async function refresh(){try{if($('mode').value!=='OPENAPI')throw new Error('Refresh is available for Swagger/OpenAPI targets.');if(demoMode){await createTarget();return}const id=$('target').value;if(!id)throw new Error('Select a Swagger/OpenAPI target.');const d=await api('/api/rest-targets/'+encodeURIComponent(id)+'/refresh',{method:'POST'});await loadOps();status('targetStatus','Refreshed '+d.operationCount+' endpoints.','ok')}catch(e){status('targetStatus',e.message,'bad')}}
 
-async function generate(){try{status('generationStatus','Creating tests with AI…');const selected=selectedOperationObjects();if(!selected.length)throw new Error('Tick at least one endpoint first (step 1).');const story=$('story').value.trim();if(!story)throw new Error('Write what the API must do.');sessionId='rest-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);let d;if(demoMode){if(!activeTarget)throw new Error('Save the API first.');d=await api('/api/rest-demo/sessions/'+encodeURIComponent(sessionId)+'/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({story,target:activeTarget,operations:selected,apiAuth:authPayload()})})}else{const target=$('target').value;if(!target)throw new Error('Choose an API first (step 1).');d=await api('/api/rest/sessions/'+encodeURIComponent(sessionId)+'/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({story,apiTargetId:target,operationIds:selectedOperationIds(),repositoryId:$('repository').value||null,apiAuth:authPayload()})})}cases=d.testCases||[];renderCases();$('runState').textContent='Not run yet';['mTotal','mPassed','mFailed'].forEach(id=>$(id).textContent='0');$('mRate').textContent='—';$('analyses').innerHTML='';status('generationStatus',cases.length+(cases.length===1?' test':' tests')+' created. Check them, untick any you do not want, then run.','ok');$('analyze').disabled=true;$('report').classList.add('hidden');$('results').innerHTML=''}catch(e){status('generationStatus',e.message,'bad')}}
+async function generate(){try{if(!demoMode&&$('project').value&&!targets.length)throw new Error('This project has no API yet. Add one with "Add one in the project (APIs) →" above.');status('generationStatus','Creating tests with AI…');const selected=selectedOperationObjects();if(!selected.length)throw new Error('Tick at least one endpoint first (step 1).');const story=$('story').value.trim();if(!story)throw new Error('Write what the API must do.');sessionId='rest-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);let d;if(demoMode){if(!activeTarget)throw new Error('Save the API first.');d=await api('/api/rest-demo/sessions/'+encodeURIComponent(sessionId)+'/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({story,target:activeTarget,operations:selected,apiAuth:authPayload()})})}else{const target=$('target').value;if(!target)throw new Error('Choose an API first (step 1).');d=await api('/api/rest/sessions/'+encodeURIComponent(sessionId)+'/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({story,aiModelTier:$('aiModelTier').value,apiTargetId:target,operationIds:selectedOperationIds(),repositoryId:$('repository').value||null,environmentId:$('apiEnv').value||null,apiAuth:authPayload(),storyId:storyRef&&storyRef.projectId===$('project').value?storyRef.id:null})})}cases=d.testCases||[];renderCases();$('run').textContent='Run Approved Tests';$('runState').textContent='Not run yet';['mTotal','mPassed','mFailed'].forEach(id=>$(id).textContent='0');$('mRate').textContent='—';$('analyses').innerHTML='';status('generationStatus',cases.length+(cases.length===1?' test':' tests')+' created. Check them, untick any you do not want, then run.','ok');$('analyze').disabled=true;$('report').classList.add('hidden');$('results').innerHTML='<div class="empty">Results appear here after you run the selected tests.</div>'}catch(e){status('generationStatus',e.message,'bad')}}
 
-async function run(){try{status('generationStatus','Running deterministic REST tests…');const all=reviewedCases();const approved=[...document.querySelectorAll('[data-case]:checked')].map(x=>all[Number(x.dataset.case)]?.id).filter(Boolean);if(!approved.length)throw new Error('Select at least one REST test.');$('run').disabled=true;$('runState').textContent='Running';const endpoint=(demoMode?'/api/rest-demo/sessions/':'/api/rest/sessions/')+encodeURIComponent(sessionId)+'/run';const d=await api(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reviewedTestCases:all,approvedIds:approved,apiAuth:authPayload()})});renderSummary(d.summary);$('runState').textContent='Complete';$('analyze').disabled=!(d.summary?.failed>0);$('report').href=d.reportUrl;$('report').classList.remove('hidden');status('generationStatus',d.reply,'ok')}catch(e){status('generationStatus',e.message,'bad');$('runState').textContent='Failed'}finally{$('run').disabled=false}}
+async function run(){try{status('generationStatus','');const all=reviewedCases();const approved=[...document.querySelectorAll('[data-case]:checked')].map(x=>all[Number(x.dataset.case)]?.id).filter(Boolean);if(!approved.length)throw new Error('Select at least one test case.');$('run').disabled=true;$('runState').textContent='Running';const endpoint=(demoMode?'/api/rest-demo/sessions/':'/api/rest/sessions/')+encodeURIComponent(sessionId)+'/run';const d=await api(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reviewedTestCases:all,approvedIds:approved,apiAuth:authPayload()})});renderSummary(d.summary);$('runState').textContent='Completed';$('analyze').disabled=!(d.summary?.failed>0);$('report').href=d.reportUrl;$('report').classList.remove('hidden')}catch(e){status('generationStatus',e.message,'bad');$('runState').textContent='Error'}finally{$('run').disabled=false}}
 
 async function analyze(){try{$('analyze').disabled=true;status('generationStatus','Analyzing REST failures…');const d=await api('/api/test-results/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId})});$('analyses').innerHTML=(d.failureAnalyses||[]).map(a=>'<div class="analysis"><b>'+esc(a.testCase)+' · '+esc(a.classification)+'</b><div><b>Summary:</b> '+esc(a.summary||'')+'</div><div><b>Probable cause:</b> '+esc(a.probableCause||'')+'</div>'+(a.developerReviewArea?'<div><b>Where to inspect:</b> '+esc(a.developerReviewArea)+'</div>':'')+(a.developerImplementationHint?'<div><b>Developer hint:</b> '+esc(a.developerImplementationHint)+'</div>':'')+'</div>').join('');status('generationStatus','AI failure analysis complete.','ok')}catch(e){status('generationStatus',e.message,'bad')}finally{$('analyze').disabled=false}}
 
-$('mode').onchange=updateMode;$('authType').onchange=updateAuth;$('project').onchange=loadProject;$('target').onchange=()=>{status('targetStatus','');status('manualStatus','');$('addEndpoint').open=false;if(!$('target').value)['targetName','baseUrl','specUrl'].forEach(id=>$(id).value='');return loadOps()};$('manualMethod').onchange=()=>{if(['POST','PUT','PATCH'].includes($('manualMethod').value))$('moreOptions').open=true};$('cases').addEventListener('input',e=>{const i=e.target.dataset?.json;if(i===undefined)return;try{document.querySelector('[data-details="'+i+'"]').innerHTML=caseDetails(JSON.parse(e.target.value))}catch{}});$('createTarget').onclick=createTarget;$('refreshTarget').onclick=refresh;$('addOperation').onclick=addOperation;$('allOps').onclick=()=>document.querySelectorAll('[data-op]').forEach(x=>x.checked=true);$('clearOps').onclick=()=>document.querySelectorAll('[data-op]').forEach(x=>x.checked=false);$('generate').onclick=generate;$('run').onclick=run;$('analyze').onclick=analyze;updateMode();updateAuth();boot();
+$('customStory').onclick=toggleCustomStory;$('mode').onchange=updateMode;$('authType').onchange=updateAuth;$('project').onchange=()=>{if(storyRef&&storyRef.projectId!==$('project').value)showStory(null);loadStories($('project').value);renderCrumb();return loadProject()};renderCrumb();$('target').onchange=()=>{status('targetStatus','');status('manualStatus','');$('addEndpoint').open=false;if(!$('target').value)['targetName','baseUrl','specUrl'].forEach(id=>$(id).value='');return loadOps()};$('manualMethod').onchange=()=>{if(['POST','PUT','PATCH'].includes($('manualMethod').value))$('moreOptions').open=true};$('cases').addEventListener('input',e=>{const i=e.target.dataset?.json;if(i===undefined)return;try{document.querySelector('[data-details="'+i+'"]').innerHTML=caseDetails(JSON.parse(e.target.value))}catch{}});// Edit one endpoint's description in place (only the description changes; body, parameters and tests stay).
+$('operations').addEventListener('click',async e=>{const ed=e.target.closest('[data-edit-op]'),sv=e.target.closest('[data-save-op]'),cn=e.target.closest('[data-cancel-op]');if(!ed&&!sv&&!cn)return;e.preventDefault();const lab=e.target.closest('.op'),id=(ed||sv||cn).dataset.editOp||(ed||sv||cn).dataset.saveOp||(ed||sv||cn).dataset.cancelOp,o=operations.find(x=>String(x.id)===String(id));if(!lab||!o)return;const path=lab.querySelector('.path');
+ const show=()=>{path.querySelector('.op-editing')?.remove();if(!path.querySelector('small'))path.insertAdjacentHTML('beforeend','<small></small>');path.querySelector('small').textContent=o.summary||'';lab.querySelector('[data-edit-op]').hidden=false};
+ if(ed){path.querySelector('small')?.remove();ed.hidden=true;path.insertAdjacentHTML('beforeend','<span class="op-editing"><input data-op-desc autocomplete="off" name="tn-op-desc-'+esc(o.id)+'" maxlength="300" aria-label="Description of '+esc(o.method+' '+o.path)+'" placeholder="e.g. Sign in"><button type="button" class="btn small primary" data-save-op="'+esc(o.id)+'">Save</button><button type="button" class="btn small" data-cancel-op="'+esc(o.id)+'">Cancel</button></span>');const inp=path.querySelector('[data-op-desc]');inp.value=o.summary||'';inp.focus();inp.onkeydown=k=>{if(k.key==='Enter'){k.preventDefault();path.querySelector('[data-save-op]').click()}if(k.key==='Escape'){k.preventDefault();show()}};return}
+ if(cn){show();return}
+ try{const d=await api('/api/rest-targets/'+encodeURIComponent($('target').value)+'/operations/'+encodeURIComponent(o.id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({summary:path.querySelector('[data-op-desc]').value})});o.summary=d.operation.summary||'';show();status('manualStatus','Description saved.','ok')}catch(err){status('manualStatus',err.message,'bad')}});
+$('createTarget').onclick=createTarget;$('refreshTarget').onclick=refresh;$('addOperation').onclick=addOperation;$('allOps').onclick=()=>document.querySelectorAll('[data-op]').forEach(x=>{if(!x.closest('.op')?.classList.contains('hidden'))x.checked=true});$('clearOps').onclick=()=>document.querySelectorAll('[data-op]').forEach(x=>x.checked=false);$('cases').addEventListener('click',e=>{const ed=e.target.closest('[data-edit-case]'),dl=e.target.closest('[data-del-case]');if(ed){openEditor(Number(ed.dataset.editCase));return}
+ if(dl){const i=Number(dl.dataset.delCase);let current;try{current=reviewedCases()}catch(err){status('generationStatus',err.message,'bad');return}const keep=new Set([...document.querySelectorAll('[data-case]')].filter(x=>!x.checked).map(x=>Number(x.dataset.case)));if(!confirm('Delete '+(current[i]?.id||'this test')+'?'))return;const gone=current[i]?.id||'The test';cases=current.filter((_,j)=>j!==i);status('generationStatus',gone+' deleted.','ok');renderCases();setTimeout(()=>{document.querySelectorAll('[data-case]').forEach((x,j)=>{const old=j>=i?j+1:j;if(keep.has(old))x.checked=false});syncSel()})}});
+$('generate').onclick=generate;$('selAll').onclick=()=>{document.querySelectorAll('#cases .case:not([hidden]) [data-case]').forEach(x=>x.checked=true);syncSel()};$('selNone').onclick=()=>{document.querySelectorAll('#cases .case:not([hidden]) [data-case]').forEach(x=>x.checked=false);syncSel()};['caseSearch','caseType','casePriority'].forEach(id=>$(id).addEventListener('input',syncSel));$('caseReset').onclick=()=>{$('caseSearch').value='';$('caseType').value='';$('casePriority').value='';syncSel()};$('cases').addEventListener('change',e=>{if(e.target.dataset?.case!==undefined)syncSel()});$('run').onclick=run;$('analyze').onclick=analyze;let apisChanged=false;['manageApis','noApiLink'].forEach(id=>$(id).addEventListener('click',()=>{apisChanged=true}));document.addEventListener('click',e=>{if(e.target.closest('#operations a[href*="#apis"]'))apisChanged=true});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&apisChanged&&!demoMode&&$('project').value){apisChanged=false;loadProject()}});$('report').onclick=generateReport;
+// Generate AI Analysis Report (same server step as the website testing page): builds the report for this run and opens it in a new tab.
+async function generateReport(){const b=$('report');if(!sessionId)return;const pop=window.open('','_blank');if(pop){try{pop.opener=null;pop.document.write('<title>AI analysis report</title><p style="font:15px system-ui,Segoe UI,Arial;padding:28px;color:#0f172a">Generating AI analysis report…</p>')}catch{}}b.disabled=true;try{const d=await api('/api/reports/'+encodeURIComponent(sessionId)+'/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});const url=d.reportUrl||'/api/reports/'+encodeURIComponent(sessionId);if(pop&&!pop.closed)pop.location.replace(url);else window.open(url,'_blank','noopener')}catch(e){if(pop&&!pop.closed)pop.close();status('generationStatus',e.message,'bad')}finally{b.disabled=false}}
+// Failed test in the results: "Re-test This Test" runs only that test (to change a test, use ✎ in the test list).
+$('results').addEventListener('click',e=>{const btn=e.target.closest('[data-retest],[data-rewrite]');if(!btn)return;const id=btn.dataset.retest||btn.dataset.rewrite;let current;try{current=reviewedCases()}catch(err){status('generationStatus',err.message,'bad');return}const i=current.findIndex(c=>String(c.id)===String(id));if(i<0){status('generationStatus',id+' is no longer in the test list.','bad');return}if(btn.dataset.rewrite){openEditor(i);return}if(/^(Running|Starting)/.test($('runState').textContent)){status('generationStatus','Wait for the current run to finish.','bad');return}const boxes=[...document.querySelectorAll('[data-case]')],before=boxes.map(x=>x.checked);boxes.forEach(x=>{x.checked=Number(x.dataset.case)===i});const run=$('run');run.disabled=false;run.dataset.retestId=id;run.click();boxes.forEach((x,j)=>{x.checked=before[j]});syncSel()});updateMode();updateAuth();boot();
 })();
 </script>
 </body>

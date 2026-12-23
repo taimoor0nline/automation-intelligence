@@ -5,10 +5,13 @@ const { requireAuth, requireRole } = require('../services/authService');
 const { getSession } = require('../data/sessionStore');
 const { discoverOpenApi, normalizeManualOperation, normalizeBaseUrl } = require('../services/restApiDiscoveryService');
 const { generateRestTestCases } = require('../services/restTestCaseAiService');
+const { suggestOperations } = require('../services/restEndpointSuggestService');
 const { assessRestTestCases, generateRestAutomation, readinessSummary } = require('../services/restAutomationService');
 const { executeSingleGeneratedSpec } = require('../services/singleSpecRunner');
 const { buildAnalyticsReport } = require('../services/reportGenerator');
 const { normalizeProfile } = require('../services/aiModelProfiles');
+const persistence = require('../services/persistenceService');
+const { listApiEnvironments, resolveApiAddress } = require('../services/restEnvironmentAddress');
 
 const TEST_ID = /^TC(?:\d{3}|-H\d{3})$/;
 const READY = 'READY';
@@ -40,11 +43,16 @@ function runtimeAuth(input, target, { requireSecret = true } = {}) {
   return runtime;
 }
 
-async function assertProjectAccess(req, projectId, allowedRoles = ['QA','MANAGER']) {
+// Same rule as the other project pages: a manager sees every project; everyone else only the projects they are a member of.
+// Adding, changing or deleting APIs and endpoints (and generating or running tests) needs the QA or project manager role
+// in that project; any member can view them.
+async function assertProjectAccess(req, projectId) {
   const role = String(req.user?.role || '').toUpperCase();
-  if (allowedRoles.includes(role) || role === 'MANAGER') return;
-  const membership = await db.query('select 1 from project_members where project_id=$1 and user_id=$2', [projectId, req.user.sub]);
+  if (role === 'MANAGER') return;
+  const membership = await db.query('select project_role from project_members where project_id=$1 and user_id=$2', [projectId, req.user.sub]);
   if (!membership.rowCount) { const err = new Error('You do not have access to this project.'); err.statusCode = 403; throw err; }
+  const projectRole = String(membership.rows[0].project_role || '').toUpperCase();
+  if (req.method !== 'GET' && !['QA','PROJECT_MANAGER'].includes(projectRole)) { const err = new Error('Project QA or manager permission required.'); err.statusCode = 403; throw err; }
 }
 
 async function targetById(targetId) {
@@ -67,7 +75,7 @@ async function insertOperations(client, targetId, operations, replaceOpenApi = f
 router.get('/api/projects/:projectId/rest-targets', requireAuth, async (req, res) => {
   try {
     await assertProjectAccess(req, req.params.projectId, ['QA','MANAGER']);
-    const result = await db.query(`select t.*, (select count(*)::int from api_operations o where o.api_target_id=t.id and o.enabled=true) as operation_count from api_targets t where t.project_id=$1 order by t.created_at desc`, [req.params.projectId]);
+    const result = await db.query(`select t.*, (select count(*)::int from api_operations o where o.api_target_id=t.id and o.enabled=true) as operation_count, (select count(*)::int from api_operations o where o.api_target_id=t.id and o.enabled=true and o.source='OPENAPI') as openapi_count, (select coalesce(u.display_name,u.email) from users u where u.id=t.created_by) as created_by_name from api_targets t where t.project_id=$1 order by t.created_at desc`, [req.params.projectId]);
     res.json({ ok: true, targets: result.rows });
   } catch (err) { res.status(err.statusCode || 500).json({ reply: err.message }); }
 });
@@ -114,6 +122,7 @@ router.post('/api/rest-targets/:targetId/refresh', requireAuth, requireRole('QA'
   try {
     const target = await targetById(req.params.targetId);
     if (!target) return res.status(404).json({ reply: 'REST target not found.' });
+    await assertProjectAccess(req, target.project_id, ['QA','MANAGER']);
     if (target.discovery_mode !== 'OPENAPI' || !target.specification_url) return res.status(409).json({ reply: 'Only OpenAPI/Swagger targets can be refreshed.' });
     const imported = await discoverOpenApi(target.specification_url);
     await db.withTransaction(async (client) => {
@@ -134,15 +143,153 @@ router.get('/api/rest-targets/:targetId/operations', requireAuth, async (req, re
   } catch (err) { res.status(err.statusCode || 500).json({ reply: err.message }); }
 });
 
+// Project → APIs: import (or import again) the endpoints of any API from a Swagger / OpenAPI link, Manual APIs too.
+// Swagger endpoints are added or updated; endpoints added by hand stay. The API's base URL is kept (set only when empty).
+// A description or request example typed by hand is kept when the Swagger file has none for that endpoint.
+router.post('/api/rest-targets/:targetId/import-openapi', requireAuth, requireRole('QA','MANAGER'), async (req, res) => {
+  try {
+    const target = await targetById(req.params.targetId);
+    if (!target) return res.status(404).json({ reply: 'REST target not found.' });
+    await assertProjectAccess(req, target.project_id, ['QA','MANAGER']);
+    const url = clean(req.body?.specificationUrl || target.specification_url, 2000);
+    if (!url) return res.status(400).json({ reply: 'Enter the Swagger / OpenAPI link, e.g. https://api.example.com/swagger/v1/swagger.json' });
+    const imported = await discoverOpenApi(url);
+    if (!imported.operations.length) return res.status(400).json({ reply: 'The Swagger file has no endpoints.' });
+    const before = new Map((await db.query('select operation_key,summary,request_example from api_operations where api_target_id=$1', [target.id])).rows.map((r) => [r.operation_key, r]));
+    for (const op of imported.operations) {
+      const old = before.get(op.operationKey); if (!old) continue;
+      if (old.summary && (!op.summary || op.summary === op.operationKey || op.summary === op.operationId)) op.summary = old.summary;
+      if ((op.requestExample === null || op.requestExample === undefined) && old.request_example !== null) op.requestExample = old.request_example;
+    }
+    await db.withTransaction(async (client) => {
+      await client.query("update api_targets set specification_url=$1, base_url=coalesce(nullif(base_url,''),$2), updated_at=now() where id=$3", [imported.specificationUrl || url, imported.baseUrl, target.id]);
+      await insertOperations(client, target.id, imported.operations, true);
+    });
+    const added = imported.operations.filter((op) => !before.has(op.operationKey)).length;
+    res.json({ ok: true, operationCount: imported.operations.length, added, updated: imported.operations.length - added });
+  } catch (err) { res.status(err.statusCode || 400).json({ reply: 'Could not import from Swagger: ' + err.message }); }
+});
+// Story form (API testing story): suggest the endpoints of this API that the story tests.
+// Endpoints written in the story are matched first; otherwise the AI picks from method, path and description only.
+router.post('/api/rest-targets/:targetId/suggest-operations', requireAuth, requireRole('QA','MANAGER'), async (req, res) => {
+  try {
+    const target = await targetById(req.params.targetId);
+    if (!target) return res.status(404).json({ reply: 'REST target not found.' });
+    await assertProjectAccess(req, target.project_id, ['QA','MANAGER']);
+    const story = clean(req.body?.story, 12000);
+    if (!story) return res.status(400).json({ reply: 'Write the story first, then ask for endpoint suggestions.' });
+    const ops = await db.query('select operation_key,method,path,summary,description from api_operations where api_target_id=$1 and enabled=true order by path,method', [target.id]);
+    res.json({ ok: true, ...(await suggestOperations({ story, operations: ops.rows })) });
+  } catch (err) { res.status(err.statusCode || 400).json({ reply: 'Could not suggest endpoints: ' + err.message }); }
+});
 router.post('/api/rest-targets/:targetId/operations', requireAuth, requireRole('QA','MANAGER'), async (req, res) => {
   try {
     const target = await targetById(req.params.targetId);
     if (!target) return res.status(404).json({ reply: 'REST target not found.' });
+    await assertProjectAccess(req, target.project_id, ['QA','MANAGER']);
     const operation = normalizeManualOperation(req.body || {});
     await db.withTransaction(async (client) => insertOperations(client, req.params.targetId, [operation]));
     const saved = await db.query('select * from api_operations where api_target_id=$1 and operation_key=$2', [req.params.targetId, operation.operationKey]);
     res.status(201).json({ ok: true, operation: saved.rows[0] });
   } catch (err) { res.status(400).json({ reply: err.message }); }
+});
+
+// Project → APIs: change an API's name, base URL or login type (passwords and tokens are never saved; they are typed when running).
+router.patch('/api/rest-targets/:targetId', requireAuth, requireRole('QA','MANAGER'), async (req, res) => {
+  try {
+    const target = await targetById(req.params.targetId);
+    if (!target) return res.status(404).json({ reply: 'API not found.' });
+    await assertProjectAccess(req, target.project_id, ['QA','MANAGER']);
+    const name = clean(req.body?.name, 200);
+    if (!name) return res.status(400).json({ reply: 'API name is required.' });
+    const baseUrl = normalizeBaseUrl(clean(req.body?.baseUrl, 2000) || target.base_url);
+    const type = authType(req.body?.authType || target.auth_type || 'NONE');
+    const config = safeAuthConfig(type, req.body?.authConfig || {});
+    const saved = await db.query('update api_targets set name=$1, base_url=$2, auth_type=$3, auth_config=$4::jsonb, updated_at=now() where id=$5 returning *', [name, baseUrl, type, JSON.stringify(config), target.id]);
+    res.json({ ok: true, target: saved.rows[0] });
+  } catch (err) { res.status(err.statusCode || 400).json({ reply: err.message }); }
+});
+
+// API page → "Address per environment": the address this API has in each project environment (QA, Staging, Live).
+router.get('/api/rest-targets/:targetId/environments', requireAuth, async (req, res) => {
+  try {
+    const target = await targetById(req.params.targetId);
+    if (!target) return res.status(404).json({ reply: 'API not found.' });
+    await assertProjectAccess(req, target.project_id);
+    res.json({ ok: true, baseUrl: target.base_url, environments: await listApiEnvironments(target) });
+  } catch (err) { res.status(err.statusCode || 400).json({ reply: err.message }); }
+});
+
+// Environments tab → environment popup → "API addresses": every API of the project with its address in this environment.
+router.get('/api/projects/:projectId/api-addresses', requireAuth, async (req, res) => {
+  try {
+    await assertProjectAccess(req, req.params.projectId);
+    const envId = /^[0-9a-f-]{36}$/i.test(String(req.query.environmentId || '')) ? String(req.query.environmentId) : null;
+    if (envId) {
+      const env = await db.query('select 1 from project_environments where id=$1 and project_id=$2', [envId, req.params.projectId]);
+      if (!env.rowCount) return res.status(404).json({ reply: 'Environment not found.' });
+    }
+    const r = await db.query(`select t.id, t.name, t.base_url, a.base_url api_url from api_targets t
+      left join api_target_environments a on a.api_target_id = t.id and a.environment_id = $2
+      where t.project_id = $1 order by lower(t.name)`, [req.params.projectId, envId]);
+    res.json({ ok: true, apis: r.rows.map((x) => ({ id: x.id, name: x.name, baseUrl: x.base_url, apiUrl: x.api_url || null })) });
+  } catch (err) { res.status(err.statusCode || 400).json({ reply: err.message }); }
+});
+
+// Save one environment's address for this API. Empty = the environment uses the API's own base URL.
+router.put('/api/rest-targets/:targetId/environments/:environmentId', requireAuth, requireRole('QA','MANAGER'), async (req, res) => {
+  try {
+    const target = await targetById(req.params.targetId);
+    if (!target) return res.status(404).json({ reply: 'API not found.' });
+    await assertProjectAccess(req, target.project_id);
+    const env = await resolveApiAddress(target, req.params.environmentId);
+    const raw = clean(req.body?.baseUrl, 2000);
+    if (!raw) await db.query('delete from api_target_environments where api_target_id=$1 and environment_id=$2', [target.id, env.environmentId]);
+    else {
+      const baseUrl = normalizeBaseUrl(raw);
+      await db.query(`insert into api_target_environments(api_target_id,environment_id,base_url,updated_by) values($1,$2,$3,$4)
+        on conflict (api_target_id,environment_id) do update set base_url=excluded.base_url, updated_by=excluded.updated_by, updated_at=now()`,
+        [target.id, env.environmentId, baseUrl, req.user?.sub || null]);
+    }
+    res.json({ ok: true, environments: await listApiEnvironments(target) });
+  } catch (err) { res.status(err.statusCode || 400).json({ reply: err.message }); }
+});
+
+// Project → APIs: delete an API and its endpoints. Past runs and their results stay (they only lose the link to this API).
+router.delete('/api/rest-targets/:targetId', requireAuth, requireRole('QA','MANAGER'), async (req, res) => {
+  try {
+    const target = await targetById(req.params.targetId);
+    if (!target) return res.status(404).json({ reply: 'API not found.' });
+    await assertProjectAccess(req, target.project_id, ['QA','MANAGER']);
+    await db.query('delete from api_targets where id=$1', [target.id]);
+    res.json({ ok: true });
+  } catch (err) { res.status(err.statusCode || 400).json({ reply: err.message }); }
+});
+
+// Project → APIs: remove one endpoint. It is only hidden (enabled=false), so past tests and results keep their data; adding it again brings it back.
+router.delete('/api/rest-targets/:targetId/operations/:operationId', requireAuth, requireRole('QA','MANAGER'), async (req, res) => {
+  try {
+    const target = await targetById(req.params.targetId);
+    if (!target) return res.status(404).json({ reply: 'API not found.' });
+    await assertProjectAccess(req, target.project_id, ['QA','MANAGER']);
+    const saved = await db.query('update api_operations set enabled=false, updated_at=now() where id=$1 and api_target_id=$2 and enabled=true returning id', [req.params.operationId, target.id]);
+    if (!saved.rowCount) return res.status(404).json({ reply: 'Endpoint not found.' });
+    await db.query('update api_targets set updated_at=now() where id=$1', [target.id]);
+    res.json({ ok: true });
+  } catch (err) { res.status(err.statusCode || 400).json({ reply: err.message }); }
+});
+
+// Edit the description of one endpoint only: method, path, request body, parameters and tests stay as they are.
+router.patch('/api/rest-targets/:targetId/operations/:operationId', requireAuth, requireRole('QA','MANAGER'), async (req, res) => {
+  try {
+    const target = await targetById(req.params.targetId);
+    if (!target) return res.status(404).json({ reply: 'REST target not found.' });
+    await assertProjectAccess(req, target.project_id, ['QA','MANAGER']);
+    const summary = clean(req.body?.summary, 300);
+    const saved = await db.query('update api_operations set summary=$1, updated_at=now() where id=$2 and api_target_id=$3 returning *', [summary || null, req.params.operationId, req.params.targetId]);
+    if (!saved.rowCount) return res.status(404).json({ reply: 'Endpoint not found.' });
+    res.json({ ok: true, operation: saved.rows[0] });
+  } catch (err) { res.status(err.status || err.statusCode || 400).json({ reply: err.message }); }
 });
 
 function normalizeReviewedRestCases(input, fallback) {
@@ -184,19 +331,28 @@ router.post('/api/rest/sessions/:sessionId/generate', requireAuth, requireRole('
     const story = clean(req.body?.story, 12000);
     if (!story) return res.status(400).json({ reply: 'Business/API requirement is required.' });
     const { target, operations } = await loadRestTarget(req.body?.apiTargetId, req.body?.operationIds);
+    await assertProjectAccess(req, target.project_id);
     const repositoryId = clean(req.body?.repositoryId, 100) || null;
     if (repositoryId) {
       const repo = await db.query('select id from source_repositories where id=$1 and project_id=$2 and source_enabled=true', [repositoryId, target.project_id]);
       if (!repo.rowCount) return res.status(400).json({ reply: 'Source repository does not belong to the REST target project.' });
     }
+    // Started from an API testing story: the story must belong to the same project as the API.
+    const storyId = /^[0-9a-f-]{36}$/i.test(clean(req.body?.storyId, 40)) ? clean(req.body.storyId, 40) : null;
+    if (storyId && db.isConfigured()) {
+      const st = await db.query('select id from project_stories where id=$1 and project_id=$2', [storyId, target.project_id]);
+      if (!st.rowCount) return res.status(400).json({ reply: 'The story does not belong to the project of this API.' });
+    }
+    // The chosen environment's address for this API (API testing page → Environment); none chosen = the API's base URL.
+    const address = await resolveApiAddress(target, req.body?.environmentId || null);
     const modelTier = normalizeProfile(req.body?.aiModelTier || process.env.AI_MODEL_DEFAULT || 'strong');
     const generated = await generateRestTestCases({ story, operations, modelTier });
     const session = getSession(req.params.sessionId);
     session.state = 'AWAITING_APPROVAL';
     session.targetType = 'REST';
     session.story = story;
-    session.targetUrl = target.base_url;
-    session.environment = clean(req.body?.environment, 100) || 'Test';
+    session.targetUrl = address.baseUrl;
+    session.environment = address.environment || clean(req.body?.environment, 100) || 'Test';
     session.projectId = target.project_id;
     session.repositoryId = repositoryId;
     session.apiTargetId = target.id;
@@ -209,7 +365,17 @@ router.post('/api/rest/sessions/:sessionId/generate', requireAuth, requireRole('
     session.automationReadiness = readinessSummary(session.testCases);
     session.readinessValidated = true;
     session.failureAnalyses = [];
-    res.json({ ok: true, feature: generated.feature || target.name, targetType: 'REST', target: { id: target.id, name: target.name, baseUrl: target.base_url, discoveryMode: target.discovery_mode, authType: target.auth_type }, operationCount: operations.length, testCases: session.testCases, automationReadiness: session.automationReadiness, readinessPending: false });
+    // Link the generated API tests to their story, so they appear under the story like its website tests.
+    if (storyId) {
+      session.projectStoryId = storyId;
+      session.contextSource = { type: 'STORY', storyId, taskId: null };
+      if (persistence.enabled()) {
+        await persistence.persistSession(req.params.sessionId, session, { projectId: target.project_id, repositoryId, userId: req.user?.sub || null });
+        await db.query('update test_sessions set project_story_id=$1 where id=$2', [storyId, req.params.sessionId]);
+        await db.query('insert into story_test_sessions(story_id,session_id) values($1,$2) on conflict do nothing', [storyId, req.params.sessionId]);
+      }
+    }
+    res.json({ ok: true, feature: generated.feature || target.name, targetType: 'REST', target: { id: target.id, name: target.name, baseUrl: session.targetUrl, environment: session.environment, discoveryMode: target.discovery_mode, authType: target.auth_type }, operationCount: operations.length, testCases: session.testCases, automationReadiness: session.automationReadiness, readinessPending: false });
   } catch (err) { res.status(400).json({ reply: err.message }); }
 });
 
@@ -218,6 +384,7 @@ router.post('/api/rest/sessions/:sessionId/run', requireAuth, requireRole('QA','
   try {
     if (session.targetType !== 'REST') return res.status(409).json({ reply: 'This session is not a REST API test session.' });
     const loaded = await loadRestTarget(session.apiTargetId, session.apiOperationIds);
+    await assertProjectAccess(req, loaded.target.project_id);
     const operations = Array.isArray(session.apiOperations) && session.apiOperations.length ? session.apiOperations : loaded.operations;
     session.apiAuth = runtimeAuth(req.body?.apiAuth || session.apiAuth || { type: loaded.target.auth_type }, loaded.target, { requireSecret: true });
     session.testCases = assessRestTestCases(normalizeReviewedRestCases(req.body?.reviewedTestCases, session.testCases), operations);

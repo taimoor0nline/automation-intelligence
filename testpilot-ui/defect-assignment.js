@@ -41,7 +41,7 @@
     const box=document.createElement('div');
     box.id='testModeSwitch';
     box.className='test-mode-switch';
-    box.innerHTML='<span class="active">Web UI</span><a href="/rest.html">REST API</a><a href="/live" target="_blank" rel="noopener">Live Browser</a>';
+    box.innerHTML='<span class="active">Web UI</span><a href="/rest.html">API</a><a href="/live" target="_blank" rel="noopener">Live Browser</a>';
     insertBeforeIfChild(header,box,directStatus);
   }
 
@@ -86,7 +86,7 @@
     const modal=document.createElement('div');
     modal.id='testModeChooser';
     modal.className='test-mode-modal';
-    modal.innerHTML=`<div class="test-mode-card"><h2>What would you like to test?</h2><div class="intro">Choose a testing workspace for this demo. You can switch between Web UI and REST API at any time from the header.</div><div class="test-mode-options"><button type="button" class="test-mode-option" data-mode="WEB"><strong>Web UI testing</strong><span>Target URL → business story → AI test cases → human review → deterministic Cypress execution → live browser → PASS/FAIL.</span></button><button type="button" class="test-mode-option" data-mode="REST"><strong>REST API testing</strong><span>Swagger/OpenAPI or manual endpoints → request templates/auth → AI API cases → human review → deterministic cy.request() → PASS/FAIL.</span></button></div></div>`;
+    modal.innerHTML=`<div class="test-mode-card"><h2>What would you like to test?</h2><div class="intro">Choose a testing workspace for this demo. You can switch between Web UI and API at any time from the header.</div><div class="test-mode-options"><button type="button" class="test-mode-option" data-mode="WEB"><strong>Web UI testing</strong><span>Target URL → business story → AI test cases → human review → deterministic Cypress execution → live browser → PASS/FAIL.</span></button><button type="button" class="test-mode-option" data-mode="REST"><strong>API testing</strong><span>Swagger/OpenAPI or manual endpoints → request templates/auth → AI API cases → human review → deterministic cy.request() → PASS/FAIL.</span></button></div></div>`;
     modal.querySelector('[data-mode="WEB"]').onclick=()=>{sessionStorage.setItem(MODE_KEY,'WEB');modal.remove()};
     modal.querySelector('[data-mode="REST"]').onclick=()=>{sessionStorage.setItem(MODE_KEY,'REST');window.location.href='/rest.html'};
     document.body.appendChild(modal);
@@ -111,7 +111,7 @@
       button.id='platformRestApi';
       button.type='button';
       button.className='btn ghost';
-      button.textContent='REST API';
+      button.textContent='API';
       button.onclick=()=>{window.location.href='/rest.html'};
       const defects=document.getElementById('platformDefects');
       const before=defects?.parentNode===actions?defects:actions.firstElementChild;

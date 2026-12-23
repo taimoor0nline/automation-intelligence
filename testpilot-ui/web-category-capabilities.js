@@ -1,7 +1,7 @@
 (function(){
   if(window.__aiTestPilotWebCategoryCapabilities)return;window.__aiTestPilotWebCategoryCapabilities=true;
   const unavailable={
-    API:'Use REST API testing for direct API execution.',
+    API:'Use API testing for direct API execution.',
     COMPATIBILITY:'Current Web UI execution uses one configured browser per run; cross-browser compatibility certification is not part of this execution path.',
     LOAD:'Concurrent load generation is not part of the Web UI execution engine.',
     STRESS:'Stress/saturation execution is not part of the Web UI execution engine.'

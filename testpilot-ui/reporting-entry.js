@@ -98,7 +98,7 @@
   }
 
   function failedCaseActions(test) {
-    if (!test?.fail) return '';
+    if (!test?.fail && test?.state !== 'skipped') return ''; // failed or could not run: offer Re-test
     const id = testCaseId(test);
     if (!id) return '';
     return `<div class="result-retest-actions" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn ghost individual-retest" data-test-case-id="${esc(id)}">Re-test This Test</button><button type="button" class="btn ghost edit-failed-test" data-test-case-id="${esc(id)}">Edit / Rewrite Test</button></div>`;
@@ -114,7 +114,7 @@
       const title = row.querySelector('.result-title') || row.firstElementChild;
       if (!title) return;
       if (test?.evidence?.screenshotAvailable && !row.querySelector('.evidence-open')) title.insertAdjacentHTML('beforeend', screenshotControl(test));
-      if (test?.fail && !row.querySelector('.result-retest-actions')) title.insertAdjacentHTML('beforeend', failedCaseActions(test));
+      if ((test?.fail || test?.state === 'skipped') && !row.querySelector('.result-retest-actions')) title.insertAdjacentHTML('beforeend', failedCaseActions(test));
     });
   }
 
@@ -214,7 +214,7 @@
     const rows = Array.isArray(progress.tests) ? progress.tests.map((test) => {
       const duration = test.durationMs == null ? '' : `<div class="expected">Duration: ${esc(test.durationMs)} ms</div>`;
       const error = test.err?.message ? `<div class="expected">${esc(test.err.message).slice(0, 260)}</div>` : '';
-      return `<div class="result"><div class="result-title">${esc(test.title)}${duration}${error}${screenshotControl(test)}</div><span class="badge ${test.pass ? 'pass' : 'fail'}">${test.pass ? 'PASS' : 'FAIL'}</span></div>`;
+      return `<div class="result"><div class="result-title">${esc(test.title)}${duration}${error}${screenshotControl(test)}</div><span class="badge ${test.pass ? 'pass' : test.state === 'skipped' ? 'skip' : 'fail'}">${test.pass ? 'PASS' : test.state === 'skipped' ? 'COULD NOT RUN' : 'FAIL'}</span></div>`;
     }).join('') : '';
 
     const remaining = Math.max(0, total - completed);

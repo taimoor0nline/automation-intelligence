@@ -233,6 +233,200 @@ document.addEventListener('click',async e=>{
  if(!await confirmDanger({title:(activate?'Activate ':'Deactivate ')+name+'?',message:activate?name+' can sign in again and can be added to teams and projects.':name+' can no longer sign in and is signed out at once. Their name stays on runs, tasks and the Audit. They are not offered when adding people to teams or projects.',confirmLabel:activate?'Activate':'Deactivate',tone:'warning'}))return;
  try{await api('/api/users/'+encodeURIComponent(u.id)+'/status',{method:'PATCH',body:JSON.stringify({active:activate})});notice((activate?'Activated ':'Deactivated ')+name+'.','success');await loadUsers();}catch(err){notice(err.message);}
 });
+// ---- Project → APIs: the REST APIs and endpoints that API testing uses (set up once here; the API testing page only picks and runs) ----
+// APIs tab: a table of APIs (👁 Endpoints · ✏ Edit · ↻ Import again · 🗑 Delete) and one small popup to add / edit an API.
+// API page (like Run details): the endpoints of one API in a table (search, paging) with Import from Swagger and + Add endpoint;
+// small popups to add / edit an endpoint and to import. Passwords, tokens and keys are never saved: they are typed when running.
+let apiList=[],apiPageTarget=null,apiOps=[];
+const API_LOGIN={NONE:'No login',BEARER:'Bearer token',BASIC:'User name and password',API_KEY_HEADER:'API key'};
+const apiCanEdit=()=>['PROJECT_MANAGER','QA'].includes(state.context?.projectRole);
+const apiLoginText=t=>(API_LOGIN[t.auth_type]||t.auth_type||'No login')+(t.auth_type==='API_KEY_HEADER'&&t.auth_config?.headerName?' ('+t.auth_config.headerName+')':'');
+const apiSourceText=t=>{const n=Number(t.operation_count||0),sw=Number(t.openapi_count||0);return sw&&n-sw?'Swagger + Manual':sw||(!n&&t.discovery_mode==='OPENAPI')?'Swagger':'Manual';};
+const apiModeVal=()=>document.querySelector('input[name="apiMode"]:checked')?.value||'OPENAPI';
+async function loadApis(){
+ const d=await api('/api/projects/'+encodeURIComponent(state.projectId)+'/rest-targets');
+ apiList=d.targets||[];
+ const canEdit=apiCanEdit();
+ $('apiCount').textContent=apiList.length;
+ $('apiCreate').hidden=!canEdit;
+ $('apiRows').innerHTML=apiList.map(t=>{
+  const n=Number(t.operation_count||0);
+  const actions=actionIcon('eye','data-api-open="'+esc(t.id)+'"','Endpoints of '+t.name)
+   +(canEdit?actionIcon('edit','data-api-edit="'+esc(t.id)+'"','Edit API '+t.name):'')
+   +(canEdit&&t.specification_url?actionIcon('sync','data-api-sync="'+esc(t.id)+'"','Import the endpoints of '+t.name+' again from Swagger'):'')
+   +(canEdit?actionIcon('remove','data-api-remove="'+esc(t.id)+'"','Delete API '+t.name):'');
+  return '<tr><td><strong>'+esc(t.name)+'</strong></td><td class="tn-api-path">'+esc(t.base_url||'')+'</td>'
+   +'<td data-sort="'+n+'">'+n+(n===1?' endpoint':' endpoints')+'</td><td>'+esc(apiLoginText(t))+'</td><td>'+apiSourceText(t)+'</td>'
+   +createdCell(t.created_by_name,t.created_at)+updatedCell(t.created_by_name,t.updated_at,t.created_by_name,t.created_at)
+   +'<td><span class="tn-icon-actions">'+actions+'</span></td></tr>';
+ }).join('')||'<tr><td colspan="8" class="tn-empty">No API added yet.'+(canEdit?' Use + Add API.':'')+'</td></tr>';
+}
+// ---- Add / edit API popup: name, Swagger or Manual, Swagger link or base URL, login ----
+function apiFormError(m,warn){const el=$('apiFormError');el.textContent=m||'';el.classList.toggle('d-none',!m);el.classList.toggle('alert-danger',!warn);el.classList.toggle('alert-warning',!!warn);}
+// Same website added twice (e.g. once by hand, once from Swagger): warn before a second API is made.
+// Matches the same Swagger link, or the same address (a Swagger link on the same site as an existing API counts too).
+let apiDupOkKey='';
+// Changing the name, mode or address after the warning asks again.
+document.addEventListener('input',e=>{if(apiDupOkKey&&e.target.closest?.('#apiEditForm')){apiDupOkKey='';apiFormError('');$('apiSave').textContent='Save';}});
+function apiAddrKey(u){try{const x=new URL(u);return (x.origin+x.pathname).replace(/\/+$/,'').toLowerCase();}catch{return '';}}
+function apiOrigin(u){try{return new URL(u).origin.toLowerCase();}catch{return '';}}
+function apiDuplicate(mode,baseUrl,spec){const b=apiAddrKey(baseUrl),s=apiAddrKey(spec),so=apiOrigin(spec);
+ return apiList.find(x=>(mode==='OPENAPI'&&s&&(apiAddrKey(x.specification_url)===s||apiOrigin(x.base_url)===so))||(mode==='MANUAL'&&b&&apiAddrKey(x.base_url)===b))||null;}
+// Manual API: Base URL starts as the project's website address (default environment), changed only if the API is elsewhere.
+// Swagger: empty, so the address in the Swagger file is used.
+function apiEnvAddress(){const envs=(state.context?.environments||[]).filter(e=>e.is_active!==false),env=envs.find(e=>e.is_default)||envs[0];
+ try{return new URL(env?.base_url||state.context?.project?.target_url||'').origin;}catch{return '';}}
+function syncApiForm(){
+ const edit=Boolean($('apiId').value),swagger=apiModeVal()==='OPENAPI',base=$('apiBaseUrl');
+ if(!edit){const env=apiEnvAddress();if(!swagger&&!base.value.trim()&&env){base.value=env;base.dataset.fromEnv='1';}else if(swagger&&base.dataset.fromEnv==='1'&&base.value.trim()===env){base.value='';}if(base.value.trim()!==env)delete base.dataset.fromEnv;}
+ $('apiSpecField').hidden=!swagger||edit;
+ $('apiBaseLabel').textContent=swagger&&!edit?'Base URL':'Base URL *';
+ $('apiBaseHint').textContent=swagger?'Empty = the address in the Swagger file.':'From the project environment. Change it if the API is on another address.';
+ $('apiBaseHint').hidden=edit||(!swagger&&base.dataset.fromEnv!=='1');
+ $('apiKeyField').hidden=$('apiAuthType').value!=='API_KEY_HEADER';
+}
+document.addEventListener('change',e=>{if(e.target.name==='apiMode'||e.target.id==='apiAuthType')syncApiForm();});
+function openApiModal(t){
+ $('apiEditForm').reset();apiFormError('');apiDupOkKey='';$('apiSave').textContent='Save';
+ $('apiId').value=t?.id||'';
+ $('apiModalTitle').textContent=t?'Edit API':'Add API';
+ $('apiName').value=t?.name||'';
+ for(const r of document.querySelectorAll('input[name="apiMode"]')){r.checked=r.value===(t?.discovery_mode||'OPENAPI');r.disabled=Boolean(t);}
+ $('apiSpecUrl').value=t?.specification_url||'';
+ $('apiBaseUrl').value=t?.base_url||'';delete $('apiBaseUrl').dataset.fromEnv;
+ $('apiAuthType').value=t?.auth_type||'NONE';
+ $('apiKeyHeader').value=t?.auth_config?.headerName||'X-API-Key';
+ syncApiForm();
+ bootstrap.Modal.getOrCreateInstance($('apiModal')).show();
+}
+document.addEventListener('submit',async e=>{
+ if(e.target.id!=='apiEditForm')return;e.preventDefault();apiFormError('');
+ const project=requireProject(),id=$('apiId').value,btn=$('apiSave');
+ const mode=apiModeVal(),name=$('apiName').value.trim(),baseUrl=$('apiBaseUrl').value.trim(),spec=$('apiSpecUrl').value.trim(),authType=$('apiAuthType').value;
+ const authConfig=authType==='API_KEY_HEADER'?{headerName:$('apiKeyHeader').value.trim()}:{};
+ if(!name&&(id||mode==='MANUAL')){apiFormError('Enter the API name.');return;}
+ if(!id&&mode==='OPENAPI'&&!spec){apiFormError('Enter the Swagger link.');return;}
+ if((id||mode==='MANUAL')&&!baseUrl){apiFormError('Enter the base URL, e.g. https://api.example.com');return;}
+ if(authType==='API_KEY_HEADER'&&!authConfig.headerName){apiFormError('Enter the API key header, e.g. X-API-Key');return;}
+ if(!id){const dup=apiDuplicate(mode,baseUrl,spec),key=mode+'|'+(mode==='OPENAPI'?spec:baseUrl);
+  if(dup&&apiDupOkKey!==key){apiDupOkKey=key;apiFormError('"'+(dup.name||'An API')+'" already uses '+(dup.base_url||dup.specification_url)+'. To add more endpoints, open it and use Import from Swagger or + Add endpoint. Click Add anyway only if this is a different API.',true);btn.textContent='Add anyway';return;}}
+ btn.disabled=true;btn.textContent=!id&&mode==='OPENAPI'?'Importing…':'Saving…';
+ try{
+  if(id){await api('/api/rest-targets/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({name,baseUrl,authType,authConfig})});await loadApis();bootstrap.Modal.getOrCreateInstance($('apiModal')).hide();
+   if(apiActiveView()==='api'&&String(state.apiId)===String(id))await loadApiPage();notice('API saved.','success');return;}
+  const d=await api('/api/projects/'+encodeURIComponent(project)+'/rest-targets',{method:'POST',body:JSON.stringify({discoveryMode:mode,name,specificationUrl:spec,baseUrl,authType,authConfig})});
+  bootstrap.Modal.getOrCreateInstance($('apiModal')).hide();
+  // A new API opens its endpoints page: Swagger shows what was imported, Manual is ready for + Add endpoint.
+  state.apiId=d.target?.id||'';show('api');
+  notice(d.imported?'API saved: '+d.imported.operationCount+' endpoint'+(d.imported.operationCount===1?'':'s')+' imported from Swagger.':'API saved. Now add its endpoints with + Add endpoint.','success');
+ }catch(err){apiFormError(err.message);}finally{btn.disabled=false;btn.textContent='Save';}
+});
+// ---- API page: the endpoints of one API ----
+function apiActiveView(){return document.querySelector('.tn-view.active')?.id?.replace(/^view-/,'')||'';}
+async function loadApiPage(){
+ if(!state.apiId){show('apis','replace');return;}
+ $('apiOpsRows').innerHTML='<tr><td colspan="5" class="tn-empty">Loading endpoints…</td></tr>';
+ if(!apiList.some(x=>String(x.id)===String(state.apiId)))await loadApis();
+ const t=apiList.find(x=>String(x.id)===String(state.apiId));
+ if(!t){notice('This API is no longer in the project.');show('apis','replace');return;}
+ apiPageTarget=t;
+ const project=state.context?.project||{},canEdit=apiCanEdit();
+ $('apiPageTitle').textContent=t.name;
+ $('apiPageMeta').textContent=[t.base_url,apiSourceText(t),apiLoginText(t)].filter(Boolean).join(' · ');
+ $('apiImport').hidden=!canEdit;$('apiOpCreate').hidden=!canEdit;
+ // breadcrumb: Projects › project › APIs › API name
+ $('breadcrumb').innerHTML='<a href="/workspace.html#projects">Projects</a><span aria-hidden="true">›</span><a href="'+esc(projectRoute(state.projectId,'details'))+'">'+esc(project.name||'Project')+'</a><span aria-hidden="true">›</span><a href="'+esc(projectRoute(state.projectId,'apis'))+'">APIs</a><span aria-hidden="true">›</span><span aria-current="page">'+esc(t.name)+'</span>';
+ apiOps=(await api('/api/rest-targets/'+encodeURIComponent(t.id)+'/operations')).operations||[];
+ renderApiOps();
+}
+function renderApiOps(){
+ const canEdit=apiCanEdit();
+ $('apiOpsCount').textContent=apiOps.length;
+ $('apiOpsRows').innerHTML=apiOps.map(o=>'<tr><td data-sort="'+esc(o.method)+'"><span class="tn-api-method">'+esc(o.method)+'</span></td><td class="tn-api-path">'+esc(o.path)+'</td><td>'+esc(o.summary||'')+'</td><td>'+(o.source==='OPENAPI'?'Swagger':'Manual')+'</td>'
+  +'<td><span class="tn-icon-actions">'+(canEdit?actionIcon('edit','data-op-edit="'+esc(o.id)+'"','Edit '+o.method+' '+o.path)+actionIcon('remove','data-op-remove="'+esc(o.id)+'"','Remove '+o.method+' '+o.path):'')+'</span></td></tr>').join('')
+  ||'<tr><td colspan="5" class="tn-empty">No endpoints yet.'+(canEdit?' Use Import from Swagger or + Add endpoint.':'')+'</td></tr>';
+}
+// ---- Add / edit endpoint popup (an edit keeps the method and path: they are the endpoint's key) ----
+function apiOpError(m){const el=$('apiOpError');el.textContent=m||'';el.classList.toggle('d-none',!m);}
+const paramsOf=(o,where)=>{const out={};for(const p of o?.parameters||[])if(p.in===where&&p.name)out[p.name]=p.example??'';return Object.keys(out).length?JSON.stringify(out):'';};
+function openApiOpModal(o){
+ $('apiOpForm').reset();apiOpError('');
+ const swagger=o?.source==='OPENAPI';
+ $('apiOpId').value=o?.id||'';
+ $('apiOpTitle').textContent=o?'Edit endpoint':'Add endpoint';
+ $('apiOpMethod').value=o?.method||'GET';$('apiOpPath').value=o?.path||'';
+ $('apiOpMethod').disabled=$('apiOpPath').disabled=Boolean(o);
+ $('apiOpSummary').value=o?.summary||'';
+ $('apiOpQuery').value=paramsOf(o,'query');$('apiOpPathParams').value=paramsOf(o,'path');$('apiOpHeaders').value=paramsOf(o,'header');
+ $('apiOpBody').value=o&&o.request_example!=null?JSON.stringify(o.request_example,null,1):'';
+ for(const id of ['apiOpQuery','apiOpPathParams','apiOpHeaders','apiOpBody'])$(id).disabled=swagger;
+ $('apiOpSwaggerNote').hidden=!swagger;
+ $('apiOpMore').open=Boolean(o&&!swagger&&($('apiOpQuery').value||$('apiOpPathParams').value||$('apiOpHeaders').value));
+ bootstrap.Modal.getOrCreateInstance($('apiOpModal')).show();
+}
+function apiJsonField(id,label){const raw=$(id).value.trim();if(!raw)return undefined;try{return JSON.parse(raw);}catch{throw new Error(label+' must be valid JSON, e.g. '+($(id).placeholder||'').replace(/^e\.g\.\s*/,''));}}
+document.addEventListener('submit',async e=>{
+ if(e.target.id!=='apiOpForm')return;e.preventDefault();apiOpError();
+ const t=apiPageTarget;if(!t)return;const btn=$('apiOpSave'),id=$('apiOpId').value,old=apiOps.find(x=>String(x.id)===String(id));
+ try{
+  const path=$('apiOpPath').value.trim();if(!path)throw new Error('Enter the endpoint path, e.g. /api/customers');
+  btn.disabled=true;
+  if(old&&old.source==='OPENAPI'){ // Swagger endpoint: only the description is changed here
+   await api('/api/rest-targets/'+encodeURIComponent(t.id)+'/operations/'+encodeURIComponent(old.id),{method:'PATCH',body:JSON.stringify({summary:$('apiOpSummary').value.trim()})});
+  }else{
+   const payload={method:$('apiOpMethod').value,path,summary:$('apiOpSummary').value.trim()};
+   const q=apiJsonField('apiOpQuery','Query parameters'),pp=apiJsonField('apiOpPathParams','Path parameters'),h=apiJsonField('apiOpHeaders','Headers'),b=apiJsonField('apiOpBody','Request body');
+   for(const [k,v,l] of [['query',q,'Query parameters'],['pathParams',pp,'Path parameters'],['headers',h,'Headers']])if(v!==undefined){if(!v||typeof v!=='object'||Array.isArray(v))throw new Error(l+' must be a JSON object, e.g. {"name":"value"}');payload[k]=v;}
+   if(b!==undefined)payload.body=b;
+   await api('/api/rest-targets/'+encodeURIComponent(t.id)+'/operations',{method:'POST',body:JSON.stringify(payload)});
+  }
+  bootstrap.Modal.getOrCreateInstance($('apiOpModal')).hide();
+  await loadApis();await loadApiPage();
+  notice((old?'Endpoint saved: ':'Endpoint added: ')+$('apiOpMethod').value+' '+(old?.path||path)+'.','success');
+ }catch(err){apiOpError(err.message);}finally{btn.disabled=false;}
+});
+// ---- Import from Swagger popup (any API; ↻ in the table imports again from the saved link) ----
+async function importApiSwagger(t,url){
+ const d=await api('/api/rest-targets/'+encodeURIComponent(t.id)+'/import-openapi',{method:'POST',body:JSON.stringify({specificationUrl:url||''})});
+ await loadApis();
+ return d.operationCount+' endpoint'+(d.operationCount===1?'':'s')+' imported from Swagger for '+t.name+' ('+d.added+' new, '+d.updated+' updated). Endpoints added by hand stay.';
+}
+document.addEventListener('submit',async e=>{
+ if(e.target.id!=='apiImportForm')return;e.preventDefault();
+ const t=apiPageTarget,btn=$('apiImportBtn'),url=$('apiImportUrl').value.trim(),err=$('apiImportError');err.classList.add('d-none');
+ if(!t)return;
+ if(!url){err.textContent='Enter the Swagger link, e.g. https://api.example.com/swagger/v1/swagger.json';err.classList.remove('d-none');return;}
+ btn.disabled=true;btn.textContent='Importing…';
+ try{const m=await importApiSwagger(t,url);bootstrap.Modal.getOrCreateInstance($('apiImportModal')).hide();await loadApiPage();notice(m,'success');}
+ catch(x){err.textContent=x.message;err.classList.remove('d-none');}finally{btn.disabled=false;btn.textContent='Import';}
+});
+document.addEventListener('click',async e=>{
+ if(e.target.closest('#apiCreate')){openApiModal(null);return;}
+ if(e.target.closest('#apiPageBack')){show('apis');return;}
+ if(e.target.closest('#apiOpCreate')){openApiOpModal(null);return;}
+ if(e.target.closest('#apiImport')&&apiPageTarget){$('apiImportForm').reset();$('apiImportError').classList.add('d-none');$('apiImportUrl').value=apiPageTarget.specification_url||'';bootstrap.Modal.getOrCreateInstance($('apiImportModal')).show();return;}
+ const byId=attr=>{const el=e.target.closest('['+attr+']');return el?apiList.find(x=>String(x.id)===String(el.getAttribute(attr))):undefined;};
+ let t=byId('data-api-open');if(t){state.apiId=t.id;show('api');return;}
+ t=byId('data-api-edit');if(t){openApiModal(t);return;}
+ t=byId('data-api-sync');
+ if(t){try{notice(await importApiSwagger(t,t.specification_url),'success');}catch(err){notice(err.message);}return;}
+ t=byId('data-api-remove');
+ if(t){
+  const ok=await confirmDanger({title:'Delete this API?',message:'Do you want to delete "'+t.name+'" and its endpoints from this project?',note:'Past test runs and their results are kept. Stories that use this API will need another one.',confirmLabel:'Delete API'});
+  if(!ok)return;
+  try{await api('/api/rest-targets/'+encodeURIComponent(t.id),{method:'DELETE'});await loadApis();notice('API deleted from this project.','success');}catch(err){notice(err.message);}
+  return;
+ }
+ const ed=e.target.closest('[data-op-edit]');
+ if(ed){const o=apiOps.find(x=>String(x.id)===ed.dataset.opEdit);if(o)openApiOpModal(o);return;}
+ const rm=e.target.closest('[data-op-remove]');
+ if(rm&&apiPageTarget){const o=apiOps.find(x=>String(x.id)===rm.dataset.opRemove);if(!o)return;
+  const ok=await confirmDanger({title:'Remove this endpoint?',message:'Do you want to remove '+o.method+' '+o.path+' from "'+apiPageTarget.name+'"?',note:'Past test results are kept. You can add it again later.',confirmLabel:'Remove endpoint'});
+  if(!ok)return;
+  try{await api('/api/rest-targets/'+encodeURIComponent(apiPageTarget.id)+'/operations/'+encodeURIComponent(o.id),{method:'DELETE'});await loadApis();await loadApiPage();notice(o.method+' '+o.path+' removed.','success');}catch(err){notice(err.message);}
+  return;}
+});
+
 // Source code tab: the project's GitHub repositories, laid out like Environments —
 // + Create, a table (search, paging), 👁 View · ✏ Edit · ⛶ Scan · 🗑 Delete, and one popup for create / edit / view.
 let repoList=[];
@@ -331,7 +525,7 @@ document.addEventListener('submit',async e=>{
 // ---- Code scans (Code Intelligence): list, findings popup, and starting a scan ----
 let ciEnabled=false,ciAiEnabled=false,scanList=[],scanPoll=null,scanFindings=[],currentScanId=null,scanAttemptList=[];
 const SCAN_ACTIVE=['QUEUED','PREPARING','RUNNING','NORMALIZING'];
-const SCAN_STATUS={QUEUED:'Queued',PREPARING:'Getting the code',RUNNING:'Scanning',NORMALIZING:'Saving findings',COMPLETED:'Completed',PARTIAL:'Partly completed',FAILED:'Failed',CANCELLED:'Cancelled'};
+const SCAN_STATUS={QUEUED:'Queued',PREPARING:'Scanning',RUNNING:'Scanning',NORMALIZING:'Scanning',COMPLETED:'Completed',PARTIAL:'Partly completed',FAILED:'Failed',CANCELLED:'Cancelled'};
 const SEV_ORDER=['CRITICAL','HIGH','MEDIUM','LOW','INFO'];
 const CAT_LABELS={SAST:'SAST',SCA:'SCA',SECRETS:'Secrets',CONTAINER:'Docker',IAC:'Kubernetes / IaC',AI_REVIEW:'AI code review',QUALITY:'Code quality',ACCESSIBILITY:'Accessibility'};
 async function loadCodeStatus(){try{const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/status');ciEnabled=!!d.enabled;ciAiEnabled=!!d.aiEnabled;}catch{ciEnabled=false;ciAiEnabled=false;}syncStoryScanButton();return ciEnabled;}
@@ -1133,7 +1327,7 @@ function personCell(name,when){
  return '<span class="tn-who">'+(name?esc(name):'<span class="tn-muted">Not recorded</span>')+'</span><div class="tn-when">'+esc(dateTime(when))+'</div>';
 }
 function statusTag(s){const x=String(s||'PENDING');const c=x==='COMPLETED'?'success':x==='ON_HOLD'?'warn':x==='PENDING'?'':'danger';return '<span class="tn-tag '+c+'">'+esc(x.replaceAll('_',' '))+'</span>';}
-const detailViews=new Set(['details','stories','inventory','audit','learning','executions','tasks','team','attachments','environments','source','jira','scans','scan','run','security','secreport','a11y','a11yreport']);
+const detailViews=new Set(['details','stories','inventory','audit','learning','executions','tasks','team','attachments','environments','apis','api','source','jira','scans','scan','run','security','secreport','a11y','a11yreport']);
 const regularViews=new Set(['overview','projects','reports','users','teams']);
 function show(view,historyMode='push'){
  if(!regularViews.has(view)&&!detailViews.has(view))view='projects';
@@ -1144,13 +1338,13 @@ function show(view,historyMode='push'){
  $('projectDetailTabs').classList.toggle('d-none',!inDetails);
  document.querySelectorAll('[data-view]').forEach(el=>{
   const tab=!!el.closest('#projectDetailTabs');
-  const active=el.dataset.view===view||(view==='run'&&el.dataset.view==='executions')||(view==='scan'&&el.dataset.view==='scans')||(view==='secreport'&&el.dataset.view==='security')||(view==='a11yreport'&&el.dataset.view==='a11y')||(!tab&&inDetails&&el.dataset.view==='projects'&&!!el.closest('.tn-top'));
+  const active=el.dataset.view===view||(view==='run'&&el.dataset.view==='executions')||(view==='api'&&el.dataset.view==='apis')||(view==='scan'&&el.dataset.view==='scans')||(view==='secreport'&&el.dataset.view==='security')||(view==='a11yreport'&&el.dataset.view==='a11y')||(!tab&&inDetails&&el.dataset.view==='projects'&&!!el.closest('.tn-top'));
   el.classList.toggle('active',active);
   if(tab){el.setAttribute('aria-selected',String(active));el.tabIndex=active?0:-1;}
   else if(active)el.setAttribute('aria-current','page');
   else el.removeAttribute('aria-current');
  });
- const labels={teams:'Teams',run:'Run details',secreport:'Security report',a11yreport:'Accessibility report',scan:'Scan details',environments:'Project environments',source:'Project source code',jira:'Project Jira',scans:'Project code scans',security:'Project security findings',overview:'Home',projects:'Projects',users:'Administration',details:'Project context & scope',stories:'Project stories',tasks:'Project tasks',reports:'Test reports & evidence',executions:'Project runs & reports',inventory:'Project test cases',audit:'Project audit',learning:'Project AI learning',team:'Project team',attachments:'Project attachments'};
+ const labels={teams:'Teams',run:'Run details',secreport:'Security report',a11yreport:'Accessibility report',scan:'Scan details',environments:'Project environments',apis:'Project APIs',api:'API endpoints',source:'Project source code',jira:'Project Jira',scans:'Project code scans',security:'Project security findings',overview:'Home',projects:'Projects',users:'Administration',details:'Project context & scope',stories:'Project stories',tasks:'Project tasks',reports:'Test reports & evidence',executions:'Project runs & reports',inventory:'Project test cases',audit:'Project audit',learning:'Project AI learning',team:'Project team',attachments:'Project attachments'};
  const project=state.context?.project;
  if(inDetails&&project){
   // Project pages: the project's name is the title, with its key facts underneath.
@@ -1174,6 +1368,8 @@ function show(view,historyMode='push'){
  if((view==='inventory'||view==='audit'||view==='learning')&&state.projectId)loadInventory().catch(e=>notice(e.message));
  if(view==='users')loadUsers().catch(e=>notice(e.message));
  if(view==='source'&&state.projectId)loadRepos().catch(()=>{});
+ if(view==='apis'&&state.projectId)loadApis().catch(e=>notice(e.message));
+ if(view==='api'&&state.projectId)loadApiPage().catch(e=>notice(e.message));
  if(view==='scans'&&state.projectId)loadScansTab().catch(()=>{});
  if(view==='security'&&state.projectId)loadSecurityTab().catch(e=>notice(e.message));
  if((view==='stories'||view==='tasks'||view==='jira')&&state.projectId)loadJira();
@@ -1188,7 +1384,7 @@ function show(view,historyMode='push'){
  const startCardShown=view==='details'&&$('projectStartCard')&&!$('projectStartCard').hidden;
  // Start Testing lives only on Context & scope (its card there); the header button is a fallback for when that card is hidden.
  for(const el of document.querySelectorAll('.tn-page-actions [data-start-project]'))el.hidden=view!=='details'||startCardShown;
- const path=inDetails?(view==='run'&&state.runId?'/workspace.html?projectId='+encodeURIComponent(state.projectId)+'&runId='+encodeURIComponent(state.runId)+'#run':view==='scan'&&state.scanId?'/workspace.html?projectId='+encodeURIComponent(state.projectId)+'&scanId='+encodeURIComponent(state.scanId)+(state.scanAttempt?'&attempt='+encodeURIComponent(state.scanAttempt):'')+'#scan':projectRoute(state.projectId,view)):'/workspace.html#'+view;
+ const path=inDetails?(view==='api'&&state.apiId?'/workspace.html?projectId='+encodeURIComponent(state.projectId)+'&apiId='+encodeURIComponent(state.apiId)+'#api':view==='run'&&state.runId?'/workspace.html?projectId='+encodeURIComponent(state.projectId)+'&runId='+encodeURIComponent(state.runId)+'#run':view==='scan'&&state.scanId?'/workspace.html?projectId='+encodeURIComponent(state.projectId)+'&scanId='+encodeURIComponent(state.scanId)+(state.scanAttempt?'&attempt='+encodeURIComponent(state.scanAttempt):'')+'#scan':projectRoute(state.projectId,view)):'/workspace.html#'+view;
  if(historyMode!=='none'&&window.location.pathname+window.location.search+window.location.hash!==path){
   if(historyMode==='replace')window.history.replaceState(null,'',path);
   else window.history.pushState(null,'',path);
@@ -1209,6 +1405,7 @@ async function openProject(id,section='details',historyMode='push'){
 async function routeFromUrl(){
  const requested=new URLSearchParams(window.location.search).get('projectId');
  state.runId=new URLSearchParams(window.location.search).get('runId')||state.runId||'';
+ state.apiId=new URLSearchParams(window.location.search).get('apiId')||state.apiId||'';
  state.scanId=new URLSearchParams(window.location.search).get('scanId')||state.scanId||'';
  state.scanAttempt=Number(new URLSearchParams(window.location.search).get('attempt'))||null;
  const fragment=window.location.hash.replace('#','');
@@ -1299,23 +1496,26 @@ function renderOverview(){
 }
 function renderStoryList(){
  const c=state.context;
- $('storyList').innerHTML=c.stories.map(x=>'<tr><td><strong>'+esc(x.title)+'</strong>'+jiraStoryRef(x)+storyTypeTags(x)+'</td><td data-sort="'+Number(x.story_points||0)+'">'+(x.story_points?'<span class="tn-points" title="Story points">'+Number(x.story_points)+' pts</span>':'<span class="tn-muted">—</span>')+'</td><td>'+priorityTag(x.priority||'MEDIUM')+'</td>'+createdCell(x.created_by_name,x.created_at)+updatedCell(x.updated_by_name,x.updated_at,x.created_by_name,x.created_at)+'<td><span class="tn-icon-actions">'+actionIcon('edit','data-story="'+esc(x.id)+'"','Edit story '+x.title)+(isCodeStory(x)?actionIcon('scan','data-scan-story="'+esc(x.id)+'"','Scan code for story '+x.title):actionIcon('play','data-start-story="'+esc(x.id)+'"','Start testing story '+x.title))+(state.context?.projectRole==='PROJECT_MANAGER'?actionIcon('remove','data-delete-story="'+esc(x.id)+'"','Delete story '+x.title):'')+'</span></td></tr>').join('')||'<tr><td colspan="6" class="tn-empty">No stories yet. Use + Create to add one.</td></tr>';
+ // Opened with ?editStory=<id> (Edit story on the API testing page): open that story in the editor once.
+ {const want=new URLSearchParams(location.search).get('editStory');if(want&&!state.editStoryOpened){state.editStoryOpened=true;setTimeout(()=>selectStory(want));}}
+ $('storyList').innerHTML=c.stories.map(x=>'<tr><td><strong>'+esc(x.title)+'</strong>'+jiraStoryRef(x)+storyTypeTags(x)+'</td><td data-sort="'+Number(x.story_points||0)+'">'+(x.story_points?'<span class="tn-points" title="Story points">'+Number(x.story_points)+' pts</span>':'<span class="tn-muted">—</span>')+'</td><td>'+priorityTag(x.priority||'MEDIUM')+'</td>'+createdCell(x.created_by_name,x.created_at)+updatedCell(x.updated_by_name,x.updated_at,x.created_by_name,x.created_at)+'<td><span class="tn-icon-actions">'+actionIcon('edit','data-story="'+esc(x.id)+'"','Edit story '+x.title)+(isCodeStory(x)?actionIcon('scan','data-scan-story="'+esc(x.id)+'"','Scan code for story '+x.title):actionIcon('play',((x.story_types||[]).includes('API')?'data-start-api-story':'data-start-story')+'="'+esc(x.id)+'"','Start testing story '+x.title))+(state.context?.projectRole==='PROJECT_MANAGER'?actionIcon('remove','data-delete-story="'+esc(x.id)+'"','Delete story '+x.title):'')+'</span></td></tr>').join('')||'<tr><td colspan="6" class="tn-empty">No stories yet. Use + Create to add one.</td></tr>';
  $('storyEnvironment').innerHTML='<option value="">Select environment</option>'+c.environments.filter(e=>e.is_active!==false).map(e=>'<option value="'+esc(e.id)+'">'+esc(e.name)+(e.is_default?' (default)':'')+'</option>').join('');
 }
 
 // ---- Story type (Functional / Code Intelligence) and Code branch (branches of the linked repository) ----
-const STORY_TYPE_LABELS={FUNCTIONAL:'Functional',CODE_SAST:'SAST',CODE_SECRETS:'Secrets',CODE_SCA:'SCA',CODE_AI_REVIEW:'AI code review',CODE_QUALITY:'Code quality'};
+const STORY_TYPE_LABELS={FUNCTIONAL:'Functional',API:'API testing',CODE_SAST:'SAST',CODE_SECRETS:'Secrets',CODE_SCA:'SCA',CODE_AI_REVIEW:'AI code review',CODE_QUALITY:'Code quality'};
 const branchCache={};
 // Story type: Functional OR Code Intelligence (radio); under Code Intelligence its checks are tick boxes.
 function storyTypeChecks(){return [...document.querySelectorAll('#storyTypePick input[name="storyTypes"]')];}
-// Story type: Functional (website tests), Security testing (library security tests) OR Code Intelligence (code scan only) — radio.
+// Story type: Functional (website tests), Security testing (library security tests), API testing (REST API page) OR Code Intelligence (code scan only) — radio.
 function storyKind(){return document.querySelector('#storyTypePick input[name="storyKind"]:checked')?.value||'FUNCTIONAL';}
 // target: {type:'PULL_REQUEST'|'BRANCH'|'COMMIT', value} — what the story's code scan runs on.
-function setStoryTypes(types,target,security=null){
+function setStoryTypes(types,target,security=null,apiPick=null){
  const list=Array.isArray(types)&&types.length?types:['FUNCTIONAL'];
- const code=list.some(t=>String(t).startsWith('CODE_')),secStory=list.includes('SECURITY');
- for(const r of document.querySelectorAll('#storyTypePick input[name="storyKind"]'))r.checked=r.value===(code?'CODE':secStory?'SECURITY':'FUNCTIONAL');
+ const code=list.some(t=>String(t).startsWith('CODE_')),secStory=list.includes('SECURITY'),apiStory=list.includes('API');
+ for(const r of document.querySelectorAll('#storyTypePick input[name="storyKind"]'))r.checked=r.value===(code?'CODE':secStory?'SECURITY':apiStory?'API':'FUNCTIONAL');
  storySecurityWanted=security?.scenarios||[];storySecurityRoleWanted=security?.role||'';storySecurityList=null;$('storySecurityTargets').value=(security?.targets||[]).join('\n');renderStorySecurityChecks();
+ storyApiWanted={target:apiPick?.target||'',keys:[...(apiPick?.keys||[])]};storyApiTargets=null;storyApiOpsFor=null;storyApiMsg('');
  for(const c of storyTypeChecks())c.checked=code&&list.includes(c.value);
  $('storyTargetType').value=target?.type||'PULL_REQUEST';
  $('storyRepo').dataset.wanted=target?.repo||'';$('storyRepo').value=''; // a new story starts on the newest repository
@@ -1323,6 +1523,61 @@ function setStoryTypes(types,target,security=null){
  $('storyCodeBranch').dataset.wantedType=$('storyTargetType').value;
  syncStoryType();
 }
+// API testing story: the project API (Project → APIs) and the endpoints it tests, kept by key ("GET /api/orders").
+// "Suggest from story" ticks the endpoints written in the story, or asks the AI when none are written; the person confirms.
+let storyApiWanted={target:'',keys:[]},storyApiTargets=null,storyApiLoading=null,storyApiOpsFor=null,storyApiOps=[];
+function storyApiMsg(text,kind){const el=$('storyApiMsg');if(!el)return;el.hidden=!text;el.className='small mt-1 '+(kind==='bad'?'text-danger':kind==='ok'?'text-success':'tn-muted');el.innerHTML=text||'';}
+function storyApiTicked(){return [...document.querySelectorAll('#storyApiOps [data-story-api-op]:checked')].map(c=>c.dataset.storyApiOp);}
+function storyApiLink(){return '/workspace.html?projectId='+encodeURIComponent(state.projectId||'')+'#apis';}
+async function loadStoryApis(){
+ const sel=$('storyApiTarget');if(!sel)return;
+ if(!storyApiTargets){
+  if(!storyApiLoading)storyApiLoading=api('/api/projects/'+encodeURIComponent(requireProject())+'/rest-targets').then(d=>{storyApiTargets=d.targets||[];}).catch(e=>{storyApiTargets=null;storyApiMsg('Could not load the APIs: '+esc(e.message),'bad');}).finally(()=>{storyApiLoading=null;});
+  await storyApiLoading;if(!storyApiTargets)return;
+ }
+ const keep=storyApiWanted.target;
+ sel.innerHTML=storyApiTargets.length?'<option value="">No API chosen (pick from the story text)</option>'+storyApiTargets.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' ('+Number(x.operation_count||0)+(Number(x.operation_count)===1?' endpoint':' endpoints')+')</option>').join(''):'<option value="">No API in this project yet</option>';
+ sel.disabled=!storyApiTargets.length;
+ sel.value=storyApiTargets.some(x=>String(x.id)===String(keep))?String(keep):'';
+ if(keep&&!sel.value){storyApiMsg('The API saved on this story was deleted. Choose another API.','bad');storyApiWanted={target:'',keys:[]};}
+ else if(!storyApiTargets.length)storyApiMsg('Add the API first: <a href="'+esc(storyApiLink())+'" target="_blank" rel="noopener">Project → APIs →</a>');
+ await renderStoryApiOps();
+}
+async function renderStoryApiOps(){
+ const box=$('storyApiOps'),tid=$('storyApiTarget').value;$('storyApiSuggest').disabled=!tid;
+ if(!tid){box.innerHTML='<div class="tn-muted small py-1">Choose an API to see its endpoints.</div>';return;}
+ if(storyApiOpsFor!==tid){box.innerHTML='<div class="tn-muted small py-1">Loading endpoints…</div>';
+  try{storyApiOps=(await api('/api/rest-targets/'+encodeURIComponent(tid)+'/operations')).operations||[];storyApiOpsFor=tid;}catch(e){box.innerHTML='<div class="text-danger small py-1">Could not load the endpoints: '+esc(e.message)+'</div>';return;}
+  if($('storyApiTarget').value!==tid)return;
+ }
+ const want=String(storyApiWanted.target)===String(tid)?storyApiWanted.keys:[];
+ box.innerHTML=storyApiOps.map(o=>'<label class="tn-api-story-op"><input type="checkbox" data-story-api-op="'+esc(o.operation_key)+'"'+(want.includes(o.operation_key)?' checked':'')+'><span class="tn-api-method">'+esc(o.method)+'</span><span class="tn-api-path">'+esc(o.path)+'</span><span class="tn-muted">'+esc(o.summary||'')+'</span></label>').join('')||'<div class="tn-muted small py-1">This API has no endpoints yet. Add them in <a href="'+esc(storyApiLink())+'" target="_blank" rel="noopener">Project → APIs →</a></div>';
+ const gone=want.filter(k=>!storyApiOps.some(o=>o.operation_key===k));
+ if(gone.length)storyApiMsg('No longer in this API (removed or renamed): '+esc(gone.join(', '))+'. Saving the story drops '+(gone.length===1?'it':'them')+'.','bad');
+}
+document.addEventListener('change',e=>{
+ if(e.target.id==='storyApiTarget'){storyApiWanted={target:e.target.value,keys:[]};storyApiMsg('');renderStoryApiOps();return;}
+ if(e.target.matches?.('#storyApiOps [data-story-api-op]'))storyApiWanted={target:$('storyApiTarget').value,keys:storyApiTicked()};
+});
+// Back from Project → APIs (opened in a new tab): load the APIs and endpoints again, keeping the ticks.
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!$('storyApiField')?.hidden&&$('storyModal')?.classList.contains('show')){storyApiTargets=null;storyApiOpsFor=null;loadStoryApis();}});
+document.addEventListener('click',async e=>{
+ if(!e.target.closest('#storyApiSuggest'))return;
+ const btn=$('storyApiSuggest'),tid=$('storyApiTarget').value,form=$('storyForm');if(!tid)return;
+ const text=[form.elements.namedItem('title')?.value,form.elements.namedItem('story')?.value,form.elements.namedItem('acceptanceCriteria')?.value].map(v=>String(v||'').trim()).filter(Boolean).join('\n\n');
+ if(!String(form.elements.namedItem('story')?.value||'').trim()){storyApiMsg('Write the story first, then ask for suggestions.','bad');return;}
+ btn.disabled=true;btn.textContent='Suggesting…';storyApiMsg('');
+ try{
+  const d=await api('/api/rest-targets/'+encodeURIComponent(tid)+'/suggest-operations',{method:'POST',body:JSON.stringify({story:text})});
+  if($('storyApiTarget').value!==tid)return;
+  const keys=d.operationKeys||[];
+  if(!keys.length){storyApiMsg('No endpoint of this API fits the story. Tick the endpoints yourself.','bad');return;}
+  storyApiWanted={target:tid,keys};
+  for(const c of document.querySelectorAll('#storyApiOps [data-story-api-op]'))c.checked=keys.includes(c.dataset.storyApiOp);
+  storyApiMsg((d.source==='AI'?'Suggested by AI':'Found in the story')+': '+esc(keys.join(', '))+'. Check them, then save the story.'+(d.source==='AI'&&d.reason?' <span class="tn-muted">('+esc(d.reason)+')</span>':''),'ok');
+ }catch(err){storyApiMsg(esc(err.message),'bad');}
+ finally{btn.disabled=!$('storyApiTarget').value;btn.textContent='Suggest from story';}
+});
 // Security story: the library scenarios as tick boxes (the ticked ones are kept when the list is drawn again).
 let storySecurityWanted=[],storySecurityList=null,storySecurityRoleWanted='';
 // Access-control tests (AUTHZ-…): "Log in as" lists the roles of the story environment's test users (no passwords).
@@ -1427,23 +1682,24 @@ function renderStorySecurityChecks(){
  api('/api/projects/'+encodeURIComponent(requireProject())+'/security/scenarios').then(d=>{storySecurityList=d.scenarios||[];done(storySecurityList);}).catch(()=>{box.innerHTML='<span class="text-danger small">Could not load the security tests.</span>';});
 }
 function syncStoryType(){
- const code=storyKind()==='CODE',secStory=storyKind()==='SECURITY',checks=storyTypeChecks(),on=checks.filter(c=>c.checked);
+ const code=storyKind()==='CODE',secStory=storyKind()==='SECURITY',apiStory=storyKind()==='API',checks=storyTypeChecks(),on=checks.filter(c=>c.checked);
  $('storySecurityField').hidden=!secStory;
+ $('storyApiField').hidden=!apiStory;if(apiStory)loadStoryApis();
  renderStorySecurityPicked();
  if(secStory)renderStorySecurityRole();
  for(const c of checks)c.disabled=!code; // code checks only count for a Code Intelligence story
  const secOn=[...document.querySelectorAll('input[name="storySecurityScenario"]:checked')].map(c=>c.value);
- $('storyTypeSummary').textContent=secStory?(secOn.length?'Security testing: '+secOn.join(', '):'Security testing: tick at least one test'):!code?'Functional':on.length===checks.length?'Code Intelligence (all)':on.length?'Code Intelligence: '+on.map(c=>STORY_TYPE_LABELS[c.value]).join(', '):'Code Intelligence: tick at least one check';
+ $('storyTypeSummary').textContent=apiStory?'API testing':secStory?(secOn.length?'Security testing: '+secOn.join(', '):'Security testing: tick at least one test'):!code?'Functional':on.length===checks.length?'Code Intelligence (all)':on.length?'Code Intelligence: '+on.map(c=>STORY_TYPE_LABELS[c.value]).join(', '):'Code Intelligence: tick at least one check';
  $('storyBranchField').hidden=!code;
  // Only the fields of the chosen type: website-testing parts (known pages, page scope, the testing note, Test Studio button)
  // and acceptance criteria are hidden for a code scan or security story (their ticked checks decide pass / fail).
- for(const id of ['storyPagesRow','storyFunctionalNote','storyLaunch','storyAcceptField']){const e=$(id);if(e)e.hidden=code||secStory;}
+ for(const id of ['storyPagesRow','storyFunctionalNote','storyLaunch','storyAcceptField']){const e=$(id);if(e)e.hidden=code||secStory||(apiStory&&id!=='storyAcceptField');}
  if($('storyFormTag'))$('storyFormTag').textContent=code?'Code scan':secStory?'Security testing':'AI-first testing';
  // Header (new story only; an edit keeps "Edit story · ST-…"), main box label and placeholder follow the type.
  if(!$('storyId')?.value)$('storyFormTitle').textContent=code?'Write code scan story':secStory?'Write security story':'Write business story';
  const label=code?'What the code change does':secStory?'What must stay secure':'Business user story',box=$('storyForm')?.elements.namedItem('story');
  if($('storyTextLabel'))$('storyTextLabel').textContent=label+' *';
- if(box){box.setAttribute('aria-label',label);box.placeholder=code?'As the shop owner, I want the SEO changes to be safe, so that search engines find the shop without opening security holes.':secStory?'Customers must only see their own invoices: the invoice pages and APIs need a login and a valid token.':'As a customer, I want to sign in so that I can view my account...';}
+ if(box){box.setAttribute('aria-label',label);box.placeholder=code?'As the shop owner, I want the SEO changes to be safe, so that search engines find the shop without opening security holes.':apiStory?'As a customer, I want the login API to refuse wrong passwords, so that nobody can sign in as me.':secStory?'Customers must only see their own invoices: the invoice pages and APIs need a login and a valid token.':'As a customer, I want to sign in so that I can view my account...';}
  // The story's ⛶ Scan: on when code scanning is enabled and the story is saved (re-applied after the form's permission switch).
  syncStoryScanButton();
  if(code)loadStoryTargets();
@@ -1496,7 +1752,7 @@ function storyTypeTags(x){
  // Functional as its own tag; the Code Intelligence checks together in one tag (branch on hover).
  const code=types.filter(t=>t.startsWith('CODE_')).map(t=>STORY_TYPE_LABELS[t]||t);
  return '<div class="tn-story-types">'+(types.includes('FUNCTIONAL')?'<span class="tn-tag">Functional</span>':'')
-  +(types.includes('SECURITY')?'<span class="tn-tag tn-tag-code" title="Security tests: '+esc((x.security_scenarios||[]).join(', ')+((x.security_targets||[]).length?' · on '+x.security_targets.join(', '):''))+'">Security testing</span>':'')
+  +(types.includes('API')?'<span class="tn-tag tn-tag-code" title="'+esc((x.api_operation_keys||[]).length?'API testing: '+x.api_operation_keys.join(', '):'Tested on the API testing page')+'">API testing</span>':'')+(types.includes('SECURITY')?'<span class="tn-tag tn-tag-code" title="Security tests: '+esc((x.security_scenarios||[]).join(', ')+((x.security_targets||[]).length?' · on '+x.security_targets.join(', '):''))+'">Security testing</span>':'')
   +(code.length?'<span class="tn-tag tn-tag-code" title="Code Intelligence · scan by '+esc(targetText(x))+'">Code: '+esc(code.join(' · '))+'</span>':'')+'</div>';
 }
 // "pull request #45", "branch main", "commit a1b2c3d" (empty = project default branch).
@@ -1513,7 +1769,7 @@ function selectStory(id){
  for(const [key,val] of Object.entries({title:story.title,referenceNo:story.reference_no,story:story.story,acceptanceCriteria:story.acceptance_criteria,pagePaths:story.page_paths,priority:story.priority,environmentId:story.environment_id,storyPoints:story.story_points,pageScope:story.page_scope||'ALL_DISCOVERED_PAGES'})){
  if(form.elements.namedItem(key))form.elements.namedItem(key).value=val||'';
  }
- setStoryTypes(story.story_types,{type:story.code_target_type||'BRANCH',value:story.code_target||story.code_branch||'',repo:story.code_repository_id||''},{scenarios:story.security_scenarios||[],targets:story.security_targets||[],role:story.security_role||''});
+ setStoryTypes(story.story_types,{type:story.code_target_type||'BRANCH',value:story.code_target||story.code_branch||'',repo:story.code_repository_id||''},{scenarios:story.security_scenarios||[],targets:story.security_targets||[],role:story.security_role||''},{target:story.api_target_id||'',keys:story.api_operation_keys||[]});
  $('storyFormTitle').textContent='Edit story · '+(story.reference_no||'');
  show('stories');
  openStoryModal();
@@ -1523,12 +1779,17 @@ function openStoryModal(){storyFormError('');loadCodeStatus();bootstrap.Modal.ge
 function storyFormError(message){const el=$('storyFormError');if(!el)return;el.textContent=message;el.classList.toggle('d-none',!message);}
 async function saveStory(){
  const p=requireProject(),values=formPayload($('storyForm')),id=$('storyId').value;
- values.storyTypes=storyKind()==='CODE'?storyTypeChecks().filter(c=>c.checked).map(c=>c.value):storyKind()==='SECURITY'?['SECURITY']:['FUNCTIONAL'];
+ values.storyTypes=storyKind()==='CODE'?storyTypeChecks().filter(c=>c.checked).map(c=>c.value):storyKind()==='SECURITY'?['SECURITY']:storyKind()==='API'?['API']:['FUNCTIONAL'];
  if(storyKind()==='SECURITY'){
   values.securityScenarios=[...document.querySelectorAll('input[name="storySecurityScenario"]:checked')].map(c=>c.value);
   if(!values.securityScenarios.length)throw Error('Tick at least one security test for a Security story.');
   values.securityTargets=$('storySecurityTargets').value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
   if(!$('storySecurityRoleWrap').hidden){values.securityRole=$('storySecurityRole').value;if(!values.securityRole&&values.securityScenarios.some(v=>/^AUTHZ-|^BIZ-|^AUTH-00[3-6]$|^(MASS-001|SESS-001|TOKEN-001|SESS-002|SESS-003)$/.test(v)))throw Error('Choose the role to log in as (needed for access-control, mass assignment and logout tests).');}
+ }
+ if(storyKind()==='API'&&storyApiTargets){
+  values.apiTargetId=$('storyApiTarget').value||null;
+  values.apiOperationKeys=values.apiTargetId?(storyApiOpsFor===values.apiTargetId?storyApiTicked():storyApiWanted.keys):[];
+  if(values.apiTargetId&&!values.apiOperationKeys.length)throw Error('Tick at least one endpoint to test, or choose "No API chosen".');
  }
  if(!values.storyTypes.length)throw Error('Tick at least one Code Intelligence check.');
  values.codeTargetType=$('storyTargetType').value;values.codeTarget='';
@@ -1645,7 +1906,7 @@ async function loadWorkflow(){
  const locked=d.projectRole!=='PROJECT_MANAGER';
  f.querySelectorAll('input,select,button').forEach(x=>x.disabled=locked);
 }
-async function loadInventory(){const project=requireProject();const [inventory,audit,repairMemory]=await Promise.all([api('/api/projects/'+encodeURIComponent(project)+'/test-inventory'),api('/api/projects/'+encodeURIComponent(project)+'/audit'),api('/api/projects/'+encodeURIComponent(project)+'/repair-memory?scope='+(state.learningView||'project'))]);$('inventoryCases').innerHTML=inventory.cases.map(x=>'<tr><td>'+(x.story_reference?'<span class="tn-chip-ref">'+esc(x.story_reference)+'</span>':'<span class="tn-chip-none">Unlinked</span>')+'</td><td><span class="tn-case-title">'+esc(x.title)+'</span><div><span class="tn-case-id">'+esc(x.external_case_id)+'</span></div></td><td data-sort="'+(/^ai/i.test(x.source||'')?'AI':'Manual')+'">'+sourceTag(x.source)+'</td><td>'+esc((x=>/^(ui|api)$/i.test(String(x||''))?String(x).toUpperCase():x?String(x).charAt(0).toUpperCase()+String(x).slice(1).toLowerCase():'—')(x.test_category))+'</td><td>'+esc((x=>x?String(x).charAt(0).toUpperCase()+String(x).slice(1).toLowerCase():'—')(x.type))+'</td><td data-sort="'+esc({CRITICAL:4,HIGH:3,MEDIUM:2,LOW:1}[String(x.priority||'').toUpperCase()]||0)+'">'+priorityTag(x.priority)+'</td><td data-sort="'+esc(x.created_at||'')+'">'+personCell(x.created_by_name,x.created_at)+'</td><td data-sort="'+esc(x.updated_at||x.created_at||'')+'">'+personCell(x.updated_by_name,x.updated_at||x.created_at)+'</td><td><span class="tn-session-id" title="'+esc(x.session_id)+'">'+esc(x.session_id)+'</span></td></tr>').join('')||'<tr><td colspan="9" class="tn-empty">No cases yet.</td></tr>';if($('inventoryStories'))$('inventoryStories').innerHTML=inventory.stories.map(x=>'<tr><td>'+esc(x.reference_no||'')+' · '+esc(x.title)+'</td><td>'+x.generation_count+'</td><td>'+x.case_count+'</td><td>'+x.execution_count+'</td></tr>').join('')||'<tr><td colspan="4">No stories yet.</td></tr>';renderLearning(repairMemory.repairs||[]);$('inventoryAudit').innerHTML=audit.events.map(x=>'<tr><td><span class="tn-event">'+esc(auditLabel(x.event_type))+'</span></td><td>'+esc(auditDetails(x))+'</td><td>'+(x.actor_name?'<span class="tn-who">'+esc(x.actor_name)+'</span>':'<span class="tn-muted" title="No user was recorded for this event">System</span>')+'</td><td data-sort="'+esc(x.created_at||'')+'">'+dateTime(x.created_at)+'</td></tr>').join('')||'<tr><td colspan="4" class="tn-empty">No recorded audit events yet.</td></tr>';}
+async function loadInventory(){const project=requireProject();const [inventory,audit,repairMemory]=await Promise.all([api('/api/projects/'+encodeURIComponent(project)+'/test-inventory'),api('/api/projects/'+encodeURIComponent(project)+'/audit'),api('/api/projects/'+encodeURIComponent(project)+'/repair-memory?scope='+(state.learningView||'project'))]);$('inventoryCases').innerHTML=inventory.cases.map(x=>'<tr><td>'+(x.story_reference?'<span class="tn-chip-ref">'+esc(x.story_reference)+'</span>':'<span class="tn-chip-none">Unlinked</span>')+'</td><td><span class="tn-case-title">'+esc(x.title)+'</span><div><span class="tn-case-id">'+esc(x.external_case_id)+'</span></div></td><td data-sort="'+(/^ai/i.test(x.source||'')?'AI':'Manual')+'">'+sourceTag(x.source)+'</td><td data-sort="'+(x.target_type==='REST'?'API':'Website')+'">'+(x.target_type==='REST'?'<span class="tn-src tn-src-api">API</span>':'<span class="tn-src tn-src-web">Website</span>')+'</td><td>'+esc((x=>/^(ui|api)$/i.test(String(x||''))?String(x).toUpperCase():x?String(x).charAt(0).toUpperCase()+String(x).slice(1).toLowerCase():'—')(x.test_category))+'</td><td>'+esc((x=>x?String(x).charAt(0).toUpperCase()+String(x).slice(1).toLowerCase():'—')(x.type))+'</td><td data-sort="'+esc({CRITICAL:4,HIGH:3,MEDIUM:2,LOW:1}[String(x.priority||'').toUpperCase()]||0)+'">'+priorityTag(x.priority)+'</td><td data-sort="'+esc(x.created_at||'')+'">'+personCell(x.created_by_name,x.created_at)+'</td><td data-sort="'+esc(x.updated_at||x.created_at||'')+'">'+personCell(x.updated_by_name,x.updated_at||x.created_at)+'</td><td><span class="tn-session-id" title="'+esc(x.session_id)+'">'+esc(x.session_id)+'</span></td></tr>').join('')||'<tr><td colspan="10" class="tn-empty">No cases yet.</td></tr>';if($('inventoryStories'))$('inventoryStories').innerHTML=inventory.stories.map(x=>'<tr><td>'+esc(x.reference_no||'')+' · '+esc(x.title)+'</td><td>'+x.generation_count+'</td><td>'+x.case_count+'</td><td>'+x.execution_count+'</td></tr>').join('')||'<tr><td colspan="4">No stories yet.</td></tr>';renderLearning(repairMemory.repairs||[]);$('inventoryAudit').innerHTML=audit.events.map(x=>'<tr><td><span class="tn-event">'+esc(auditLabel(x.event_type))+'</span></td><td>'+esc(auditDetails(x))+'</td><td>'+(x.actor_name?'<span class="tn-who">'+esc(x.actor_name)+'</span>':'<span class="tn-muted" title="No user was recorded for this event">System</span>')+'</td><td data-sort="'+esc(x.created_at||'')+'">'+dateTime(x.created_at)+'</td></tr>').join('')||'<tr><td colspan="4" class="tn-empty">No recorded audit events yet.</td></tr>';}
 // Project teams (option B): teams belong to the project; each member has one team, chosen in the members table.
 async function loadTeams(){
  const project=requireProject();
@@ -1867,11 +2128,15 @@ function setupStoryPicker(){
  dialog.addEventListener('close',()=>syncScopeChoice());
 }
 // The shared testing launcher reads these attributes: a story start or a whole-project start, plus the chosen environment.
+// API testing story: Start Testing opens the REST API testing page with the project and story already chosen.
+document.addEventListener('click',e=>{const b=e.target.closest('[data-start-api-story]');if(!b)return;e.preventDefault();window.location.href='/rest.html?projectId='+encodeURIComponent(state.projectId||'')+'&storyId='+encodeURIComponent(b.dataset.startApiStory);});
 function syncStartButton(){
  const button=$('startProjectTesting');if(!button)return;
  const storyId=$('startStory').value;
  button.removeAttribute('data-start-project');button.removeAttribute('data-start-story');
- if(storyId)button.setAttribute('data-start-story',storyId);else button.setAttribute('data-start-project',state.projectId||'');
+ button.removeAttribute('data-start-api-story');
+ const apiStory=storyId&&(state.context?.stories||[]).some(s=>String(s.id)===String(storyId)&&Array.isArray(s.story_types)&&s.story_types.includes('API'));
+ if(apiStory)button.setAttribute('data-start-api-story',storyId);else if(storyId)button.setAttribute('data-start-story',storyId);else button.setAttribute('data-start-project',state.projectId||'');
  button.dataset.environmentId=$('startEnvironment').value||'';
 }
 async function fetchDirectory(){
@@ -3481,6 +3746,13 @@ document.addEventListener('change',async e=>{
 });
 // ---- M9 Security report (sir 7): one page with every security test's latest result, open problems, findings, tasks and limits ----
 let secReportData=null;
+// Open code scan findings of the security checks only (Code quality and Accessibility are not counted).
+function secCodeStats(r){
+ const rows=r?.codeScans?.security||[],sev={CRITICAL:0,HIGH:0,MEDIUM:0,LOW:0},cats=new Map();
+ rows.forEach(x=>{sev[x.severity]=(sev[x.severity]||0)+x.n;cats.set(x.category,(cats.get(x.category)||0)+x.n);});
+ const total=rows.reduce((a,x)=>a+x.n,0);
+ return {total,sev,cats:[...cats].sort((a,b)=>b[1]-a[1]),worst:['CRITICAL','HIGH','MEDIUM','LOW'].find(k=>sev[k])||''};
+}
 function secReportHtml(r){
  const t=r.tests,P=r.problems,tk=r.tasks,pv=r.passive,PV=r.passiveOpen||[];
  const sevChip=s=>{const k=String(s||'HIGH').toLowerCase();return '<span class="tn-sev tn-sev-'+esc(k)+'">'+esc(k.charAt(0).toUpperCase()+k.slice(1))+'</span>';};
@@ -3497,16 +3769,19 @@ function secReportHtml(r){
  // Overall result (no AI): based on the proven problems only
  const worst=P.some(p=>p.severity==='CRITICAL')?'CRITICAL':P.length?'HIGH':'';
  const pvWorst=['CRITICAL','HIGH','MEDIUM','LOW'].find(s=>PV.some(x=>x.severity===s));
- const overall=!t.total&&!PV.length?['Not tested','none']:P.length?[(SEV[worst]||SEV.HIGH)[0]+' risk','high']:pvWorst?[(SEV[pvWorst]||SEV.MEDIUM)[0]+' risk',(SEV[pvWorst]||SEV.MEDIUM)[1]]:t.setup?['Incomplete','none']:['No problems found','pass'];
+ const CSS=secCodeStats(r),CODE_CAT={SAST:'Code (SAST)',SCA:'Dependencies (SCA)',SECRETS:'Secrets',CONTAINER:'Containers',IAC:'Infrastructure (IaC)',AI_REVIEW:'AI code review'};
+ const otherWorst=['CRITICAL','HIGH','MEDIUM','LOW'].find(k=>k===pvWorst||k===CSS.worst);
+ const overall=!t.total&&!PV.length&&!CSS.total?['Not tested','none']:P.length?[(SEV[worst]||SEV.HIGH)[0]+' risk','high']:otherWorst?[(SEV[otherWorst]||SEV.MEDIUM)[0]+' risk',(SEV[otherWorst]||SEV.MEDIUM)[1]]:t.setup?['Incomplete','none']:['No problems found','pass'];
  const envs=[...new Set(P.map(p=>p.environment).filter(Boolean))],areas=[...new Set(P.map(p=>p.group))];
  // One short summary: test cases run (passed / with problems / setup needed), proven problems, passive findings.
- const summaryText=!t.total&&!PV.length?'No security test case has run yet.'
+ const summaryText=(!t.total&&!PV.length?'No security test case has run yet.'
   :(t.total?plural(t.total,'security test case')+' run: '+t.passed+' passed, '+t.failed+' found problems'+(t.setup?', '+t.setup+' setup needed':'')+'. ':'')
    +(P.length?(n=>n+' different problem'+(n===1?'':'s')+' proven')(new Set(P.map(p=>p.scenario)).size)+' in '+esc(areas.join(', '))+', each with a developer task.':t.total?'No proven problems.':'')
-   +(PV.length?' '+plural(new Set(PV.map(x=>x.kind)).size,'passive finding')+' ('+esc([...new Set(PV.map(x=>x.type.toLowerCase()))].join(', '))+').':'');
+   +(PV.length?' '+plural(new Set(PV.map(x=>x.kind)).size,'passive finding')+' ('+esc([...new Set(PV.map(x=>x.type.toLowerCase()))].join(', '))+').':''))
+   +(CSS.total?' '+plural(CSS.total,'open code scan finding')+' ('+esc(['CRITICAL','HIGH','MEDIUM','LOW'].filter(k=>CSS.sev[k]).map(k=>CSS.sev[k]+' '+SEV[k][0].toLowerCase()).join(', '))+').':'');
  const kpi=(n,l,cls='')=>'<div class="tn-rpt-kpi '+cls+'"><b>'+n+'</b><span>'+esc(l)+'</span></div>';
  const s1='<div class="tn-rpt-exec"><div class="tn-rpt-overall"><span>Overall result</span>'+badge(overall[0],overall[1])+'</div><p>'+summaryText+'</p></div>'
-  +'<div class="tn-rpt-kpis">'+kpi(t.total,'Security test cases')+kpi(t.passed,'Passed','ok')+kpi(t.failed,'With problems','bad')+kpi(t.setup,'Setup needed','setup')+kpi(new Set(P.map(p=>p.scenario)).size,'Active findings','bad')+kpi(new Set(PV.map(x=>x.kind)).size,'Passive findings','warn')+'</div>'
+  +'<div class="tn-rpt-kpis">'+kpi(t.total,'Security test cases')+kpi(t.passed,'Passed','ok')+kpi(t.failed,'With problems','bad')+kpi(t.setup,'Setup needed','setup')+kpi(new Set(P.map(p=>p.scenario)).size,'Active findings','bad')+kpi(new Set(PV.map(x=>x.kind)).size,'Passive findings','warn')+kpi(CSS.total,'Code scan findings','bad')+'</div>'
   +'<div class="tn-rpt-ai" id="secReportAi"><button type="button" class="btn btn-sm btn-outline-primary" data-sec-report-ai>Write summary with AI</button></div>';
  // 2. Statistics: overall bar, by area, OWASP, trend (each with its numbers as a table or labels)
  const pct=n=>t.total?Math.round(n*100/t.total)+'%':'0%';
@@ -3520,7 +3795,10 @@ function secReportHtml(r){
  const trendChart=tr.length?'<div class="tn-chart-cols">'+tr.map(d=>{const tot=d.passed+d.failed+d.setup,day=new Date(d.day+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});return '<div class="tn-chart-col"><span class="tn-chart-val">'+tot+'</span><div class="tn-chart-colbar" style="height:'+(tot*100/maxT).toFixed(1)+'%">'+[['setup','warn','Setup needed'],['failed','bad','With problems'],['passed','ok','Passed']].filter(s=>d[s[0]]).map(s=>'<i class="'+s[1]+'" style="flex:'+d[s[0]]+'" title="'+esc(day+' · '+s[2]+': '+d[s[0]])+'"></i>').join('')+'</div><span class="tn-chart-x">'+esc(day)+'</span></div>';}).join('')+'</div>'+legend+'<p class="tn-rpt-note mt-2">Security test case runs per day (last '+plural(tr.length,'day')+' with runs).</p>':'<p class="tn-rpt-empty">No runs yet.</p>';
  const types=[...PV.reduce((m,x)=>m.set(x.type,(m.get(x.type)||0)+1),new Map())],maxP=Math.max(1,...types.map(x=>x[1]));
  const passiveChart=types.length?'<div class="tn-chart-rows">'+types.map(([k,n])=>'<div class="tn-chart-row"><span class="tn-chart-label">'+esc(k)+'</span><div class="tn-chart-track"><i class="one" style="width:'+(n*100/maxP).toFixed(1)+'%" title="'+esc(k+': '+n)+'"></i></div><span class="tn-chart-val">'+n+'</span></div>').join('')+'</div>':'<p class="tn-rpt-empty">No open passive finding.</p>';
- const s2='<div class="tn-rpt-grid2">'+sub('All test cases',overallBar)+sub('Runs over time',trendChart)+'</div>'+sub('Results by area',areaChart+areaTable)+'<div class="tn-rpt-grid2">'+sub('Active findings by OWASP Top 10',owaspChart)+sub('Passive findings by type',passiveChart)+'</div>';
+ const barRows=(list,label)=>{const m=Math.max(1,...list.map(x=>x[1]));return '<div class="tn-chart-rows">'+list.map(([k,n])=>'<div class="tn-chart-row"><span class="tn-chart-label">'+esc(k)+'</span><div class="tn-chart-track"><i class="one" style="width:'+(n*100/m).toFixed(1)+'%" title="'+esc(label+' · '+k+': '+n)+'"></i></div><span class="tn-chart-val">'+n+'</span></div>').join('')+'</div>';};
+ const codeType=CSS.total?barRows(CSS.cats.map(([c,n])=>[CODE_CAT[c]||c,n]),'Code scan findings'):'<p class="tn-rpt-empty">No open code scan finding.</p>';
+ const codeSev=CSS.total?'<table class="tn-rpt-table tn-rpt-mini"><tbody>'+['CRITICAL','HIGH','MEDIUM','LOW'].map(k=>'<tr><td>'+sevChip(k)+'</td><td class="num">'+CSS.sev[k]+'</td></tr>').join('')+'<tr class="tot"><td>Total</td><td class="num">'+CSS.total+'</td></tr></tbody></table>':'<p class="tn-rpt-empty">No open code scan finding.</p>';
+ const s2='<div class="tn-rpt-grid2">'+sub('All test cases',overallBar)+sub('Runs over time',trendChart)+'</div>'+sub('Results by area',areaChart+areaTable)+'<div class="tn-rpt-grid2">'+sub('Active findings by OWASP Top 10',owaspChart)+sub('Passive findings by type',passiveChart)+'</div>'+'<div class="tn-rpt-grid2">'+sub('Code scan findings by type',codeType)+sub('Code scan findings by severity',codeSev)+'</div>';
  // 3. Findings summary table, 4. details. Findings are GROUPED by issue (one per test / check) with their affected
  // locations, so 100 addresses with the same problem are one finding, not 100 rows.
  const pvTitle=x=>{try{return passiveText(x)[0];}catch(e){return x.kind;}},pvFix=x=>{try{return passiveText(x)[2];}catch(e){return '';}},pvCwe=x=>{try{return passiveText(x)[1];}catch(e){return '';}};
@@ -3528,10 +3806,13 @@ function secReportHtml(r){
  const groupBy=(list,key)=>[...list.reduce((m,x)=>{const k=key(x);const g=m.get(k)||{items:[]};g.items.push(x);m.set(k,g);return m;},new Map()).values()];
  const GA=groupBy(P,p=>p.scenario).map(g=>({...g.items[0],items:g.items,severity:g.items.reduce((s,x)=>worse(x.severity||'HIGH',s),'LOW')})).sort((a,b)=>RANK.indexOf(a.severity)-RANK.indexOf(b.severity));
  const GP=groupBy(PV,x=>x.kind).map(g=>({...g.items[0],items:g.items,severity:g.items.reduce((s,x)=>worse(x.severity||'MEDIUM',s),'LOW')})).sort((a,b)=>RANK.indexOf(a.severity)-RANK.indexOf(b.severity));
+ const GC=groupBy(r.codeScans?.list||[],x=>x.category+'|'+x.rule_id+'|'+x.title).map(g=>({...g.items[0],items:g.items,severity:g.items.reduce((s,x)=>worse(x.severity||'LOW',s),'LOW')})).sort((a,b)=>RANK.indexOf(a.severity)-RANK.indexOf(b.severity));
+ const codeWhere=x=>x.file_path?x.file_path+(x.line?':'+x.line:''):x.package_name?x.package_name+(x.installed_version?' '+x.installed_version:''):x.repo;
  const id=(p,i)=>p+'-'+String(i+1).padStart(2,'0');
  const where=g=>'<code>'+esc(g.items[0].target)+'</code>'+(g.items.length>1?' <span class="tn-rpt-note">+ '+(g.items.length-1)+' more</span>':'');
  const sumRows=GA.map((g,i)=>'<tr data-src="A"><td class="num"><a href="#tn-f'+(i+1)+'" class="tn-rpt-fid">'+id('A',i)+'</a></td><td>'+esc(g.title)+'<div class="tn-rpt-note mb-0">'+esc(g.scenario)+'</div></td><td>'+sevChip(g.severity)+'</td><td>Active test</td><td>'+esc(g.group)+'</td><td class="num">'+g.items.length+'</td><td>'+where(g)+'</td></tr>')
-  .concat(GP.map((g,i)=>'<tr data-src="P"><td class="num"><a href="#tn-p'+(i+1)+'" class="tn-rpt-fid">'+id('P',i)+'</a></td><td>'+esc(pvTitle(g))+'</td><td>'+sevChip(g.severity)+'</td><td>Passive check</td><td>'+esc(g.type)+'</td><td class="num">'+g.items.length+'</td><td>'+where(g)+'</td></tr>'));
+  .concat(GP.map((g,i)=>'<tr data-src="P"><td class="num"><a href="#tn-p'+(i+1)+'" class="tn-rpt-fid">'+id('P',i)+'</a></td><td>'+esc(pvTitle(g))+'</td><td>'+sevChip(g.severity)+'</td><td>Passive check</td><td>'+esc(g.type)+'</td><td class="num">'+g.items.length+'</td><td>'+where(g)+'</td></tr>'))
+  .concat(GC.map((g,i)=>'<tr data-src="C"><td class="num"><a href="#tn-c'+(i+1)+'" class="tn-rpt-fid">'+id('C',i)+'</a></td><td>'+esc(g.title)+'<div class="tn-rpt-note mb-0">'+esc(g.repo)+'</div></td><td>'+sevChip(g.severity)+'</td><td>Code scan</td><td>'+esc(CODE_CAT[g.category]||g.category)+'</td><td class="num">'+g.items.length+'</td><td><code>'+esc(codeWhere(g.items[0]))+'</code>'+(g.items.length>1?' <span class="tn-rpt-note">+ '+(g.items.length-1)+' more</span>':'')+'</td></tr>'));
  const s3='<div class="tn-card tn-rpt-tablecard"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>ID</th><th>Finding</th><th>Severity</th><th>Source</th><th>Area</th><th>Locations</th><th>Example location</th></tr></thead><tbody id="secRptRows">'+(sumRows.length?sumRows.join(''):'<tr><td colspan="7" class="tn-empty">No open finding.</td></tr>')+'</tbody></table></div></div>';
  // Affected locations: all of them in the report; on screen the first 5, the rest folded
  const locList=(items,row)=>{const rows=items.map(row),first=rows.slice(0,5).join(''),rest=rows.slice(5).join('');return '<ol class="tn-rpt-locs">'+first+'</ol>'+(rest?'<details class="tn-rpt-more"><summary>Show '+(items.length-5)+' more location'+(items.length-5===1?'':'s')+'</summary><ol class="tn-rpt-locs" start="6">'+rest+'</ol></details>':'');};
@@ -3545,6 +3826,10 @@ function secReportHtml(r){
   +'<div class="tn-rpt-fbody">'+meta(['Passive check',g.type,passiveOwasp(g),pvCwe(g),g.items.length+' location'+(g.items.length===1?'':'s')])
   +locList(g.items,x=>'<li><div class="tn-rpt-loc"><div class="tn-rpt-loc-main"><code>'+esc(x.target)+'</code><div class="tn-rpt-ev">'+esc(x.request?'The website sent this in a '+(x.method||'')+' request while the normal tests ran'+(x.name?' ('+x.name+'; only the name is recorded)':'')+'.':'Seen in the responses of this website while the normal tests ran (nothing was attacked).')+'</div></div><div class="tn-rpt-loc-when">'+(x.caseId?esc(x.caseId)+' · ':'')+(x.runId?'<button type="button" class="btn btn-link p-0 tn-rpt-link" data-sec-finding-run="'+esc(x.runId)+'">Run #'+esc(x.runNumber)+'</button>':'Run #'+esc(x.runNumber||'—'))+'<br>'+esc(dateTime(x.lastSeenAt))+'</div></div></li>')
   +fixBox(pvFix(g))+'</div></article>').join('');
+ const s4c=GC.map((g,i)=>'<article class="tn-rpt-finding" data-src="C" id="tn-c'+(i+1)+'"><header><span class="tn-rpt-fid">'+id('C',i)+'</span><h4>'+esc(g.title)+'</h4>'+sevChip(g.severity)+'</header>'
+  +'<div class="tn-rpt-fbody">'+meta(['Code scan',CODE_CAT[g.category]||g.category,g.rule_id,g.cwe,g.cve,g.repo,g.items.length+' location'+(g.items.length===1?'':'s')])
+  +locList(g.items,x=>'<li><div class="tn-rpt-loc"><div class="tn-rpt-loc-main"><code>'+esc(codeWhere(x))+'</code>'+(x.message?'<div class="tn-rpt-ev">'+esc(x.message)+'</div>':'')+'</div><div class="tn-rpt-loc-when">'+esc(x.repo)+(x.scan_number?' · Scan #'+esc(x.scan_number):'')+'<br>'+esc(x.at?dateTime(x.at):'')+'</div></div></li>')
+  +fixBox(g.fixed_version?'Update '+(g.package_name||'the package')+' to version '+g.fixed_version+' or later.':'')+'</div></article>').join('');
  // 5. Remediation status
  const s5=table(['Item','Open','Fixed / done','Other'],[
   pv?'<tr><td>Passive findings (headers, cookies, data in requests)</td><td class="num">'+pv.open+'</td><td class="num">'+pv.fixed+'</td><td>'+pv.accepted+' accepted · '+pv.rejected+' rejected</td></tr>':'',
@@ -3567,11 +3852,11 @@ function secReportHtml(r){
  return '<div class="tn-rpt">'
   +sec(1,'Summary',s1)
   +sec(2,'Statistics',s2)
-  +sec(3,'Findings summary <span class="tn-rpt-count">'+(GA.length+GP.length)+'</span>',s3,'A = active: proven by a security test · P = passive: seen during normal test runs')
-  +(GA.length||GP.length?sec(4,'Finding details','<p class="tn-rpt-note" id="secRptDetailsNote"></p>'+s4+s4p):'')
-  +sec(GA.length||GP.length?5:4,'Remediation status',s5)
-  +sec(GA.length||GP.length?6:5,'Regression status and repeated findings',s6,'Every address where a security test ever proved a problem: fixed and re-tested, came back after a fix, or still open.')
-  +sec(GA.length||GP.length?7:6,'Code scans',s7,'Findings of the code scans (Code scans tab): by repository, by type, and which checks ran.')
+  +sec(3,'Findings summary <span class="tn-rpt-count">'+(GA.length+GP.length+GC.length)+'</span>',s3,'A = active: proven by a security test · P = passive: seen during normal test runs · C = code scan: found in the code (Code scans tab)')
+  +(GA.length||GP.length||GC.length?sec(4,'Finding details','<p class="tn-rpt-note" id="secRptDetailsNote"></p>'+s4+s4p+s4c):'')
+  +sec(GA.length||GP.length||GC.length?5:4,'Remediation status',s5)
+  +sec(GA.length||GP.length||GC.length?6:5,'Regression status and repeated findings',s6,'Every address where a security test ever proved a problem: fixed and re-tested, came back after a fix, or still open.')
+  +sec(GA.length||GP.length||GC.length?7:6,'Code scans',s7,'Findings of the code scans (Code scans tab): by repository, by type, and which checks ran.')
   +'<div class="tn-rpt-scope"><strong>Scope.</strong> Security test cases'+(r.byGroup.length?' ('+esc(r.byGroup.map(g=>g.group).join(', '))+')':'')+' and the passive checks of the normal test runs. <details><summary>Not covered</summary>'+esc(r.notCovered.join(' · '))+'.</details></div>'
   +'</div>';
 }
@@ -3582,7 +3867,8 @@ async function openSecReport(){
   const rows=$('secRptRows');if(rows)new MutationObserver(secRptSyncDetails).observe(rows,{subtree:true,attributes:true,attributeFilter:['hidden']});$('secReportProject').textContent='Security status of this project.';
   const envs=[...new Set((d.report.problems||[]).map(p=>p.environment).filter(Boolean))];
   const rp=d.report,P=rp.problems||[],PV=rp.passiveOpen||[];
-  const overall=!rp.tests.total&&!PV.length?['Not tested','none']:P.length?['High risk','high']:PV.some(x=>x.severity==='HIGH')?['High risk','high']:PV.length?['Medium risk','med']:rp.tests.setup?['Incomplete','none']:['No problems found','pass'];
+  const CSS=secCodeStats(rp),cw={CRITICAL:['Critical risk','crit'],HIGH:['High risk','high'],MEDIUM:['Medium risk','med'],LOW:['Low risk','low']};
+  const overall=!rp.tests.total&&!PV.length&&!CSS.total?['Not tested','none']:P.length?['High risk','high']:PV.some(x=>x.severity==='HIGH')?['High risk','high']:CSS.worst==='CRITICAL'||CSS.worst==='HIGH'?cw[CSS.worst]:PV.length?['Medium risk','med']:CSS.worst?cw[CSS.worst]:rp.tests.setup?['Incomplete','none']:['No problems found','pass'];
   const pj=state.context?.project||{};
   $('secReportInfo').innerHTML='<tr><td><strong>'+esc(pj.name||'Project')+'</strong></td><td>'+esc(pj.reference_no||'—')+'</td><td>'+esc(envs.join(', ')||'—')+'</td><td>'+esc(dateTime(rp.generatedAt))+'</td><td>'+esc(rp.lastRunAt?dateTime(rp.lastRunAt):'—')+'</td><td><span class="tn-rpt-badge '+overall[1]+'">'+esc(overall[0])+'</span></td><td><span class="tn-icon-actions">'+actionIcon('download','data-sec-report-print','Download report (PDF)')+'</span></td></tr>';
 }catch(err){$('secReportBody').innerHTML='<p class="text-danger">'+esc(err.message)+'</p>';}
