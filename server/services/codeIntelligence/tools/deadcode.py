@@ -1,4 +1,4 @@
-# TestNexus unused-code finder (sir 2.6 "Unused or dead code where supported"). Runs on the scanner host with python3,
+# TestNexus unused-code finder (requirement 2.6 "Unused or dead code where supported"). Runs on the scanner host with python3,
 # standard library only.   python3 deadcode.py <source folder>
 # A function or class whose name appears nowhere else in the repository's code is reported as "possibly unused".
 #   Python: definitions read with the ast module; decorated ones (@app.route, @pytest.fixture …) are skipped because

@@ -79,7 +79,7 @@ async function upload(project,files){
  }
 }
 async function initProjectCreate(){
- if(String(user.role).toUpperCase()!=='MANAGER')throw Error('Platform manager permission required to create projects.');
+ if(String(user.role).toUpperCase()!=='ADMIN')throw Error('Only an Admin can create projects.');
  const input=$('mgProjectFiles'),drop=$('mgProjectDrop');
  const describe=()=>$('mgProjectFileNames').textContent=[...input.files].map(x=>x.name).join(', ')||'No files selected';
  drop.onclick=()=>input.click();
@@ -240,11 +240,11 @@ async function initEnvironmentForm(){
  }
  const users=env?.test_users||[];
  if(users.length)users.forEach(addEnvUserRow);else addEnvUserRow({role:'Default User'});
- // Security checks to skip for this application (sir 3.5 exceptions): ticked = not reported for runs here.
+ // Security checks to skip for this application (requirement 3.5 exceptions): ticked = not reported for runs here.
  const skipped=new Set(env?.security_skip||[]);
  $('mgEnvSecuritySkip').innerHTML=Object.entries(securityChecks).map(([k,label])=>'<label class="mg-checkbox"><input type="checkbox" name="securitySkip" value="'+esc(k)+'"'+(skipped.has(k)?' checked':'')+'> '+esc(label)+'</label>').join('');
  $('mgEnvSecuritySkipCount').textContent='· '+(skipped.size?skipped.size+' skipped':'All checks on');
- // Security testing controls (sir section 6): mode, approval, approved hosts, limits, destructive switch.
+ // Security testing controls (requirement section 6): mode, approval, approved hosts, limits, destructive switch.
  let sec=null;
  if(env){try{sec=(await api('/api/projects/'+encodeURIComponent(projectId)+'/environments/'+encodeURIComponent(env.id)+'/security-controls')).controls;}catch{}}
  const L=sec?.limits||{maxRequests:500,requestsPerSecond:5,maxConcurrency:2,timeoutMinutes:30};
@@ -260,7 +260,7 @@ async function initEnvironmentForm(){
  // from the Accessibility tab and use these settings too.
  form.querySelectorAll('input[name="a11yMode"]').forEach(r=>{r.checked=r.value===(env?.a11y_mode||'ON');});
  form.querySelectorAll('input[name="a11yLevel"]').forEach(r=>{r.checked=r.value===(env?.a11y_level||'AA');});
- // Rules to check: all ticked by default (sir: "select all by default, but allow user to select"). Unticked rules are saved as skipped.
+ // Rules to check: all ticked by default (requirement: "select all by default, but allow user to select"). Unticked rules are saved as skipped.
  const a11ySkipped=new Set(env?.a11y_skip||[]);
  const a11yLevelNow=()=>form.querySelector('input[name="a11yLevel"]:checked')?.value||'AA';
  const a11yLevelRules=()=>a11yRules.filter(r=>a11yLevelNow()==='AA'||r.level==='A');
@@ -299,7 +299,7 @@ async function initEnvironmentForm(){
  P.dlg.querySelector('#mgA11yRulesUse').onclick=()=>{P.rows.querySelectorAll('input').forEach(x=>{if(x.checked)a11ySkipped.delete(x.value);else a11ySkipped.add(x.value);});a11yCount();pickClose();};
  const A11Y_HINT={ON:'Recommended. Every page the website tests open is checked for WCAG problems (labels, contrast, keyboard, image text). Scans from the Accessibility tab use these settings too. Safe for every site: it only reads the page.',OFF:'No checks during test runs of this environment. Scans can still be started from the Accessibility tab.'};
  const nA=a11yRules.filter(r=>r.level==='A').length,nAA=a11yRules.length;
- const A11Y_LEVEL_HINT={AA:nAA+' rules. Standard level, required by law in most countries (US, EU, UK): all '+nA+' A rules plus '+(nAA-nA)+' more (mostly colour contrast).',A:nA+' rules. Basic checks only (labels, image text, keyboard). Not enough for the law.'};
+ const A11Y_LEVEL_HINT={AA:nAA+' automatic rules for WCAG A and AA, the level required by law in most countries (US, EU, UK). Accessibility scans also test the keyboard, phone width and more. What no tool can judge is checked by a person in the WCAG checklist (Accessibility tab), so all WCAG A and AA criteria are covered.',A:nA+' automatic rules for WCAG A only. Not enough for the law.'};
  const syncA11y=()=>{const m=form.querySelector('input[name="a11yMode"]:checked')?.value||'ON';$('mgA11yLevelHint').textContent=A11Y_LEVEL_HINT[a11yLevelNow()];$('mgA11yHint').textContent=A11Y_HINT[m];};
  form.addEventListener('change',e=>{if(e.target.name==='a11yMode'||e.target.name==='a11yLevel'){syncA11y();a11yCount();}});syncA11y();
  // API addresses: the address of each project API in this environment (empty = the API's base URL). Saved with the environment.
@@ -395,8 +395,8 @@ async function init(){
  if(!token()){location.replace('/login.html');return;}
  try{
   const me=await api('/api/auth/me');user=me.user;
-  if($('navUsers'))$('navUsers').hidden=String(user?.role||'').toUpperCase()!=='MANAGER'; // Users: managers only
-  if($('navTeams'))$('navTeams').hidden=String(user?.role||'').toUpperCase()!=='MANAGER'; // Teams: managers only
+  if($('navUsers'))$('navUsers').hidden=String(user?.role||'').toUpperCase()!=='ADMIN'; // Users: Admin only
+  if($('navTeams'))$('navTeams').hidden=String(user?.role||'').toUpperCase()!=='ADMIN'; // Teams: Admin only
   // Same profile menu (avatar ▾ → name, role, Sign out) as the other pages, at the right end of the top bar.
   const signOut=$('mgSignOut');
   if(signOut&&window.TestNexusProfileMenu){const slot=document.createElement('span');signOut.closest('header').append(slot);signOut.remove();window.TestNexusProfileMenu.mount(slot,user||{});}

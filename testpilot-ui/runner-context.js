@@ -123,7 +123,7 @@
   // Story type + Code branch of the selected story, and its Code Intelligence checks above the review list.
   // The checks only run once a scanning engine is connected; until then they are listed as waiting.
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const STORY_TYPE_LABELS={FUNCTIONAL:'Functional',SECURITY:'Security testing',API:'API testing',CODE_SAST:'SAST',CODE_SECRETS:'Secrets',CODE_SCA:'SCA',CODE_AI_REVIEW:'AI code review',CODE_QUALITY:'Code quality'};
+  const STORY_TYPE_LABELS={FUNCTIONAL:'Functional',SECURITY:'Security',API:'API',CODE_SAST:'SAST',CODE_SECRETS:'Secrets',CODE_SCA:'SCA',CODE_AI_REVIEW:'AI code review',CODE_QUALITY:'Code quality'};
   const CODE_CHECK_HINTS={CODE_SAST:'unsafe code',CODE_SECRETS:'passwords/keys in code',CODE_SCA:'old/vulnerable packages',CODE_AI_REVIEW:'explain + suggest fixes',CODE_QUALITY:'messy/risky code'};
   // "Pull request #45", "Branch main", "Commit a1b2c3d" (empty = project default branch). Same wording as the story form.
   function targetText(x){const t=x.code_target_type||'BRANCH',v=x.code_target||x.code_branch||'';if(!v)return 'Project default branch';return t==='PULL_REQUEST'?'Pull request #'+v:t==='COMMIT'?'Commit '+v.slice(0,7):'Branch '+v;}
@@ -133,7 +133,7 @@
     const code=types.filter(t=>String(t).startsWith('CODE_'));
     if(box){
       box.hidden=!story;
-      box.innerHTML=story?'<div><span>Story type</span><b>'+esc([types.includes('FUNCTIONAL')?'Functional':'',types.includes('SECURITY')?'Security testing':'',types.includes('API')?'API testing':'',code.length?'Code: '+code.map(t=>STORY_TYPE_LABELS[t]||t).join(' · '):''].filter(Boolean).join(' + '))+'</b></div>'
+      box.innerHTML=story?'<div><span>Story type</span><b>'+esc([types.includes('FUNCTIONAL')?'Functional':'',types.includes('SECURITY')?'Security':'',types.includes('API')?'API':'',code.length?'Code: '+code.map(t=>STORY_TYPE_LABELS[t]||t).join(' · '):''].filter(Boolean).join(' + '))+'</b></div>'
         +(code.length?'<div><span>Scan by</span><b>'+esc(targetText(story))+'</b></div>':''):'';
     }
     let block=$('codeChecksBlock');
@@ -147,6 +147,10 @@
     if(types.includes('API')){window.testnexusSecurityStory=null;block.hidden=false;block.innerHTML='<div class="code-checks-head"><b>API testing story</b></div><div class="code-checks-note">This story is tested on the API testing page. <a href="/rest.html?projectId='+encodeURIComponent(story.project_id||'')+'&storyId='+encodeURIComponent(story.id)+'">Open API testing for this story</a></div>';return;}
     // Security story: its security tests are listed here; Generate adds them as test cases (manual-cases.js).
     const sec=types.includes('SECURITY')?(story.security_scenarios||[]):[];
+    // A Security story with no security tests yet (e.g. imported from Jira as Security): no website Generate for it.
+    if(gen&&gen.dataset.secLock&&!(types.includes('SECURITY')&&!sec.length)){gen.disabled=false;gen.title='';delete gen.dataset.secLock;}
+    if(types.includes('SECURITY')&&!sec.length){window.testnexusSecurityStory=null;if(gen){gen.disabled=true;gen.title='Choose the security tests of this story first.';gen.dataset.secLock='1';}
+      block.hidden=false;block.innerHTML='<div class="code-checks-head"><b>Security tests</b></div><div class="code-checks-note">This Security story has no security tests yet. Open it with Edit story (Project → Stories), tick the security tests and the pages / APIs to check, then come back.</div>';return;}
     window.testnexusSecurityStory=sec.length?{id:story.id,scenarios:sec,targets:story.security_targets||[],role:story.security_role||''}:null;
     if(sec.length){block.hidden=false;block.innerHTML='<div class="code-checks-head"><b>Security tests</b><span>'+esc((story.security_targets||[]).join(', ')||'Whole website')+(story.security_role?' · log in as '+story.security_role:'')+'</span></div>'
       +sec.map(id=>'<div class="code-check-row"><span class="code-check-id">'+esc(id)+'</span><span><b>From the security library</b></span><span class="code-check-state">Added on Generate</span></div>').join('')

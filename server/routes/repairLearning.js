@@ -14,7 +14,7 @@ const caseId = (value) => String(value || '').trim().toUpperCase();
 const sessionIdOf = (value) => String(value || 'default').slice(0, 180);
 function owned(req, session) {
   if (!req.user?.sub || !session.createdBy || String(req.user.sub) === String(session.createdBy)) return true;
-  return String(req.user.role || '').toUpperCase() === 'MANAGER';
+  return String(req.user.role || '').toUpperCase() === 'ADMIN';
 }
 function problem(res, error) {
   return res.status(error.code === 'REPAIR_CONCURRENT_CHANGE' ? 409 : 422).json({

@@ -1,4 +1,4 @@
--- M7 Business logic security (sir 3.9): amounts set by the browser, the same request done twice (duplicate payment /
+-- M7 Business logic security (requirement 3.9): amounts set by the browser, the same request done twice (duplicate payment /
 -- replay), workflow steps that must be refused (approving your own request, skipping approval, setting a status
 -- directly) and changing another user's record. Multi-step: "create:" lines make a record first, {id} is its id.
 -- All four change data: they run only with "Allow tests that change or delete data" and log in as a test user.

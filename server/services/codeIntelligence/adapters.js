@@ -29,7 +29,11 @@ const CODE_EXTENSIONS = new Set(['php', 'js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 
 const { confidenceOf } = require('./classification');
 // Every secret finding is a hard-coded credential / key / token.
 const SECRET_CWE = 'CWE-798: Use of Hard-coded Credentials';
-// CI/CD files → their rule folder (sir 2.3 "Insecure CI/CD configuration"). Only GitHub Actions: the installed
+// Requirement: a password / key / token written in today's code is Critical (the build fails) and the fix is a secret store such as
+// Azure Key Vault; no password found = nothing reported here. Only in old git history stays High: a new commit cannot remove it.
+const SECRET_FIX = ' Fix: move it out of the code to a secret store such as Azure Key Vault (or GitHub Secrets / AWS Secrets Manager), read it from there when the app runs, and change (rotate) it.';
+const HARDCODED_CREDENTIAL_CWE = /CWE-(798|259|321)\b/i; // hard-coded credentials / password / crypto key
+// CI/CD files → their rule folder (requirement 2.3 "Insecure CI/CD configuration"). Only GitHub Actions: the installed
 // GitLab folder has correctness rules only, so GitLab CI files use TestNexus's own basic rules (rules/gitlab-ci.yml).
 const CI_RULES = { 'yaml/github-actions': 'GitHub Actions workflows' };
 const label = (f) => CI_RULES[f] || f;
@@ -62,7 +66,7 @@ async function runRules(runId, dir, ctx, part) {
   if (part === 'SECURITY' && /github/.test(ciFiles.stdout)) wanted.push('yaml/github-actions');
   const gitlabCi = part === 'SECURITY' && /gitlab/.test(ciFiles.stdout);
   // Only rule folders that are really installed are used; the others are reported as "not covered"
-  // (sir: do not claim coverage where rules are missing).
+  // (requirement: do not claim coverage where rules are missing).
   const have = wanted.length ? await runner.runScript(dir, 'rule-folders', wanted.map((f) => '[ -d "' + RULES_DIR + '/' + f + '" ] && echo ' + f).join('\n') + '\ntrue', 60000) : { stdout: '' };
   const installed = new Set(have.stdout.split(/\s+/).filter(Boolean));
   const folders = wanted.filter((f) => installed.has(f));
@@ -81,20 +85,21 @@ async function runRules(runId, dir, ctx, part) {
   if (!d) throw new Error(failure(r, 'OpenGrep'));
   const sev = { ERROR: 'HIGH', WARNING: 'MEDIUM', INFO: 'LOW' };
   // Security rules → SAST; correctness / best practice / maintainability / performance rules → Code quality
-  // (sir 2.6: quality findings are kept apart from security vulnerabilities). A rule without a category counts as security.
+  // (requirement 2.6: quality findings are kept apart from security vulnerabilities). A rule without a category counts as security.
   const isSecurity = (x) => { const c = String(x.extra?.metadata?.category || 'security').toLowerCase(); return c === 'security'; };
   return { findings: (d.results || []).filter((x) => isSecurity(x) === (part === 'SECURITY')).map((x) => {
     const meta = x.extra?.metadata || {};
     const cwe = Array.isArray(meta.cwe) ? meta.cwe[0] : meta.cwe;
     const rule = String(x.check_id || '').split('.').pop();
-    return { category: part === 'QUALITY' ? 'QUALITY' : 'SAST', scanner: 'OpenGrep', ruleId: rule, title: clean(rule.replace(/[-_]/g, ' '), 200), severity: sev[x.extra?.severity] || 'MEDIUM',
-      cwe: cwe ? clean(cwe, 120) : null, filePath: rel(x.path), line: x.start?.line || null, message: clean(x.extra?.message, 1000),
+    const credential = part === 'SECURITY' && HARDCODED_CREDENTIAL_CWE.test(String(cwe || ''));
+    return { category: part === 'QUALITY' ? 'QUALITY' : 'SAST', scanner: 'OpenGrep', ruleId: rule, title: clean(rule.replace(/[-_]/g, ' '), 200), severity: credential ? 'CRITICAL' : (sev[x.extra?.severity] || 'MEDIUM'),
+      cwe: cwe ? clean(cwe, 120) : null, filePath: rel(x.path), line: x.start?.line || null, message: clean(x.extra?.message, 1000) + (credential ? SECRET_FIX : ''),
       confidence: confidenceOf('OpenGrep', x),
       key: [rule, rel(x.path), clean(x.extra?.lines, 300)].join('|') };
   }), note: [folders.length ? 'Rules: ' + folders.map(label).join(', ') : '', extras.length ? (part === 'QUALITY' ? 'Error handling and resource leaks: basic TestNexus rules (limited)' : 'Limited coverage (basic TestNexus rules only, not a full rule set): ' + extras.map((f) => EXTRA_LABEL[f]).join(', ')) : ''].filter(Boolean).join(' · ') + (notCovered.length ? ' · Not covered: ' + notCovered.join(', ') : '') };
 }
 
-// Accessibility in code (sir: "Accessibility in code scan as well"): TestNexus's own WCAG rules (rules/a11y.yml) on
+// Accessibility in code (requirement: "Accessibility in code scan as well"): TestNexus's own WCAG rules (rules/a11y.yml) on
 // HTML, React (JSX/TSX), Vue, Svelte, Angular (incl. inline templates in .ts), PHP / Laravel, .NET (Razor) pages and
 // CSS. Only problems that can be seen in the code itself (missing alt text, names, labels, mouse-only clicks, wrong
 // ARIA, page language, removed focus outline); colour contrast and similar need the running page and stay with the
@@ -356,12 +361,12 @@ const ADAPTERS = {
     scanner: 'OpenGrep',
     run: (runId, dir, ctx) => runRules(runId, dir, ctx, 'SECURITY'),
   },
-  // AI code review (sir 2.1) — the configured AI reviews the most security-relevant files (aiCodeReview.js).
+  // AI code review (requirement 2.1) — the configured AI reviews the most security-relevant files (aiCodeReview.js).
   AI_REVIEW: {
     scanner: 'AI review',
     run: (runId, dir) => require('./aiCodeReview').review(runId, dir),
   },
-  // Code quality (sir 2.6) — kept apart from security: OpenGrep non-security rules + TestNexus error-handling /
+  // Code quality (requirement 2.6) — kept apart from security: OpenGrep non-security rules + TestNexus error-handling /
   // resource-leak rules, and Lizard measures (complexity, long functions, parameters, duplicate code).
   QUALITY: {
     scanner: 'Lizard',
@@ -377,7 +382,7 @@ const ADAPTERS = {
     run: (runId, dir, ctx) => runA11y(runId, dir, ctx),
   },
   // Secrets — Gitleaks; values are always redacted, the raw secret is never stored or shown.
-  // Custom rules / allowlist (sir 2.4):
+  // Custom rules / allowlist (requirement 2.4):
   //   • the repository's own .gitleaks.toml / .gitleaksignore are used as they are (when no project allowlist is set);
   //   • CI_GITLEAKS_CONFIG = a company rule file on the scanner host (extra rules); it extends the built-in rules;
   //   • the project's Secret allowlist (paths and known test values) is added on top.
@@ -392,8 +397,8 @@ const ADAPTERS = {
       const d = readJson(out);
       if (!Array.isArray(d)) throw new Error(failure(r, 'Gitleaks'));
       const findings = d.map((x) => ({ category: 'SECRETS', scanner: 'Gitleaks', ruleId: clean(x.RuleID, 120), title: 'Possible secret: ' + clean(x.Description || x.RuleID, 160),
-        severity: 'HIGH', cwe: SECRET_CWE, filePath: rel(x.File), line: x.StartLine || null, confidence: confidenceOf('Gitleaks', x),
-        message: 'Suspected ' + clean(x.RuleID, 80) + ' value written in this file (value hidden). Not verified: TestNexus never tries to use a found secret. If it is real, rotate or revoke it.',
+        severity: 'CRITICAL', cwe: SECRET_CWE, filePath: rel(x.File), line: x.StartLine || null, confidence: confidenceOf('Gitleaks', x),
+        message: 'Suspected ' + clean(x.RuleID, 80) + ' value written in this file (value hidden). Not verified: TestNexus never tries to use a found secret.' + SECRET_FIX,
         key: [x.RuleID, rel(x.File), x.StartLine].join('|') }));
       const notes = [];
       if (ctx.allowlist?.length) notes.push('Project allowlist: ' + ctx.allowlist.length + ' rule' + (ctx.allowlist.length === 1 ? '' : 's'));
@@ -412,7 +417,7 @@ const ADAPTERS = {
           findings.push({ category: 'SECRETS', scanner: 'Gitleaks', ruleId: clean(x.RuleID, 120), title: 'Secret in git history: ' + clean(x.Description || x.RuleID, 150),
             severity: 'HIGH', cwe: SECRET_CWE, filePath: file, line: null, commit, confidence: confidenceOf('Gitleaks', x),
             message: 'Suspected ' + clean(x.RuleID, 80) + ' value in commit ' + commit.slice(0, 7) + ' (' + file + (x.StartLine ? ', line ' + x.StartLine : '') + ', value hidden). '
-              + 'It is still in the git history even if the file changed later: if it is real, rotate or revoke it.',
+              + 'It is still in the git history even if the file changed later: if it is real, change (rotate) it, and keep secrets in a secret store such as Azure Key Vault.',
             key: ['history', x.RuleID, file, commit].join('|') });
           added++;
         }
@@ -461,7 +466,7 @@ const ADAPTERS = {
   },
 };
 
-// ---- Container image vulnerabilities (sir 2.3 "Container vulnerabilities") ----
+// ---- Container image vulnerabilities (requirement 2.3 "Container vulnerabilities") ----
 // The base images named in the repository's Dockerfiles (FROM lines) are downloaded straight from their registry
 // (no Docker needed) and checked for known HIGH / CRITICAL vulnerabilities in their operating system packages and
 // libraries. Limits: CI_IMAGE_SCAN_MAX images (default 3), CI_IMAGE_SCAN_TIMEOUT_SECONDS each (default 300).
@@ -535,7 +540,7 @@ async function trivyDbDate(dir) {
   return new Date(m[1] + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
-// Rule version of a check (sir 2.5: scanner and rule versions kept for reproducibility). Saved with the scanner
+// Rule version of a check (requirement 2.5: scanner and rule versions kept for reproducibility). Saved with the scanner
 // version of the check's job. Code rules: the installed rule set's commit and date + a short hash of TestNexus's own
 // rule files; libraries: the vulnerability database date; secrets: the scanner's built-in rules (+ company rules).
 function fileHash(files) {

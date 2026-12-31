@@ -4,7 +4,7 @@ const db = require('../db');
 const { requireAuth } = require('../services/authService');
 
 async function projectRole(projectId,userId){const r=await db.query('select project_role from project_members where project_id=$1 and user_id=$2',[projectId,userId]);return String(r.rows[0]?.project_role||'').toUpperCase();}
-async function canCreate(req,projectId){const global=String(req.user?.role||'').toUpperCase();if(global==='MANAGER')return true;return ['PROJECT_MANAGER','QA'].includes(await projectRole(projectId,req.user?.sub));}
+async function canCreate(req,projectId){const global=String(req.user?.role||'').toUpperCase();if(global==='ADMIN')return true;return ['PROJECT_MANAGER','QA'].includes(await projectRole(projectId,req.user?.sub));}
 
 router.post('/api/defects/:id/work-item', requireAuth, async (req,res)=>{
   try{

@@ -220,6 +220,7 @@ module.exports = defineConfig({
           const clip = (v, n) => String(v || "").slice(0, n);
           const page = {
             page: clip(details.page, 300), title: clip(details.pageTitle, 120), passes: Math.max(0, Number(details.passes) || 0),
+            keyboard: details.keyboard === true, // the keyboard test (Tab key) ran on this page (Accessibility scans)
             results: (Array.isArray(details.results) ? details.results : []).slice(0, 60).map((x) => ({
               rule: clip(x.rule, 60), status: x.status === "REVIEW" ? "REVIEW" : "FAIL", impact: clip(x.impact, 12), help: clip(x.help, 200), helpUrl: clip(x.helpUrl, 200),
               wcag: (Array.isArray(x.wcag) ? x.wcag : []).slice(0, 6).map((t) => clip(t, 12)), level: clip(x.level, 4), count: Math.max(1, Number(x.count) || 1),

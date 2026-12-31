@@ -1,5 +1,5 @@
 'use strict';
-// Other Git server connector (sir 2.5 "Configurable Git repositories"), next to GitHub (sourceAwareService.js) and
+// Other Git server connector (requirement 2.5 "Configurable Git repositories"), next to GitHub (sourceAwareService.js) and
 // GitLab (gitlabSource.js). Any Git server reachable over HTTPS: a company Git server, Gitea, Bitbucket Server,
 // Azure DevOps … There is no provider API: everything uses the git tool on the scanner host.
 //   • The repository is its clone address (repository_url, https://…).

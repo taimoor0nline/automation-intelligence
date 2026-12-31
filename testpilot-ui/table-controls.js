@@ -29,6 +29,7 @@ const TABLE_CONFIG={
  secRegRows:{search:'Search re-tests'},
  a11yFindingRows:{search:'Search problems'},
  a11yPageRows:{search:'Search pages'},
+ a11yChecklistRows:{search:'Search criteria'},
  // The popup has its own Jira search box, so no second filter box here.
  jiraImportRows:{noSearch:true},
  // Settings table with a fixed list of rows: no filter box, all rows on one page.

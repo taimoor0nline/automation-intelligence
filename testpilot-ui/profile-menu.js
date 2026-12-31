@@ -3,7 +3,7 @@
 (function () {
   if (window.TestNexusProfileMenu) return;
 
-  const ROLE_LABELS = { MANAGER: 'Manager', PROJECT_MANAGER: 'Project manager', QA: 'QA', DEVELOPER: 'Developer', VIEWER: 'Viewer', ADMIN: 'Admin' };
+  const ROLE_LABELS = { MANAGER: 'Project manager', PROJECT_MANAGER: 'Project manager', QA: 'QA', DEVELOPER: 'Developer', VIEWER: 'Viewer', ADMIN: 'Admin' };
 
   function injectStyles() {
     if (document.getElementById('tnProfileMenuStyles')) return;
@@ -23,13 +23,19 @@
       .tnp-who small{display:block;color:#64748b;font-size:11px;margin-top:2px}
       .tnp-role{display:inline-block;margin-top:6px;padding:2px 7px;border-radius:999px;background:#e0e7ff;color:#3730a3;font-size:10px;font-weight:700}
       .tnp-panel hr{border:0;border-top:1px solid #eef1f6;margin:6px 4px}
-      .tnp-link{display:block;padding:9px 11px;border-radius:7px;color:#1e293b;font-size:12.5px;font-weight:600;text-decoration:none}
+      .tnp-link{display:block;width:100%;border:0;background:none;font:inherit;text-align:left;cursor:pointer;padding:9px 11px;border-radius:7px;color:#1e293b;font-size:12.5px;font-weight:600;text-decoration:none}
       .tnp-link:hover{background:#eef2ff;color:#1d4ed8}
       .tnp-signout{display:block;width:100%;padding:9px 11px;border:0;border-radius:7px;background:none;color:#b91c1c;font:inherit;font-size:12.5px;font-weight:600;text-align:left;cursor:pointer}
       .tnp-signout:hover{background:#fee2e2;color:#991b1b}
       @media(max-width:600px){.tnp-name{display:none}}
     `;
     document.head.appendChild(s);
+  }
+
+  // Profile → MCP connections (connect your AI tool through MCP): its popup script is loaded the first time it is opened.
+  function openMcpAccess() {
+    if (window.TestNexusMcpAccess) return window.TestNexusMcpAccess.open();
+    const sc = document.createElement('script'); sc.src = '/mcp-access.js?v=20261230g'; sc.onload = () => window.TestNexusMcpAccess?.open(); document.head.appendChild(sc);
   }
 
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -59,7 +65,13 @@
     const signOut = el('button', 'tnp-signout', 'Sign out');
     signOut.type = 'button';
     signOut.onclick = () => location.assign(signOutHref);
-    panel.append(who, el('hr'), signOut);
+    const mcpLink = el('button', 'tnp-link', 'MCP connections');
+    mcpLink.type = 'button';
+    mcpLink.title = 'Connect your AI tool (Claude, GitHub Copilot, Cursor) to TestNexus through MCP';
+    mcpLink.onclick = () => { setOpen(false); openMcpAccess(); };
+    // MCP is for Admins only (Administration → MCP access): other users do not see it.
+    if (String(role || '').toUpperCase() === 'ADMIN') panel.append(who, el('hr'), mcpLink, el('hr'), signOut);
+    else panel.append(who, el('hr'), signOut);
 
     const setOpen = (open) => { wrap.classList.toggle('open', open); trigger.setAttribute('aria-expanded', String(open)); };
     trigger.onclick = (e) => { e.stopPropagation(); setOpen(!wrap.classList.contains('open')); };

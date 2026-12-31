@@ -24,7 +24,7 @@ function qaManagerOnly(req, res, next) {
   if (!AUTH_REQUIRED) return next();
   const role = String(req.user?.role || '').toUpperCase();
   if (!req.user) return res.status(401).json({ reply: 'Authentication is required for test execution.' });
-  if (!['QA', 'MANAGER'].includes(role)) return res.status(403).json({ reply: 'QA or MANAGER role is required for test execution.' });
+  if (!['QA', 'MANAGER', 'ADMIN'].includes(role)) return res.status(403).json({ reply: 'QA or MANAGER role is required for test execution.' });
   next();
 }
 
@@ -345,6 +345,8 @@ router.post('/api/test-runs/start', qaManagerOnly, async (req, res) => {
     let runnerOptions = null;
 
     if (targetType === 'REST') {
+      // The API's address must answer first: otherwise a plain message, no run and no failed-test tasks.
+      await require('../services/restEnvironmentAddress').assertApiReachable(session.targetUrl);
       executionContext = {
         targetType: 'REST',
         baseUrl: session.targetUrl,
@@ -371,7 +373,7 @@ router.post('/api/test-runs/start', qaManagerOnly, async (req, res) => {
         loginSelectors: loginRuntime.selectors,
         securitySkip: await require('../services/securityPolicy').skipFor(session),
         a11y: await require('../services/accessibility').settingsFor(session),
-        // Security scenario test cases check their environment's permission and limits (sir section 6).
+        // Security scenario test cases check their environment's permission and limits (requirement section 6).
         projectId: session.projectId || null,
         environmentName: session.environment || null,
       };

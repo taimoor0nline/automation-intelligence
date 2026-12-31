@@ -1,7 +1,7 @@
 'use strict';
-// M9 (sir sections 5 + 7): the project security report, and AI help that only SUGGESTS (sir 5: the tests decide).
+// M9 (requirement sections 5 + 7): the project security report, and AI help that only SUGGESTS (requirement 5: the tests decide).
 // - report(projectId): latest result of every security test case, by group and OWASP, open problems, passive findings,
-//   security tasks, and what TestNexus does not cover (sir: be honest about limits).
+//   security tasks, and what TestNexus does not cover (requirement: be honest about limits).
 // - aiSummary(projectId): a short plain-language summary of the report and what to fix first (counts + titles only).
 // - suggestForStory(projectId, story): which library tests fit a story, the role, the addresses already known in the
 //   project, and a draft business rule. Only the minimum redacted context is sent; answers are checked against the
@@ -13,11 +13,11 @@ const sec = require('./securityTests');
 const clean = (v, n = 300) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const GROUPS = [['Login & session', /^(AUTH|SESS|TLS)-/], ['Access control', /^(AUTHZ|METHOD|MASS)-/], ['API', /^(API|RATE|TOKEN|VALID|PAGE|PARAM|SCHEMA)-/], ['Business logic', /^(BIZ-|RULE)/], ['Injection & input', /^(XSS|SQLI|REDIR|PATH|CSRF|UPLOAD|CMDI|SSTI|NOSQL|SSRF|XXE|CORS)-/]];
 const groupOf = (key) => (GROUPS.find(([, re]) => re.test(String(key || ''))) || ['Other'])[0];
-// Honest list of what the security testing does not cover (sir: "documented limitations").
+// Honest list of what the security testing does not cover (requirement: "documented limitations").
 const NOT_COVERED = ['LDAP injection', 'Blind SSRF (needs an outside callback server)', 'SQL injection through POST form fields', 'Waiting out a real session idle timeout', 'Reusing an expired approval (needs a real expired approval)', 'Race conditions (many requests at the same moment)', 'Checking the database directly (results are checked through the API)'];
 const mask = (v) => { try { return require('./codeIntelligence/adapters').maskSecrets(String(v || '')); } catch { return String(v || ''); } };
 
-// Sir 7 (project reporting): regression status and repeated findings (from the history of every security result),
+// Requirement 7 (project reporting): regression status and repeated findings (from the history of every security result),
 // code scan findings by repository and the scan coverage (which scan checks ran, failed or are not available).
 async function regressionAndCode(projectId) {
   // Every security result of the project in time order: per test + address, the list of verdicts.
@@ -129,7 +129,7 @@ async function report(projectId) {
     passiveOpen: passiveOpen.sort((a, b) => ["CRITICAL", "HIGH", "MEDIUM", "LOW"].indexOf(a.severity) - ["CRITICAL", "HIGH", "MEDIUM", "LOW"].indexOf(b.severity)), trend, problems: [...new Map(problems.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0)).map((p) => [p.scenario + '|' + p.target, p])).values()].slice(0, 100), passive, tasks: t, notCovered: NOT_COVERED, library: lib.size };
 }
 
-// Small cache: the same question (same facts) is answered once per hour (sir 5: reduce tokens and GPU load).
+// Small cache: the same question (same facts) is answered once per hour (requirement 5: reduce tokens and GPU load).
 const CACHE = new Map();
 async function cachedAi(kind, system, payload) {
   const key = kind + ':' + crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
@@ -190,7 +190,7 @@ async function suggestForStory(projectId, { title, description, environmentId })
   return { tests, role, addresses, rule, note: clean(out.note, 300), cached: Boolean(out.cached), roles, knownAddresses: known.length };
 }
 
-// Explain with AI (sir 5: failure analysis + remediation), only when someone asks. The answer is saved on the test result,
+// Explain with AI (requirement 5: failure analysis + remediation), only when someone asks. The answer is saved on the test result,
 // so the same failure never asks the AI twice. Sent: the test, its CWE / OWASP, the standard fix and the proof (masked).
 async function explainFailure(projectId, runId, caseId) {
   const r = (await db.query('select x.id, x.passed, x.evidence_json from test_results x join test_runs rr on rr.id = x.run_id where rr.project_id = $1 and x.run_id = $2 and upper(x.external_case_id) = upper($3) limit 1', [projectId, runId, caseId])).rows[0];

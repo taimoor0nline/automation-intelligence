@@ -16,6 +16,8 @@ const authRoutes = require("./routes/auth");
 const projectRoutes = require("./routes/projects");
 const projectWorkspaceRoutes = require("./routes/projectWorkspace");
 const codeIntelligenceRoutes = require("./routes/codeIntelligence");
+const ciIntegrationRoutes = require("./routes/ciIntegration");
+const mcpRoutes = require("./routes/mcp"); // MCP connector: AI tools connect at /mcp with a personal token
 const companyTeamsRoutes = require("./routes/companyTeams");
 const sessionContextRoutes = require("./routes/sessionContext");
 const reportingRoutes = require("./routes/reporting");
@@ -104,10 +106,11 @@ app.use((req, res, next) => {
   if (!AUTH_REQUIRED || !req.path.startsWith('/api/')) return next();
   if (req.path === '/api/auth/login' || req.path === '/api/auth/bootstrap' || req.path === '/health') return next();
   if (req.path.startsWith('/api/code-intelligence/webhooks/')) return next(); // checked by the webhook secret
+  if (req.path.startsWith('/api/ci/')) return next(); // GitHub Actions: checked by the project's access key
   if (!req.user) return res.status(401).json({ reply: 'Authentication is required for this platform.' });
   const role = String(req.user.role || '').toUpperCase();
   const qaOnly = req.path === '/api/chat' || req.path.startsWith('/api/test-cases') || req.path.startsWith('/api/test-rules') || req.path.startsWith('/api/live-browser') || req.path.startsWith('/api/rest') || req.path === '/api/reset';
-  if (qaOnly && !['QA','MANAGER'].includes(role)) return res.status(403).json({ reply: 'QA or MANAGER role is required for test design/execution.' });
+  if (qaOnly && !['QA','MANAGER','ADMIN'].includes(role)) return res.status(403).json({ reply: 'QA or MANAGER role is required for test design/execution.' });
   next();
 });
 app.use(sessionPersistence);
@@ -141,6 +144,8 @@ app.use(authRoutes);
 app.use(projectRoutes);
 app.use(projectWorkspaceRoutes);
 app.use(codeIntelligenceRoutes);
+app.use(ciIntegrationRoutes);
+app.use(mcpRoutes);
 app.use(companyTeamsRoutes);
 app.use(sessionContextRoutes);
 app.use(reportingRoutes);

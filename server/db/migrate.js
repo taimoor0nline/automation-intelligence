@@ -9,7 +9,12 @@ const sha=(text)=>crypto.createHash('sha256').update(text).digest('hex');
 const lfText=(sql)=>sql.replace(/^﻿/,'').replace(/\r\n/g,'\n');
 const fingerprint=(sql)=>sha(lfText(sql));
 // Fingerprints saved before this rule were taken of the file as it was then (with \n or with \r\n): all forms match.
-const sameMigration=(saved,sql)=>{const lf=lfText(sql);return saved===sha(lf)||saved===sha(lf.replace(/\n/g,'\r\n'))||saved===sha(sql);};
+// Applied migrations whose comment lines were edited later (comment-edits.json): the previous fingerprint is still
+// accepted, but only while the SQL without comment lines is exactly the one recorded. Any real SQL change still stops.
+const COMMENT_EDITS=(()=>{try{return JSON.parse(fs.readFileSync(path.join(__dirname,'comment-edits.json'),'utf8')).files||{};}catch{return {};}})();
+const withoutComments=(sql)=>lfText(sql).split('\n').filter(line=>!/^\s*--/.test(line)).join('\n');
+const onlyCommentsChanged=(file,saved,sql)=>{const e=COMMENT_EDITS[file];return !!e&&e.previous.includes(saved)&&sha(withoutComments(sql))===e.sql;};
+const sameMigration=(saved,sql,file)=>{const lf=lfText(sql);return saved===sha(lf)||saved===sha(lf.replace(/\n/g,'\r\n'))||saved===sha(sql)||onlyCommentsChanged(file,saved,sql);};
 
 async function main(){
  if(!db.isConfigured())throw new Error('DATABASE_URL is not configured.');
@@ -41,7 +46,7 @@ async function main(){
    const checksum=fingerprint(sql);
    const previous=await client.query('select checksum from schema_migrations where filename=$1',[file]);
    if(previous.rowCount){
-    if(!sameMigration(previous.rows[0].checksum,sql))throw new Error('Applied migration changed: '+file+'. Create a new migration rather than editing an applied file.');
+    if(!sameMigration(previous.rows[0].checksum,sql,file))throw new Error('Applied migration changed: '+file+'. Create a new migration rather than editing an applied file.');
     console.log('[db:migrate] skipping '+file);
     continue;
    }

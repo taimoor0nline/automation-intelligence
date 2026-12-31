@@ -81,7 +81,7 @@ assert.ok(projectsRoute.includes("router.use(require('./restDemo'))"), 'REST dem
 for (const marker of ['Database-free demo mode', '/api/rest-demo/discover', 'Swagger / OpenAPI document URL', 'Headers (JSON)', 'Runtime authentication']) {
   assert.ok(restUi.includes(marker), `REST demo UI marker missing: ${marker}`);
 }
-for (const marker of ['What would you like to test?', 'Web UI testing', 'REST API testing', 'No login required']) {
+for (const marker of ['What would you like to test?', 'Web UI testing', 'API testing', 'No login required']) {
   assert.ok(mainModeUi.includes(marker), `Main mode/auth UI marker missing: ${marker}`);
 }
 

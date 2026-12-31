@@ -11,6 +11,27 @@ const SEVERITY = { critical: 'CRITICAL', serious: 'HIGH', moderate: 'MEDIUM', mi
 // captions and titles from the content. QA can still change the person on the task.
 const DESIGN = new Set(['color-contrast', 'color-contrast-enhanced', 'link-in-text-block', 'target-size']);
 const CONTENT = new Set(['image-alt', 'input-image-alt', 'area-alt', 'role-img-alt', 'svg-img-alt', 'object-alt', 'video-caption', 'audio-caption', 'document-title', 'image-redundant-alt']);
+// TestNexus's own page checks (Accessibility scans only), for the WCAG criteria axe-core cannot check: it reads the page
+// but never presses keys, changes the window size or compares pages. The keyboard test presses the Tab key through each
+// page like a keyboard or screen reader user; the other checks look at the page at phone width, the form fields'
+// borders, things that need dragging, and the menu and link names of the pages checked before in the same scan.
+const SCAN_RULES = [
+  { id: 'keyboard-reach', help: 'Every button, link and field must be reachable and usable with the Tab key', level: 'A', wcag: ['2.1.1'] },
+  { id: 'keyboard-form-submit', help: 'Forms must be possible to send with the keyboard (a Submit button, so Enter works)', level: 'A', wcag: ['2.1.1'] },
+  { id: 'keyboard-trap', help: 'Keyboard focus must not get stuck (Tab must always move on)', level: 'A', wcag: ['2.1.2'] },
+  { id: 'keyboard-focus-order', help: 'The Tab order must be sensible (no tabindex above 0, no jumps back up the page)', level: 'A', wcag: ['2.4.3'] },
+  { id: 'keyboard-focus-visible', help: 'The item that has keyboard focus must be visible (outline or highlight)', level: 'AA', wcag: ['2.4.7'] },
+  { id: 'keyboard-focus-hidden', help: 'The item that has keyboard focus must not be hidden behind a sticky header, footer or banner', level: 'AA', wcag: ['2.4.11'] },
+  { id: 'keyboard-focus-change', help: 'Moving to an item with the Tab key must not open another page by itself', level: 'A', wcag: ['3.2.1'] },
+  { id: 'page-reflow', help: 'The page must work at phone width (320 pixels) without scrolling sideways', level: 'AA', wcag: ['1.4.10'] },
+  { id: 'control-contrast', help: 'Form fields must have a visible border or background (contrast 3:1 with the page)', level: 'AA', wcag: ['1.4.11'] },
+  { id: 'dragging-alternative', help: 'Anything done by dragging must also be possible with a simple click or tap', level: 'AA', wcag: ['2.5.7'] },
+  { id: 'consistent-navigation', help: 'The menu must keep the same order on every page', level: 'AA', wcag: ['3.2.3'] },
+  { id: 'consistent-names', help: 'The same link must have the same name on every page', level: 'AA', wcag: ['3.2.4'] },
+];
+const SCAN_RULE_IDS = new Set(SCAN_RULES.map((r) => r.id));
+const isScanRule = (rule) => SCAN_RULE_IDS.has(String(rule || ''));
+['keyboard-focus-visible', 'control-contrast', 'page-reflow'].forEach((id) => DESIGN.add(id));
 const ownerOf = (rule) => (DESIGN.has(rule) ? 'DESIGN' : CONTENT.has(rule) ? 'CONTENT' : 'UI');
 const clean = (list) => [...new Set((Array.isArray(list) ? list : String(list || '').split(/[\s,]+/)).map((x) => String(x).trim().toLowerCase()).filter((x) => /^[a-z0-9-]{2,60}$/.test(x)))].slice(0, 100);
 
@@ -54,10 +75,13 @@ const counts = (s, v) => !(s && (clean(s.a11y_skip).includes(v.rule) || (s.a11y_
 async function pages(projectId) {
   const rows = await checkRows(projectId);
   const settings = new Map((await envSettings(projectId)).map((e) => [String(e.name).toLowerCase(), e]));
-  const map = new Map();
+  const map = new Map(), lastKeyboard = new Map();
   for (const r of rows) for (const p of Array.isArray(r.pages) ? r.pages : []) {
     const env = r.environment || '', s = settings.get(String(env).toLowerCase());
-    const results = (Array.isArray(p.results) ? p.results : []).filter((v) => counts(s, v));
+    // A check without the scan checks (a test run) keeps the page's latest scan-only results (keyboard test etc.).
+    const kb = p.keyboard ? (Array.isArray(p.results) ? p.results : []).filter((v) => isScanRule(v.rule)) : (lastKeyboard.get(env + '|' + p.page) || []);
+    if (p.keyboard) lastKeyboard.set(env + '|' + p.page, kb);
+    const results = [...(Array.isArray(p.results) ? p.results : []).filter((v) => !isScanRule(v.rule)), ...kb].filter((v) => counts(s, v));
     const fails = results.filter((v) => v.status === 'FAIL'), reviews = results.filter((v) => v.status === 'REVIEW');
     const passes = Math.max(0, Number(p.passes) || 0);
     map.set(env + '|' + p.page, { page: p.page, title: p.title || '', environment: env, passes, failed: fails.length, review: reviews.length,
@@ -93,7 +117,8 @@ async function findings(projectId) {
         note(f, 'FOUND', r); map.set(key, f);
       }
       // The page was checked in this run: its earlier problems that are gone now count as not seen (fixed).
-      for (const f of map.values()) if (f.environment === env && f.page === p.page && !seen.has(f.key)) note(f, 'NOT_SEEN', r);
+      // Scan-only problems (keyboard test etc.) count as gone only when this check was a scan (test runs do not run them).
+      for (const f of map.values()) if (f.environment === env && f.page === p.page && !seen.has(f.key) && (p.keyboard || !isScanRule(f.rule))) note(f, 'NOT_SEEN', r);
     }
   }
   const decisions = new Map((await db.query(`select d.finding_key, d.decision, d.reason, d.decided_at, u.display_name decided_by_name
@@ -248,7 +273,7 @@ function rules() {
     const axe = require(require.resolve('axe-core', { paths: [path.join(__dirname, '../../automation-system')] }));
     const wcag = (tags) => tags.filter((t) => /^wcag\d{3,5}$/.test(t)).map((t) => { const d = t.slice(4); return d[0] + '.' + d[1] + '.' + d.slice(2); });
     RULES = axe.getRules(['wcag2a', 'wcag21a', 'wcag22a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).map((r) => ({ id: r.ruleId, help: r.help,
-      level: r.tags.some((t) => /^wcag2\d?aa$/.test(t)) ? 'AA' : 'A', wcag: wcag(r.tags), owner: ownerOf(r.ruleId) })).sort((a, b) => a.id.localeCompare(b.id));
+      level: r.tags.some((t) => /^wcag2\d?aa$/.test(t)) ? 'AA' : 'A', wcag: wcag(r.tags), owner: ownerOf(r.ruleId) })).concat(SCAN_RULES.map((r) => ({ ...r, owner: ownerOf(r.id) }))).sort((a, b) => a.id.localeCompare(b.id));
   } catch { RULES = []; }
   return RULES;
 }
@@ -294,4 +319,4 @@ async function codeScans(projectId) {
   return { repos, types, coverage };
 }
 
-module.exports = { codeScans, aiSummary, settingsFor, findings, pages, decide, afterRun, saveSettings, ownerOf, clean, rules };
+module.exports = { SCAN_RULES, isScanRule, codeScans, aiSummary, settingsFor, findings, pages, decide, afterRun, saveSettings, ownerOf, clean, rules };

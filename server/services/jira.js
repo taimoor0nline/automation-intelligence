@@ -117,7 +117,17 @@ function splitDescription(text) {
   return { story: lines.slice(0, at).join('\n').trim(), criteria: [inline, ...lines.slice(at + 1)].join('\n').trim() };
 }
 const PRIORITY = { HIGHEST: 'CRITICAL', BLOCKER: 'CRITICAL', CRITICAL: 'CRITICAL', HIGH: 'HIGH', MAJOR: 'HIGH', MEDIUM: 'MEDIUM', LOW: 'LOW', LOWEST: 'LOW', MINOR: 'LOW', TRIVIAL: 'LOW' };
-const FIELDS = 'summary,description,priority,status,updated,issuetype';
+const FIELDS = 'summary,description,priority,status,updated,issuetype,labels';
+// Jira labels → how the story is tested in TestNexus. Any capitals, spaces, "-" or "_" (API, api, Api, api-testing,
+// Security, SECURITY_TEST …). Labels of two different kinds on one story decide nothing (the AI or the person does).
+const LABEL_KIND = { api: 'API', apitest: 'API', apitests: 'API', apitesting: 'API', restapi: 'API',
+  security: 'SECURITY', securitytest: 'SECURITY', securitytests: 'SECURITY', securitytesting: 'SECURITY',
+  functional: 'FUNCTIONAL', functionaltest: 'FUNCTIONAL', functionaltesting: 'FUNCTIONAL', website: 'FUNCTIONAL', web: 'FUNCTIONAL', ui: 'FUNCTIONAL' };
+const STORY_KINDS = ['FUNCTIONAL', 'API', 'SECURITY'];
+function labelKind(labels) {
+  const kinds = [...new Set((labels || []).map((l) => LABEL_KIND[String(l).toLowerCase().replace(/[^a-z0-9]/g, '')]).filter(Boolean))];
+  return kinds.length === 1 ? kinds[0] : null;
+}
 // One Jira issue as TestNexus story fields.
 function storyFields(issue) {
   const f = issue.fields || {};
@@ -133,6 +143,8 @@ function storyFields(issue) {
     done: f.status?.statusCategory?.key === 'done',
     type: s(f.issuetype?.name, 60) || null,
     updated: f.updated ? new Date(f.updated) : null,
+    labels: (Array.isArray(f.labels) ? f.labels : []).map((l) => s(l, 60)).filter(Boolean).slice(0, 20),
+    labelKind: labelKind(f.labels),
   };
 }
 
@@ -296,7 +308,7 @@ async function issues(projectId, { filter, q, space } = {}) {
   const linked = new Map((await db.query('select issue_key,story_id from jira_story_links where project_id=$1', [projectId])).rows.map((x) => [x.issue_key, x.story_id]));
   return {
     projectKey: conn.projectKey,
-    issues: out.map((x) => ({ key: x.key, url: browseUrl(conn.site, x.key), title: x.title, status: x.status, done: x.done, priority: x.priority, hasCriteria: !!x.criteria, updated: x.updated, storyId: linked.get(x.key) || null })),
+    issues: out.map((x) => ({ key: x.key, url: browseUrl(conn.site, x.key), title: x.title, status: x.status, done: x.done, priority: x.priority, hasCriteria: !!x.criteria, updated: x.updated, storyId: linked.get(x.key) || null, labels: x.labels, labelKind: x.labelKind })),
   };
 }
 async function issue(conn, key, fields = FIELDS) {
@@ -304,7 +316,8 @@ async function issue(conn, key, fields = FIELDS) {
 }
 
 // Imports the chosen Jira stories. The text is read again from Jira here (not taken from the browser).
-async function importStories(projectId, userId, keys, environmentId = null) {
+// types: { 'TNT-9': 'API', … } chosen in the popup ("Test as"); a story without a choice takes its Jira label's kind, else Website.
+async function importStories(projectId, userId, keys, environmentId = null, types = {}) {
   const conn = await connectionFor(projectId);
   const list = [...new Set((Array.isArray(keys) ? keys : []).map((k) => s(k, 40).toUpperCase()).filter((k) => /^[A-Z][A-Z0-9_]{1,19}-\d{1,9}$/.test(k)))];
   if (!list.length) throw fail(400, 'Choose at least one Jira story to import.');
@@ -319,18 +332,34 @@ async function importStories(projectId, userId, keys, environmentId = null) {
     if (had.rowCount) { skipped.push({ key, reason: 'Already imported' }); continue; }
     let x;
     try { x = storyFields(await issue(conn, key)); } catch (e) { skipped.push({ key, reason: e.statusCode === 404 ? 'Not found in Jira' : e.message }); continue; }
+    const asked = String(types?.[key] || '').toUpperCase();
+    const kind = STORY_KINDS.includes(asked) ? asked : x.labelKind || 'FUNCTIONAL';
     const story = await db.withTransaction(async (client) => {
-      const r = await client.query(`insert into project_stories(project_id,environment_id,reference_no,title,story,acceptance_criteria,priority,created_by,updated_by)
-        values($1,$2,$3,$4,$5,$6,$7,$8,$8) returning id,reference_no,title`, [projectId, environmentId, x.key, x.title, x.story, x.criteria, x.priority, userId]);
+      const r = await client.query(`insert into project_stories(project_id,environment_id,reference_no,title,story,acceptance_criteria,priority,created_by,updated_by,story_types)
+        values($1,$2,$3,$4,$5,$6,$7,$8,$8,$9::text[]) returning id,reference_no,title`, [projectId, environmentId, x.key, x.title, x.story, x.criteria, x.priority, userId, [kind]]);
       await client.query(`insert into jira_story_links(story_id,project_id,issue_key,issue_id,jira_status,jira_updated_at) values($1,$2,$3,$4,$5,$6)`,
         [r.rows[0].id, projectId, x.key, x.id, x.status, x.updated]);
       await client.query("insert into project_audit_events(project_id,story_id,actor_id,event_type,metadata) values($1,$2,$3,'STORY_IMPORTED_FROM_JIRA',$4::jsonb)",
-        [projectId, r.rows[0].id, userId, JSON.stringify({ issueKey: x.key, title: x.title })]);
+        [projectId, r.rows[0].id, userId, JSON.stringify({ issueKey: x.key, title: x.title, testAs: kind })]);
       return r.rows[0];
     });
-    imported.push({ key, storyId: story.id, title: story.title });
+    imported.push({ key, storyId: story.id, title: story.title, type: kind });
   }
   return { imported, skipped };
+}
+
+// Import popup: "Test as" for stories without a label. The text is read again from Jira (not taken from the browser)
+// and the AI picks Website, API or Security for each. Returns { types: { key: { type, reason } }, error }.
+async function suggestTypes(projectId, keys) {
+  const conn = await connectionFor(projectId);
+  const list = [...new Set((Array.isArray(keys) ? keys : []).map((k) => s(k, 40).toUpperCase()).filter((k) => /^[A-Z][A-Z0-9_]{1,19}-\d{1,9}$/.test(k)))].slice(0, MAX_IMPORT);
+  const stories = [];
+  for (const key of list) {
+    try { const x = storyFields(await issue(conn, key)); if (!x.labelKind) stories.push(x); } catch { /* left as Website */ }
+  }
+  if (!stories.length) return { types: {}, error: null };
+  try { return { types: await require('./storyTypeSuggestService').suggestStoryTypes(stories), error: null }; }
+  catch (e) { return { types: {}, error: 'AI could not suggest the type (' + e.message + '). Choose it by hand.' }; }
 }
 
 // Copies text changes from Jira into the imported stories (title, story, acceptance criteria, priority).
@@ -629,4 +658,4 @@ function start() {
   if (timer.unref) timer.unref();
 }
 
-module.exports = { status, test, save, remove, spaces, setSpace, issues, importStories, linkTask, sync, createBugsNow, start, _: { http, adfText, splitDescription, storyFields, siteOf } };
+module.exports = { status, test, save, remove, spaces, setSpace, issues, importStories, suggestTypes, labelKind, linkTask, sync, createBugsNow, start, _: { http, adfText, splitDescription, storyFields, siteOf } };

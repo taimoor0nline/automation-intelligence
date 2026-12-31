@@ -1,4 +1,4 @@
-# TestNexus code rules for .sql files (sir 2.2: SQL). The usual code rules cannot read SQL files,
+# TestNexus code rules for .sql files (requirement 2.2: SQL). The usual code rules cannot read SQL files,
 # so these simple, careful patterns cover the common risky things in SQL scripts and migrations.
 # Each rule has its CWE so TestNexus can show the OWASP group.
 rules:

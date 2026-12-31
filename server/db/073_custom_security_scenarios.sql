@@ -1,4 +1,4 @@
--- Custom organisational security scenarios (sir section 4 "support custom organizational rules and scenarios").
+-- Custom organisational security scenarios (requirement section 4 "support custom organizational rules and scenarios").
 -- A custom scenario belongs to one project and is always based on a built-in TestNexus check (base_check), so it runs
 -- for real and gives a reliable verdict; it adds its own name, notes and default addresses. Editing creates a new version.
 alter table security_scenarios add column if not exists base_check text;

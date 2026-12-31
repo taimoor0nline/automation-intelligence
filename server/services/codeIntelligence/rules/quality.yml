@@ -1,4 +1,4 @@
-# TestNexus code quality rules (sir 2.6: missing error handling, potential resource leaks).
+# TestNexus code quality rules (requirement 2.6: missing error handling, potential resource leaks).
 # Used only by the Code quality check, next to the installed non-security rules (correctness, best practice,
 # maintainability, performance). Basic rules: they cover the common cases, not every way to write the code.
 rules:

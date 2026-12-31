@@ -1,5 +1,5 @@
--- Security scenario library (sir section 4) and active security test runs (sir section 3), first part.
--- A scenario is a versioned, reusable security test "recipe" with every field sir's section 4 lists. project_id null =
+-- Security scenario library (requirement section 4) and active security test runs (requirement section 3), first part.
+-- A scenario is a versioned, reusable security test "recipe" with every field section 4 of the requirements lists. project_id null =
 -- TestNexus library (shared); a project id = that organisation's own scenario. A run executes one scenario against one
 -- environment (only through the security execution controls of section 6); each checked target gets one result.
 create table if not exists security_scenarios (
@@ -60,7 +60,7 @@ create table if not exists security_results (
 );
 create index if not exists security_results_run_idx on security_results(run_id);
 
--- First library scenario (sir 3.2 "Protected resource access without authentication").
+-- First library scenario (requirement 3.2 "Protected resource access without authentication").
 insert into security_scenarios(id,version,title,category,application_types,owasp,cwe,safety,preconditions,identities,test_data,steps,expected,assertions,evidence,cleanup,refs,remediation)
 values ('AUTH-001',1,'Protected pages are refused without login','AUTHENTICATION',array['WEB','API'],
   'A01 Broken Access Control','CWE-306: Missing Authentication for Critical Function','ACTIVE_READ_ONLY',

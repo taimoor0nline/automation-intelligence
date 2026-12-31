@@ -56,7 +56,7 @@
     }, 80);
     setTimeout(tidyEditor, 60);
   }
-  // ---- Library security tests (sir 3.1 / 7): added only through a Security story (tick the tests, then Generate) ----
+  // ---- Library security tests (requirement 3.1 / 7): added only through a Security story (tick the tests, then Generate) ----
   const SEC_AREA = { AUTHENTICATION: 'AUTHENTICATION', API_SECURITY: 'API_SECURITY', TLS_TRANSPORT: 'TLS_TRANSPORT' };
   const SEC_NEED = { 'AUTH-001': 'Pages that need a login (one per line)', 'AUTH-002': 'API addresses that need a login (one per line)', 'TLS-001': null };
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

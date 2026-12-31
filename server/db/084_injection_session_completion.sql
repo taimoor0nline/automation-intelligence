@@ -1,6 +1,6 @@
--- M6 completion (sir 3.4 / 3.6 / 3.7 / 3.10): command / template / NoSQL injection, SSRF, XXE, CORS, DOM and stored XSS,
+-- M6 completion (requirement 3.4 / 3.6 / 3.7 / 3.10): command / template / NoSQL injection, SSRF, XXE, CORS, DOM and stored XSS,
 -- CSRF token checked by the server, session fixation and session lifetime. Read-only unless marked ACTIVE_CHANGES_DATA
--- (those run only with "Allow tests that change or delete data"). LDAP injection is not covered (sir: "where applicable").
+-- (those run only with "Allow tests that change or delete data"). LDAP injection is not covered (requirement: "where applicable").
 insert into security_scenarios(id,version,title,category,application_types,owasp,cwe,safety,preconditions,identities,test_data,steps,expected,assertions,evidence,cleanup,refs,remediation)
 select 'CMDI-001',
   1,

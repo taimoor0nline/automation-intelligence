@@ -1,4 +1,4 @@
--- More read-only library scenarios for access control and API security (sir 3.3 / 3.8, milestone M5).
+-- More read-only library scenarios for access control and API security (requirement 3.3 / 3.8, milestone M5).
 -- AUTHZ-003 cross-tenant isolation uses the same proven check as AUTHZ-002 (records of another organisation).
 insert into security_scenarios(id,version,title,category,application_types,owasp,cwe,safety,preconditions,identities,test_data,steps,expected,assertions,evidence,cleanup,refs,remediation,base_check)
 select 'AUTHZ-003',1,'A user cannot open another organisation''s (tenant''s) data','ACCESS_CONTROL',array['WEB','API'],

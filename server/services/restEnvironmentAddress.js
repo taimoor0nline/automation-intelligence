@@ -34,4 +34,19 @@ async function resolveApiAddress(target, environmentId) {
   return { environmentId: r.rows[0].id, environment: r.rows[0].name, baseUrl: r.rows[0].api_url || target.base_url };
 }
 
-module.exports = { listApiEnvironments, resolveApiAddress };
+// Before an API run: can the API's address be reached at all? Any answer (even 401 or 404) or a certificate warning
+// counts as reachable; only "connection refused", an unknown host or no answer in 8 s stops the run with a plain message,
+// so the tests do not all fail with an engine error and no failed-test tasks are made for it.
+async function assertApiReachable(baseUrl) {
+  const url = String(baseUrl || '').trim();
+  if (!/^https?:\/\//i.test(url)) return;
+  try {
+    await fetch(url, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(8000) });
+  } catch (err) {
+    const code = String(err?.cause?.code || err?.code || err?.name || '');
+    if (!/ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|ECONNRESET|TimeoutError|AbortError|UND_ERR_CONNECT_TIMEOUT/i.test(code)) return;
+    throw fail(400, 'Could not reach ' + url + '. Check that the API is running and the address is right (Project → Environments → API addresses). No tests were run.');
+  }
+}
+
+module.exports = { listApiEnvironments, resolveApiAddress, assertApiReachable };

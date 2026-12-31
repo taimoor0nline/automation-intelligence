@@ -134,7 +134,7 @@ dialog.editor .field{margin-top:12px}.field input[readonly]{background:#f1f5f9;c
       <div id="storyBlock" class="story-card hidden">
         <label for="storyPick">Story</label>
         <input id="storyPick" placeholder="Select story">
-        <div id="storyKind" class="story-kind hidden"><div><span>Story type</span><b>API testing</b></div></div>
+        <div id="storyKind" class="story-kind hidden"><div><span>Story type</span><b>API</b></div></div>
         <div id="storyActions" class="story-actions"><a id="editStory" class="hidden" href="#">&#9998; Edit story</a><button id="customStory" type="button">+ Custom story</button></div>
       </div>
       <div class="field"><label for="story">What the AI will use</label><textarea id="story" placeholder="e.g. Creating a customer needs an email. A duplicate email returns 409."></textarea></div>
@@ -158,7 +158,7 @@ dialog.editor .field{margin-top:12px}.field input[readonly]{background:#f1f5f9;c
           <div class="field"><label for="targetName">Name</label><input id="targetName" autocomplete="off" placeholder="e.g. Customer API"></div>
           <div class="field" id="specField"><label for="specUrl">Swagger / OpenAPI document URL</label><input id="specUrl" placeholder="e.g. https://api.example.com/swagger/v1/swagger.json"></div>
           <div class="field hidden" id="baseField"><label for="baseUrl">Base URL</label><input id="baseUrl" placeholder="e.g. https://api.example.com"></div>
-          <div class="field"><label for="authType">Login</label><select id="authType"><option value="NONE">No login</option><option value="BEARER">Bearer token</option><option value="BASIC">User name and password</option><option value="API_KEY_HEADER">API key</option></select></div>
+          <div class="field"><label for="authType">Authentication</label><select id="authType"><option value="NONE">No login</option><option value="BEARER">Bearer token</option><option value="BASIC">User name and password</option><option value="API_KEY_HEADER">API key</option></select></div>
           <div class="field hidden" id="apiKeyHeaderField"><label for="apiKeyHeader">API key header</label><input id="apiKeyHeader" value="X-API-Key"></div>
           <div class="actions"><button id="createTarget" type="button" class="btn primary">Save API</button></div>
         </div>
@@ -303,7 +303,7 @@ $('edAddCheck').onclick=()=>$('edChecks').appendChild(checkRow());$('edSave').on
 function reviewedCases(){return[...document.querySelectorAll('[data-json]')].map(t=>{try{return JSON.parse(t.value)}catch{throw new Error('One edited test case contains invalid JSON.')}})}
 function renderSummary(s){s=s||{};$('mTotal').textContent=s.total||0;$('mPassed').textContent=s.passed||0;$('mFailed').textContent=s.failed||0;$('mRate').textContent=s.total?Math.round((s.passed||0)*100/s.total)+'%':'—';$('results').innerHTML=(s.tests||[]).map(t=>{const id=t.testCaseId||((String(t.title||'').match(/\[(TC[^\]]*)\]/)||[])[1]||''),name=String(t.title||'').replace(/^.*?\[TC[^\]]*\]\s*/,'');return '<div class="result"><div class="result-title">'+esc(id?id+' — '+name:name)+(t.durationMs==null?'':'<div class="expected">Duration: '+esc(t.durationMs)+' ms</div>')+(t.err?.message?'<div class="expected">'+esc(String(t.err.message).split(/\s\((?:webpack|https?):\/\/|\n\s+at\s/)[0].slice(0,260))+'</div>':'')+(!t.pass&&id?'<div class="result-actions"><button type="button" class="btn small" data-retest="'+esc(id)+'">Re-test This Test</button></div>':'')+'</div><span class="badge '+(t.pass?'pass':'fail')+'">'+(t.pass?'PASS':'FAIL')+'</span></div>'}).join('')||'<div class="empty">No automation results returned.</div>'}
 
-async function bootPersistent(){const token=sessionStorage.getItem(TOKEN_KEY);if(!token){$('modeBanner').textContent='Sign in first to test an API.';$('modeBanner').className='mode-banner';setTimeout(()=>location.href='/login',900);return}const me=await api('/api/auth/me');user=me.user;if(!['QA','MANAGER'].includes(String(user.role).toUpperCase()))throw new Error('REST test generation requires QA or MANAGER role.');$('persistentContext').classList.remove('hidden');const d=await api('/api/projects');$('project').innerHTML='<option value="">Select project</option>'+(d.projects||[]).map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join('');updateView()}
+async function bootPersistent(){const token=sessionStorage.getItem(TOKEN_KEY);if(!token){$('modeBanner').textContent='Sign in first to test an API.';$('modeBanner').className='mode-banner';setTimeout(()=>location.href='/login',900);return}const me=await api('/api/auth/me');user=me.user;if(!['QA','MANAGER','ADMIN'].includes(String(user.role).toUpperCase()))throw new Error('REST test generation requires QA or MANAGER role.');$('persistentContext').classList.remove('hidden');const d=await api('/api/projects');$('project').innerHTML='<option value="">Select project</option>'+(d.projects||[]).map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join('');updateView()}
 // Story picker: the API testing stories of the project. Picking one fills the text for the AI and links the tests to it.
 let projectStories=[];
 function storyText(x){return[x.title,x.story,x.acceptance_criteria?'Acceptance criteria:\n'+x.acceptance_criteria:''].filter(Boolean).join('\n\n')}

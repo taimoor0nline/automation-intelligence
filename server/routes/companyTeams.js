@@ -11,7 +11,7 @@ const isId = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}
 const ids = (list) => [...new Set((Array.isArray(list) ? list : []).filter(isId).map(String))];
 function fail(status, message) { const e = new Error(message); e.statusCode = status; return e; }
 function respond(res, e) { return res.status(e.statusCode || 500).json({ reply: e.statusCode ? e.message : 'Unable to process request.' }); }
-const ACCOUNT_TO_PROJECT_ROLE = { DEV: 'DEVELOPER', QA: 'QA', MANAGER: 'PROJECT_MANAGER' };
+const ACCOUNT_TO_PROJECT_ROLE = { DEV: 'DEVELOPER', QA: 'QA', MANAGER: 'PROJECT_MANAGER', ADMIN: 'PROJECT_MANAGER' };
 const LEGACY_ROLE = { PROJECT_MANAGER: 'MANAGER', DEVELOPER: 'DEV', QA: 'QA', VIEWER: 'DEV' };
 
 async function audit(client, projectId, actorId, eventType, metadata) {
@@ -57,7 +57,7 @@ async function projectsOf(client, teamId) {
 }
 
 // List: every company team with its members and projects.
-router.get('/api/company-teams', requireAuth, requireRole('MANAGER'), async (req, res) => {
+router.get('/api/company-teams', requireAuth, requireRole('ADMIN'), async (req, res) => {
   try {
     const teams = await db.query(
       `select t.id, t.name, t.description, t.created_at, t.updated_at, u.display_name created_by_name, uu.display_name updated_by_name
@@ -82,7 +82,7 @@ router.get('/api/company-teams', requireAuth, requireRole('MANAGER'), async (req
 });
 
 // Create a team, with members and projects in one step.
-router.post('/api/company-teams', requireAuth, requireRole('MANAGER'), async (req, res) => {
+router.post('/api/company-teams', requireAuth, requireRole('ADMIN'), async (req, res) => {
   try {
     const name = s(req.body?.name, 120);
     if (!name) throw fail(400, 'Team name is required.');
@@ -102,7 +102,7 @@ router.post('/api/company-teams', requireAuth, requireRole('MANAGER'), async (re
 });
 
 // Edit: name / description, members (full list) and projects (full list). Project members follow.
-router.put('/api/company-teams/:teamId', requireAuth, requireRole('MANAGER'), async (req, res) => {
+router.put('/api/company-teams/:teamId', requireAuth, requireRole('ADMIN'), async (req, res) => {
   try {
     if (!isId(req.params.teamId)) throw fail(400, 'Invalid team ID.');
     const name = s(req.body?.name, 120);
@@ -135,7 +135,7 @@ router.put('/api/company-teams/:teamId', requireAuth, requireRole('MANAGER'), as
 
 // Activate / deactivate one team-to-project assignment (Teams → Assign project). Inactive keeps the assignment
 // listed, but its members get no access through it; project members follow straight away.
-router.patch('/api/company-teams/:teamId/projects/:projectId/status', requireAuth, requireRole('MANAGER'), async (req, res) => {
+router.patch('/api/company-teams/:teamId/projects/:projectId/status', requireAuth, requireRole('ADMIN'), async (req, res) => {
   try {
     if (!isId(req.params.teamId) || !isId(req.params.projectId)) throw fail(400, 'Invalid team or project.');
     if (typeof req.body?.active !== 'boolean') throw fail(400, 'Choose active or inactive.');
@@ -152,7 +152,7 @@ router.patch('/api/company-teams/:teamId/projects/:projectId/status', requireAut
 
 // Which failed tests this team handles on a project (empty = all categories). Used when a project has several teams.
 const HANDLE_CATEGORIES = ['FUNCTIONAL', 'UI', 'API', 'SECURITY', 'ACCESSIBILITY', 'PERFORMANCE', 'INTEGRATION'];
-router.patch('/api/company-teams/:teamId/projects/:projectId/handles', requireAuth, requireRole('MANAGER'), async (req, res) => {
+router.patch('/api/company-teams/:teamId/projects/:projectId/handles', requireAuth, requireRole('ADMIN'), async (req, res) => {
   try {
     if (!isId(req.params.teamId) || !isId(req.params.projectId)) throw fail(400, 'Invalid team or project.');
     const handles = [...new Set((Array.isArray(req.body?.handles) ? req.body.handles : []).map((v) => String(v || '').toUpperCase()).filter(Boolean))];
@@ -168,7 +168,7 @@ router.patch('/api/company-teams/:teamId/projects/:projectId/handles', requireAu
 });
 
 // Delete: unassign from all projects (their team-only members leave), then delete.
-router.delete('/api/company-teams/:teamId', requireAuth, requireRole('MANAGER'), async (req, res) => {
+router.delete('/api/company-teams/:teamId', requireAuth, requireRole('ADMIN'), async (req, res) => {
   try {
     if (!isId(req.params.teamId)) throw fail(400, 'Invalid team ID.');
     await db.withTransaction(async (client) => {
@@ -185,7 +185,7 @@ router.delete('/api/company-teams/:teamId', requireAuth, requireRole('MANAGER'),
 router.get('/api/projects/:projectId/member-teams', requireAuth, async (req, res) => {
   try {
     if (!isId(req.params.projectId)) throw fail(400, 'Invalid project ID.');
-    if (String(req.user.role).toUpperCase() !== 'MANAGER') {
+    if (String(req.user.role).toUpperCase() !== 'ADMIN') {
       const m = await db.query('select 1 from project_members where project_id=$1 and user_id=$2', [req.params.projectId, req.user.sub]);
       if (!m.rowCount) throw fail(403, 'Not a member of this project.');
     }

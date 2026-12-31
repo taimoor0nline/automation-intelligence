@@ -1,4 +1,4 @@
-# TestNexus rules for GitLab CI files (.gitlab-ci.yml) (sir 2.3 "Insecure CI/CD configuration"). The installed rule set
+# TestNexus rules for GitLab CI files (.gitlab-ci.yml) (requirement 2.3 "Insecure CI/CD configuration"). The installed rule set
 # has no GitLab CI security rules, so these basic ones cover the common risks. Limited: not every way to write a job.
 rules:
   - id: gitlab-ci-curl-pipe-shell

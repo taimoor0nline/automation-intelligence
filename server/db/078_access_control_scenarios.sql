@@ -1,4 +1,4 @@
--- Access control (sir 3.3, milestone M5): two read-only library scenarios that log in as a test user of a chosen role
+-- Access control (requirement 3.3, milestone M5): two read-only library scenarios that log in as a test user of a chosen role
 -- (Environments → test users) and open addresses that this role or user must NOT see. Nothing is changed.
 insert into security_scenarios(id,version,title,category,application_types,owasp,cwe,safety,preconditions,identities,test_data,steps,expected,assertions,evidence,cleanup,refs,remediation)
 select 'AUTHZ-001',1,'A lower role cannot open pages of a higher role','ACCESS_CONTROL',array['WEB'],

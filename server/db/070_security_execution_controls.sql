@@ -1,4 +1,4 @@
--- Security execution controls (sir section 6). Per environment:
+-- Security execution controls (requirement section 6). Per environment:
 --   security_mode: OFF (no security checks) · PASSIVE (only watching normal test traffic; default) ·
 --                  ACTIVE (attack-style security tests allowed; needs an approval: who, when, note).
 --   security_allowed_hosts: the only hosts active tests may send requests to (empty = the environment's own host).

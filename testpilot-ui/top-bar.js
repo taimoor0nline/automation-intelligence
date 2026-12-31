@@ -1,5 +1,5 @@
 // Shared top bar for the Start Testing, REST API, Reports and Project Work pages.
-// Main bar (same on every page): TN TestNexus | Home  Projects  Users (managers) | Profile ▾
+// Main bar (same on every page): TN TestNexus | Home  Projects  Administration, Teams (Admin) | Profile ▾
 // Page strip below it. Web testing: Projects › project › Start testing ... (project name in the centre) ... [Source code ▾]. REST/other: [Project ▾] Start Testing ▾
 // Existing actions (Defects, Users, Platform setup) reuse the original buttons/popups on the Start Testing page.
 (function () {
@@ -160,6 +160,12 @@
     return b;
   }
 
+  // Profile → MCP connections (connect your AI tool through MCP): its popup script is loaded the first time it is opened.
+  function openMcpAccess() {
+    if (window.TestNexusMcpAccess) return window.TestNexusMcpAccess.open();
+    const sc = document.createElement('script'); sc.src = '/mcp-access.js?v=20261230g'; sc.onload = () => window.TestNexusMcpAccess?.open(); document.head.appendChild(sc);
+  }
+
   function dropdown(label, entries, opts = {}) {
     const wrap = el('div', 'tn-menu');
     if (opts.id) wrap.id = opts.id;
@@ -262,8 +268,8 @@
     if (!header || document.getElementById('tnMain')) return;
     header.classList.add('tn-header');
     const role = String(user?.role || '').toUpperCase();
-    const canTest = role === 'QA' || role === 'MANAGER';
-    const isManager = role === 'MANAGER';
+    const canTest = role === 'QA' || role === 'MANAGER' || role === 'ADMIN';
+    const isManager = role === 'ADMIN'; // Admin: Administration, Teams, MCP
     const testing = page === 'web' || page === 'rest';
 
     // Main bar: brand + Home · Projects.
@@ -304,13 +310,14 @@
     trigger.type = 'button';
     trigger.title = name;
     trigger.append(el('span', 'tn-avatar', initials), el('span', 'tn-name', name), el('span', 'tn-caret', '▾'));
-    const ROLE_LABELS = { MANAGER: 'Manager', QA: 'QA', DEV: 'Developer' };
+    const ROLE_LABELS = { ADMIN: 'Admin', MANAGER: 'Project manager', QA: 'QA', DEV: 'Developer' };
     const who = el('div', 'tn-who');
     who.append(el('b', '', name), el('small', '', user?.email || ''));
     if (role) who.append(el('span', 'tn-role', ROLE_LABELS[role] || role));
     const entries = [who];
     const status = header.querySelector('.status'); // "AI connected · PostgreSQL connected" (Start Testing page)
     if (status) entries.push(status);
+    if (isManager) entries.push('-', { label: 'MCP connections', onClick: openMcpAccess }); // MCP is for Admins only
     entries.push('-', { label: 'Sign out', className: 'tn-signout', onClick: () => location.assign('/logout.html') });
     right.appendChild(dropdown('', entries, { id: 'tnProfile', trigger, right: true }));
 

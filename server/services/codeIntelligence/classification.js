@@ -1,5 +1,5 @@
 'use strict';
-// Code Intelligence classification (sir's requirements 2.3 and 2.7):
+// Code Intelligence classification (requirements 2.3 and 2.7):
 //   owaspOf(finding)   → OWASP Top 10 (2021) category, from the CWE (and the finding type when there is no CWE).
 //   confidenceOf(...)  → HIGH / MEDIUM / LOW: how sure the scanner is.
 // Only well-known CWE → OWASP links are listed. A finding without a known link gets no OWASP category
@@ -84,7 +84,7 @@ function confidenceOf(scanner, raw) {
   return null;
 }
 
-// Security area of a finding (sir 2.7 "Related functional security tests"): the same areas the website security test
+// Security area of a finding (requirement 2.7 "Related functional security tests"): the same areas the website security test
 // cases use (securityTaxonomy.js), so a code finding can show the project's website tests for the same kind of problem.
 // Only clear CWE links are listed; anything else has no area (no related tests shown, never guessed).
 const CWE_TO_AREA = {

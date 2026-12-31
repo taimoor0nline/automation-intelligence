@@ -284,7 +284,7 @@ async function runAutomationCli({ prepared, executionContext, browser, headed, d
     TEST_PASSWORD: executionContext.credentials?.password || "",
     // Security business rules: extra test users for "as <Role>:" steps (the spec finds the login form itself).
     TEST_ACTORS_JSON: JSON.stringify(executionContext.actorCredentials || executionContext.securityActors || {}),
-    // Security header / cookie checks this environment skips (environment setting, sir 3.5 exceptions).
+    // Security header / cookie checks this environment skips (environment setting, requirement 3.5 exceptions).
     SECURITY_SKIP_CHECKS: (Array.isArray(executionContext.securitySkip) ? executionContext.securitySkip : []).join(","),
     // Accessibility checks of the environment ({on, level, skip}); empty = off (e.g. security test runs).
     A11Y_CONFIG_JSON: executionContext.a11y?.on ? JSON.stringify(executionContext.a11y) : "",

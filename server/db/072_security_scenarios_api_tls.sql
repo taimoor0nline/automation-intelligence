@@ -1,4 +1,4 @@
--- Two more read-only library scenarios (sir sections 3.5 / 3.8 / 4): one request per address, nothing is changed.
+-- Two more read-only library scenarios (requirement sections 3.5 / 3.8 / 4): one request per address, nothing is changed.
 insert into security_scenarios(id,version,title,category,application_types,owasp,cwe,safety,preconditions,identities,test_data,steps,expected,assertions,evidence,cleanup,refs,remediation)
 values ('AUTH-002',1,'APIs refuse an invalid login token','API_SECURITY',array['API'],
   'A07 Identification and Authentication Failures','CWE-287: Improper Authentication','ACTIVE_READ_ONLY',

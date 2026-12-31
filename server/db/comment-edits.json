@@ -1,0 +1,159 @@
+{
+ "note": "Applied migrations whose comment lines were edited later. A file listed here is accepted with one of its previous fingerprints only while its SQL without comment lines is unchanged (sql). Any real SQL change still stops db:migrate.",
+ "files": {
+  "064_finding_confidence.sql": {
+   "previous": [
+    "5fd1bb7bc9a6db6ef4fa2d1d17d611ee13d992ddfe83b793fd1207ee1207ce75",
+    "226275f0f252fcd119a6fe3f024cef53c77f48fd887baa3cfa50e6f998976529"
+   ],
+   "sql": "7e26623d431f025af02bd758202fce2a7ca6b98659afb539d370eb2f864d46ed"
+  },
+  "065_scan_options_allowlist_schedules.sql": {
+   "previous": [
+    "277271bef1ec474be5a99e1fd4a3a485d6b7d32ca90a21fbe0a0ee493d402caa",
+    "975b2734429b741e3f59422c168da6641620dae65dc997b3bba430b5780d77e2"
+   ],
+   "sql": "c0813117195c82cb404836f3638dfe9a04ae8fb39e21e435fb545ab4271a0911"
+  },
+  "066_scan_on_push.sql": {
+   "previous": [
+    "53c6563c02f70d82a22564d979413c78e24f2e50d0e94e7a3a2276ac44beb5df",
+    "4e7052b5355cd59361ac8696dcd22b02d5f75d6c381011f6912ef76578554f38"
+   ],
+   "sql": "0a8ea348517a254e2bbae6cc3c649e492e794276d00eea0b76e73650c5a49e6e"
+  },
+  "067_repository_other_git.sql": {
+   "previous": [
+    "7fdd23401b63147ec5b64fe594df2ec77a9368b1e7da3bf50f8d1b0cb6adc67c",
+    "6ff7233923d9fbae1b98f615d5e0ee28a5379a43bf3e61ddf6b4627a08b864c7"
+   ],
+   "sql": "b8dc5b6a2234cf65b3b41e7ecf25c71179ecd853aa15e32b2cbbdfa365aab3b9"
+  },
+  "068_ai_review_findings.sql": {
+   "previous": [
+    "8ae449b0f805e7de877eef58c14cf27f89a065e75cad6a49d283793cff600420",
+    "1838ab3abb702ee03adb3253ecf8783681b107277ea58dac6901f89b1b4bc37b"
+   ],
+   "sql": "7bc5731aee232c4adccb203f26743d107c8b70519e3de8968f76e19aa07600c1"
+  },
+  "069_environment_security_skip.sql": {
+   "previous": [
+    "0e90b57886b1aca5292dd4cd620cfa57d0c376894473c43a989b76e61f17e182",
+    "2eac1cf2d30c5369f14c5fb96cf4f1a44e0e94666f5554a8c7f620935c967c86"
+   ],
+   "sql": "0d74f89389e0c9bef6e5f05df0a6002d4ff167dd50e25b76a35e49cd7fe5959e"
+  },
+  "070_security_execution_controls.sql": {
+   "previous": [
+    "99572bbbede6786103d3b70c24b43ba7b6891e6ad130efbeff9a388101a7361d",
+    "7fe00ba7a69f2cd7ccf522d01c58a45f13cca1e56e2fe84b3627fd96b8abd1c6"
+   ],
+   "sql": "5dedd2498bce78ef13bfb62cf6e591360c05e4e482efa64a84972b2fed38fe91"
+  },
+  "071_security_scenarios_and_runs.sql": {
+   "previous": [
+    "5dbdff2c5ca531cc2f8074426e07cbd3f11ade3d8cf6fb9402b7354321516596",
+    "60919ae23d75342d5720535935dd6a6243406d303cbdb6e1fa59f95e08f8661c"
+   ],
+   "sql": "b4dbf8560d30407906b8a7c9a3be2c1af4fe2e800b406d2691c0eb6dc3e83cb0"
+  },
+  "072_security_scenarios_api_tls.sql": {
+   "previous": [
+    "01e8ae2282cd88e4c30150dcd8691888c838c777eea1a8749e1cedc0bb0fc040",
+    "6ea8bd504d869b99667951ad07c44ce3b1ed6ac77b9907cbd85af57a0283e315"
+   ],
+   "sql": "2f5fd76b61535cc1c38abde6f9fc82d7413359ae27e2764885c5a7866411f3f3"
+  },
+  "073_custom_security_scenarios.sql": {
+   "previous": [
+    "bd33f3bb5859584ec767c99e2fa61198e47d5f39dfe875a998f7d31c3848c570",
+    "20cf32ce362a93d3efbd95859281568a1aa9d7bd77b940439c9efdd9e0e8e7f9"
+   ],
+   "sql": "1b169a6e8732d016b817a6daf8f0143ddadfa751fa4f7a5f6c46151dc183012c"
+  },
+  "075_story_security_scenarios.sql": {
+   "previous": [
+    "1238f872bbbe53ce6f074e8277340a440c69dfdaedf612276433dfb5a96c6381",
+    "823a00c0dd3efb4a48d821b9a8b0301468662afdefcb997d2303c30b9501f66f"
+   ],
+   "sql": "d198f9d09a2d0691a5bfd5975925b082b93d34ebe821f6e46dc944bf81575bcf"
+  },
+  "076_security_finding_decisions.sql": {
+   "previous": [
+    "a03b8f841ccc0459ec6ede81af47e3d5654ca0943779d4d9c34084d477e1819e",
+    "7f52289dfd393db11130fc6cd675a65a2c95cf9e83303eb6da89bf52e9cc67bc"
+   ],
+   "sql": "6633427c9ba16cea0fb29b9f739bbba08d3748156324a635b1a5e9867f186e6c"
+  },
+  "078_access_control_scenarios.sql": {
+   "previous": [
+    "f37659182b3710712c88f9fce5ec24454ed15ea3375ddf9304cee5254edf6da5",
+    "aa12935884c361c2b2b5c56ea43ec8618453722e659cd57b807a1487902ac5e1"
+   ],
+   "sql": "e907c1866adb78d6110574a44175c8d5a76d8ecfc5444a867a7440e5f138b7a1"
+  },
+  "079_api_security_scenarios.sql": {
+   "previous": [
+    "73d598400b0eb84fc6dab5cabe5220f19e4a6e358c4abe16ebad2d97d15f0bda",
+    "b45984ed497ba9db6a6f00b251cbaf354469b03e67ae6f8c42c386d685ec931a"
+   ],
+   "sql": "9f4220bb446ed7550944259feab326329bd8abeb2a5efbe8722548b186bab704"
+  },
+  "080_injection_scenarios.sql": {
+   "previous": [
+    "dd3127fb6d67fa5703f7e7686f694df01a95e9cb8c27d643f0d3eed7bf897639",
+    "4a14c85045298651d5cd6e7b8c8f68f725c1785ca1c05ae6c5e60d83f190bfc8"
+   ],
+   "sql": "cf404b45271b32fa24f5d9e735108b4e61056c39f50e08a3d60952ce30d2d0be"
+  },
+  "081_changing_and_session_scenarios.sql": {
+   "previous": [
+    "76c5bcc5626ee197efe663bbad490a5a9bfc3bbb310e8d071db56b8d5e769b3b",
+    "a0536c647ed15ffa39a19b33a01044c827e80bc5cb00e164f9e4235202a53f50"
+   ],
+   "sql": "7c743b3476de4f310e245d6b5ba47a786ed71a696d834f678523245788bf6131"
+  },
+  "082_api_completion_scenarios.sql": {
+   "previous": [
+    "7623c61e6ecff58fd89d30682775360ec552fe06aa53cba84aa7868cc22f65a3",
+    "4ff398a340fe184b0d128a162936c4db94b4eeb1caea70a607880bfe698f36b6"
+   ],
+   "sql": "69c93622305b48fb3e5183d47356a5604b28737baf2bbc142bfadca9fdf08977"
+  },
+  "084_injection_session_completion.sql": {
+   "previous": [
+    "6801fb54d3282a700b121fd2b1e9d5943cbb7afa19c7f790d0bc09cfe3e1c36a",
+    "b9e13b34279e717edfe689462556e91d63be2870f5c6da3734aa1f9c152df7d8"
+   ],
+   "sql": "b087f789603f7b14410a143a96d2445b35e8e8fdf0f919657415e933ef8e488e"
+  },
+  "085_business_logic_scenarios.sql": {
+   "previous": [
+    "137284bf27bf6c2bd78e66d656a9a6c97ffa4eb2b94a0316cdb73f81fd5793b9",
+    "b7b8df7aa38967e033f88649eaf2101176b7557cb04f80cd8688af83b3f499b2"
+   ],
+   "sql": "49dd7363ad294520ec052b7ada6ccdf7360d88cf7ae45f5b5270987e2896558a"
+  },
+  "086_custom_business_rules.sql": {
+   "previous": [
+    "cf2fada56139aad150fdfcb7671cd608695cce09d6fbab3adfe53a0f55f68823",
+    "d44bba8be124c90121a8cb052c45382d30ef29e227fb6418011850d0c51e874f"
+   ],
+   "sql": "8ce0f86c0fe19ccdadf0361090dba57a6195e9e8e77d1580349c12c5e90f13f9"
+  },
+  "087_login_security_scenarios.sql": {
+   "previous": [
+    "9d0a6b111897cd434cf1dcb37ef4baea8430871fe59151e4b005cbe71a0ed6be",
+    "d87aee633c430d924ee6bc070c7b259128ab97a88618e23f17ad0b7185860afd"
+   ],
+   "sql": "24e78c25ec14f95c5859fe79cd2946151f88f80d0462193c7b84b0c6510f5487"
+  },
+  "099_accessibility_code_findings.sql": {
+   "previous": [
+    "59ae7faeb253be3a7a1529e2306b521595abaad0d04a7e0ce80fe4e346ea8b55",
+    "ff14ac656c949339a53c63d8aa32a9e459aa460c22f75e37fcda64c5e8e0a0f3"
+   ],
+   "sql": "aeb6e17e749c9cf433ff2741c91658caca936135c1a32f960b64e07e058c1101"
+  }
+ }
+}

@@ -5,7 +5,7 @@ const { requireAuth } = require('../services/authService');
 const { TEST_CATEGORIES } = require('../services/testCategories');
 const { SECURITY_SUBCATEGORIES, SECURITY_SEVERITIES } = require('../services/securityTaxonomy');
 
-const ROLE_SET = new Set(['DEV', 'QA', 'MANAGER']);
+const ROLE_SET = new Set(['DEV', 'QA', 'MANAGER', 'ADMIN']);
 const OUTCOME_SET = new Set(['PASS', 'FAIL']);
 const TARGET_SET = new Set(['WEB', 'REST']);
 const SCENARIO_TYPES = ['positive','negative','boundary','functional','custom'];
@@ -24,7 +24,7 @@ function normalizedFilters(query = {}) {
   const outcome = clean(query.outcome, 20).toUpperCase(), environment = clean(query.environment, 120), targetType = clean(query.targetType, 20).toUpperCase();
   if (from && to && Date.parse(from) > Date.parse(to)) throw new Error('from cannot be later than to.');
   if (projectId && !UUID_RE.test(projectId)) throw new Error('projectId is invalid.'); if (userId && !UUID_RE.test(userId)) throw new Error('userId is invalid.');
-  if (role && !ROLE_SET.has(role)) throw new Error('role must be DEV, QA, or MANAGER.');
+  if (role && !ROLE_SET.has(role)) throw new Error('role must be DEV, QA, MANAGER or ADMIN.');
   if (category && !TEST_CATEGORIES.includes(category)) throw new Error(`Unknown test category: ${category}.`);
   if (scenarioType && !SCENARIO_TYPES.includes(scenarioType)) throw new Error(`Unknown scenario type: ${scenarioType}.`);
   if (priority && !PRIORITIES.includes(priority)) throw new Error(`Unknown priority: ${priority}.`);
@@ -36,9 +36,9 @@ function normalizedFilters(query = {}) {
 function addParam(params, value) { params.push(value); return `$${params.length}`; }
 function buildRunScope(req, filters = {}, { includeFilters = true } = {}) {
   const params = [], where = [], viewerRole = String(req.user?.role || '').toUpperCase(), viewerId = String(req.user?.sub || '');
-  if (viewerRole === 'QA') { const p=addParam(params,viewerId); where.push(`(tr.executed_by=${p} OR ts.created_by=${p} OR EXISTS (SELECT 1 FROM project_members visibility_pm WHERE visibility_pm.project_id=tr.project_id AND visibility_pm.user_id=${p}))`); }
+  if (viewerRole === 'QA' || viewerRole === 'MANAGER') { const p=addParam(params,viewerId); where.push(`(tr.executed_by=${p} OR ts.created_by=${p} OR EXISTS (SELECT 1 FROM project_members visibility_pm WHERE visibility_pm.project_id=tr.project_id AND visibility_pm.user_id=${p}))`); }
   else if (viewerRole === 'DEV') { const p=addParam(params,viewerId); where.push(`EXISTS (SELECT 1 FROM defect_analyses visibility_da WHERE visibility_da.run_id=tr.id AND visibility_da.assigned_to=${p})`); }
-  else if (viewerRole !== 'MANAGER') where.push('false');
+  else if (viewerRole !== 'ADMIN') where.push('false');
   if (includeFilters) { if(filters.from)where.push(`tr.completed_at >= ${addParam(params,filters.from)}::timestamptz`); if(filters.to)where.push(`tr.completed_at <= ${addParam(params,filters.to)}::timestamptz`); if(filters.projectId)where.push(`tr.project_id=${addParam(params,filters.projectId)}::uuid`); if(filters.userId)where.push(`tr.executed_by=${addParam(params,filters.userId)}::uuid`); if(filters.role)where.push(`coalesce(tr.executed_by_role,runner.role::text)=${addParam(params,filters.role)}`); if(filters.environment)where.push(`coalesce(ts.environment,'')=${addParam(params,filters.environment)}`); if(filters.targetType)where.push(`coalesce(tr.target_type,'WEB')=${addParam(params,filters.targetType)}`); }
   return { params, where: where.length ? where.join(' AND ') : 'true' };
 }

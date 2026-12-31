@@ -1,5 +1,5 @@
 'use strict';
-// A push message from GitHub / GitLab for "On every push" schedules (sir: "as soon as a branch is committed start
+// A push message from GitHub / GitLab for "On every push" schedules (requirement: "as soon as a branch is committed start
 // the scan; use git or GitHub webhooks"). It arrives either straight at the webhook address of one schedule, or
 // through the smee.io relay (one channel for all repositories: the schedules are found by repository and branch).
 // The webhook secret proves who is calling:

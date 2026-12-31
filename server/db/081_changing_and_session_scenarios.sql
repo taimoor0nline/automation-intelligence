@@ -1,5 +1,5 @@
--- The remaining M5 / M6 library scenarios (sir 3.2 / 3.6 / 3.8 / 3.10). METHOD-001, MASS-001, UPLOAD-001 change data and
--- RATE-001 sends a burst of requests: sir 6 "high-risk scenarios disabled by default" — they run ONLY when the
+-- The remaining M5 / M6 library scenarios (requirement 3.2 / 3.6 / 3.8 / 3.10). METHOD-001, MASS-001, UPLOAD-001 change data and
+-- RATE-001 sends a burst of requests: requirement 6 "high-risk scenarios disabled by default" — they run ONLY when the
 -- environment has "Allow tests that change data" switched on. SESS-001 only logs its own test user out.
 insert into security_scenarios(id,version,title,category,application_types,owasp,cwe,safety,preconditions,identities,test_data,steps,expected,assertions,evidence,cleanup,refs,remediation)
 select 'METHOD-001',1,'Changes (PUT / PATCH / DELETE) are refused where the user may only read','ACCESS_CONTROL',array['API'],

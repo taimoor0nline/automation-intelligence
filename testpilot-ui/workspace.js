@@ -30,6 +30,8 @@ const iconPaths={
  reject:'<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
  ai:'<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
  sync:'<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/>',
+ copy:'<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+ zap:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
  home:'<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/>'
 };
@@ -55,7 +57,7 @@ function projectRow(p){
  const passed=Number(p.passed_total||0),failed=Number(p.failed_total||0),total=passed+failed;
  const rate=total?Math.round(100*passed/total):null;
  const rateHtml=rate===null?'<span class="tn-muted">No runs</span>':'<span class="tn-rate '+(rate>=90?'is-good':rate>=70?'is-warn':'is-bad')+'">'+rate+'%</span>';
- const manager=p.manager_name?'<span class="tn-row-person"><span class="tn-avatar tn-avatar-0" aria-hidden="true">'+esc(initialsOf(p.manager_name))+'</span>'+esc(p.manager_name)+'</span>':'<span class="tn-muted">—</span>';
+ const manager=p.manager_name?'<span class="tn-row-person"><span class="tn-avatar tn-avatar-0" aria-hidden="true">'+esc(initialsOf(p.manager_name))+'</span>'+esc(p.manager_name)+roleTag(p.manager_name)+'</span>':'<span class="tn-muted">—</span>';
  const envs=Number(p.environment_count||0);
  return '<tr class="tn-row-link" data-href="'+esc(projectRoute(p.id))+'"><td>'+display(p.reference_no)+'</td><td><strong>'+esc(p.name)+'</strong><div class="tn-muted">'+esc(p.description||'')+'</div></td>'
   +'<td>'+manager+'</td><td data-sort="'+envs+'">'+(envs?envs+' active':'<span class="tn-muted">None</span>')+'</td>'
@@ -81,6 +83,9 @@ async function api(url,options={}){
 async function loadTaskLinks(id){const box=$('drawerTestLinks');box.textContent='Loading linked cases…';try{const d=await api('/api/work-items/'+encodeURIComponent(id)+'/test-links');if(state.taskId!==id)return;const canEdit=['PROJECT_MANAGER','QA'].includes(state.taskRole);box.innerHTML=d.links.length?d.links.map(x=>'<div class="tn-sub tn-row"><span><strong>'+esc(x.external_case_id)+'</strong><span class="tn-muted d-block">Session '+esc(x.session_id)+'</span></span><span class="tn-icon-actions">'+actionIcon('remove','data-unlink-test="'+esc(x.id)+'"','Unlink case '+x.external_case_id)+'</span></div>').join(''):'<p class="tn-muted">No reusable test cases linked. Use the form below to add one.</p>'; }catch(err){box.textContent='Unable to load linked cases: '+err.message;}}
 function formPayload(form){return Object.fromEntries(new FormData(form).entries());}
 function date(v){return v?new Date(v).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'—';}
+// Long web addresses in tables: site + path, cut with … (the full address is in the hover text and in Details).
+function shortUrl(u,max=70){const v=String(u||'');if(v.length<=max)return v;let t=v;try{const x=new URL(v);t=x.host+(x.pathname==='/'?'':x.pathname);}catch{}return t.length>max?t.slice(0,max-1)+'…':t;}
+const urlCell=(u,tag='strong')=>'<'+tag+' class="tn-url" title="'+esc(u)+'">'+esc(shortUrl(u))+'</'+tag+'>';
 function dateTime(v){return v?new Date(v).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true}):'—';}
 function display(v){return v?esc(v):'<span class="tn-muted">Not set</span>';}
 // Priority badge — same colours everywhere: Critical red, High orange, Medium blue, Low green.
@@ -200,7 +205,7 @@ function renderHome(){
    +(p.description?'<p class="tn-home-desc">'+esc(p.description)+'</p>':'<p class="tn-home-desc tn-muted">No description yet.</p>')
    +'<div class="tn-home-rate"><div class="tn-home-rate-row"><span>Pass rate</span><b>'+(h.rate===null?'—':h.rate+'%')+'</b></div><div class="tn-mini-bar'+(h.rate===null?' empty':'')+'"><span style="width:'+(h.rate||0)+'%"></span></div><div class="tn-home-hint">'+esc(h.hint)+'</div></div>'
    +'<div class="tn-home-meta">'
-    +(p.manager_name?'<span class="tn-row-person tn-person-sm"><span class="tn-avatar tn-avatar-0" aria-hidden="true">'+esc(initialsOf(p.manager_name))+'</span>'+esc(p.manager_name)+'</span>':'<span class="tn-muted">No manager</span>')
+    +(p.manager_name?'<span class="tn-row-person tn-person-sm"><span class="tn-avatar tn-avatar-0" aria-hidden="true">'+esc(initialsOf(p.manager_name))+'</span>'+esc(p.manager_name)+roleTag(p.manager_name)+'</span>':'<span class="tn-muted">No manager</span>')
     +'<span>'+(p.last_run_at?'Last run '+esc(date(p.last_run_at)):'Never run')+'</span>'
     +'<span>'+envs+' environment'+(envs===1?'':'s')+'</span>'
    +'</div>'
@@ -210,7 +215,22 @@ function renderHome(){
 }
 document.addEventListener('input',e=>{if(e.target.id==='homeSearch')renderHome();});
 // User management (managers): all sign-in accounts. Opened from the profile menu.
-const PLATFORM_ROLES={MANAGER:'Manager',QA:'Tester / QA',DEV:'Developer'};
+const PLATFORM_ROLES={ADMIN:'Admin',MANAGER:'Project manager',QA:'Tester / QA',DEV:'Developer'};
+// Change role popup (Admin only): Admin runs the whole portal; Project manager, QA and Developer work in their projects.
+function openUserRole(id){
+ const u=(state.users||[]).find(x=>String(x.id)===String(id));if(!u)return;
+ const form=$('userRoleForm');form.dataset.userId=u.id;$('userRoleName').textContent=u.displayName||u.email;
+ form.elements.role.value=u.role;$('userRoleError').textContent='';
+ bootstrap.Modal.getOrCreateInstance($('userRoleModal')).show();
+}
+document.addEventListener('submit',async e=>{
+ if(e.target.id!=='userRoleForm')return;e.preventDefault();
+ const form=e.target,u=(state.users||[]).find(x=>String(x.id)===String(form.dataset.userId)),role=form.elements.role.value;
+ if(!u)return;
+ if(role===u.role){bootstrap.Modal.getOrCreateInstance($('userRoleModal')).hide();return;}
+ try{await api('/api/users/'+encodeURIComponent(u.id)+'/role',{method:'PATCH',body:JSON.stringify({role})});bootstrap.Modal.getOrCreateInstance($('userRoleModal')).hide();notice((u.displayName||u.email)+' is now '+(PLATFORM_ROLES[role]||role)+'.','success');await loadUsers();}
+ catch(err){$('userRoleError').textContent=err.message;}
+});
 async function loadUsers(){
  const d=await api('/api/users');state.users=d.users||[];renderUsers();
 }
@@ -222,11 +242,12 @@ function renderUsers(){
  const list=f==='all'?all:f==='inactive'?inactive:all.filter(u=>u.isActive);
  $('usersBody').innerHTML=list.map(u=>'<tr><td><span class="tn-row-person tn-person-sm"><span class="tn-avatar tn-avatar-0" aria-hidden="true">'+esc(initialsOf(u.displayName||u.email))+'</span><span><strong>'+esc(u.displayName)+'</strong><span class="tn-member-email">'+esc(u.email)+'</span></span></span></td><td><span class="tn-role-chip role-'+esc(u.role==='DEV'?'DEVELOPER':u.role==='MANAGER'?'PROJECT_MANAGER':u.role)+'">'+esc(PLATFORM_ROLES[u.role]||u.role)+'</span></td><td>'+(u.isActive?'<span class="tn-result pass">Active</span>':'<span class="tn-result fail">Inactive</span>')+'</td>'
   +createdCell(u.createdByName,u.createdAt)+updatedCell(u.updatedByName,u.updatedAt,u.createdByName,u.createdAt)
-  +'<td><span class="tn-icon-actions">'+(String(u.id)===me?'<span class="tn-muted small">You</span>':u.isActive?actionIcon('pause','data-user-status="deactivate" data-user-id="'+esc(u.id)+'"','Deactivate '+(u.displayName||u.email)):actionIcon('restore','data-user-status="activate" data-user-id="'+esc(u.id)+'"','Activate '+(u.displayName||u.email)))+'</span></td></tr>').join('')
+  +'<td><span class="tn-icon-actions">'+(String(u.id)===me?'<span class="tn-muted small">You</span>':actionIcon('edit','data-user-role="'+esc(u.id)+'"','Change role of '+(u.displayName||u.email))+(u.isActive?actionIcon('pause','data-user-status="deactivate" data-user-id="'+esc(u.id)+'"','Deactivate '+(u.displayName||u.email)):actionIcon('restore','data-user-status="activate" data-user-id="'+esc(u.id)+'"','Activate '+(u.displayName||u.email))))+'</span></td></tr>').join('')
   ||'<tr><td colspan="6" class="tn-empty">'+(f==='inactive'?'No inactive users.':'No users.')+'</td></tr>';
 }
 document.addEventListener('click',async e=>{
  const f=e.target.closest('[data-user-filter]');if(f){state.userFilter=f.dataset.userFilter;renderUsers();return;}
+ const r=e.target.closest('[data-user-role]');if(r){openUserRole(r.dataset.userRole);return;}
  const b=e.target.closest('[data-user-status]');if(!b)return;
  const u=(state.users||[]).find(x=>String(x.id)===String(b.dataset.userId));if(!u)return;
  const activate=b.dataset.userStatus==='activate',name=u.displayName||u.email;
@@ -433,7 +454,7 @@ let repoList=[];
 const repoIcon='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9"/></svg>';
 const repoAccess=r=>'<span class="tn-repo-token'+(r.has_token?' on':'')+'">'+(r.has_token?'🔒 Token saved':'Public · no token')+'</span>';
 async function loadRepos(){
- const [d]=await Promise.all([api('/api/projects/'+encodeURIComponent(state.projectId)+'/repositories'),loadCodeStatus(),fetchScans()]);
+ const [d]=await Promise.all([api('/api/projects/'+encodeURIComponent(state.projectId)+'/repositories'),loadCodeStatus(),fetchScans(),loadCiInfo()]);
  repoList=d.repositories||[];
  const role=state.context?.projectRole,canEdit=['PROJECT_MANAGER','QA'].includes(role),isPm=role==='PROJECT_MANAGER';
  $('repoCount').textContent=repoList.length;
@@ -444,13 +465,14 @@ async function loadRepos(){
    +(canEdit?actionIcon('edit','data-repo-open="edit" data-repo-id="'+esc(r.id)+'"','Edit repository '+name):'')
    // ⛶ Scan the repository's default branch (the whole repository). Other branches, pull requests or commits are chosen per story (Scan by).
    +(canEdit?actionIcon('scan','data-repo-scan="'+esc(r.id)+'"'+(ciEnabled?'':' data-blocked="Code scanning is not enabled on this server."'),'Scan '+name+' (default branch '+(r.default_branch||'main')+')'+(ciEnabled?'':' · code scanning is not enabled on this server')):'')
+   +ciIcon(r,isPm)
    +(isPm?actionIcon('remove','data-repo-remove="'+esc(r.id)+'" data-repo-name="'+esc(name)+'"','Delete repository '+name):'');
   return '<tr><td><div class="tn-repo">'+repoIcon+'<a href="'+esc(r.repository_url||'#')+'" target="_blank" rel="noopener"><strong>'+esc(name)+'</strong></a></div><div><span class="tn-provider '+(r.provider==='gitlab'?'gl':r.provider==='git'?'git':'gh')+'">'+providerName(r)+'</span>'+(r.provider==='gitlab'&&r.api_base_url&&r.api_base_url!=='https://gitlab.com'?' <span class="tn-muted small">'+esc(r.api_base_url.replace(/^https:\/\//,''))+'</span>':'')+'</div></td>'
-   +'<td>'+esc(r.default_branch||'main')+'</td><td>'+repoAccess(r)+'</td>'
+   +'<td>'+esc(r.default_branch||'main')+'</td><td>'+repoAccess(r)+'</td><td>'+ciCell(r)+'</td>'
    +'<td>'+lastScanCell(r)+'</td>'
    +createdCell(r.created_by_name,r.created_at)+updatedCell(r.updated_by_name,r.updated_at,r.created_by_name,r.created_at)
    +'<td><span class="tn-icon-actions">'+actions+'</span></td></tr>';
- }).join('')||'<tr><td colspan="7" class="tn-empty">No repository added yet.'+(canEdit?' Add the first one.':'')+' Testing works without one.</td></tr>';
+ }).join('')||'<tr><td colspan="8" class="tn-empty">No repository added yet.'+(canEdit?' Add the first one.':'')+' Testing works without one.</td></tr>';
 }
 function repoFormError(m){const el=$('repoFormError');el.textContent=m||'';el.classList.toggle('d-none',!m);}
 // One popup: Create (+ Create), Edit (✏) or View (👁). The repository name is fixed once linked.
@@ -486,6 +508,7 @@ function openRepoModal(mode,r){
  $('repoViewInfo').hidden=!view;
  $('repoViewInfo').innerHTML=view?'<div class="tn-kv"><span>Provider</span><span>'+providerName(r)+(r.provider==='gitlab'?' · '+esc(r.api_base_url||'https://gitlab.com'):r.provider==='git'?' · '+esc(r.repository_url||''):'')+'</span></div><div class="tn-kv"><span>Access</span><span>'+repoAccess(r)+'</span></div><div class="tn-kv"><span>Last scan</span><span>'+lastScanCell(r)+'</span></div>'
   +'<div class="tn-kv"><span>Created</span><span>'+esc(r.created_by_name||'—')+' · '+dateTime(r.created_at)+'</span></div><div class="tn-kv"><span>Last updated</span><span>'+esc(r.updated_by_name||r.created_by_name||'—')+' · '+dateTime(r.updated_at||r.created_at)+'</span></div>':'';
+ $('repoCiLine').innerHTML=r&&(view||edit)?ciRepoLine(r):'';$('repoCiLine').hidden=!$('repoCiLine').innerHTML;
  $('repoSave').hidden=view;
  bootstrap.Modal.getOrCreateInstance($('repoModal')).show();
 }
@@ -538,7 +561,7 @@ function sevChips(sum){const b=sum?.bySeverity;if(!b)return '<span class="tn-mut
  const parts=sumAll?SEV_ORDER.filter(k=>b[k]).map(k=>'<i class="tn-sev-seg tn-sev-'+k.toLowerCase()+'" style="width:'+(Number(b[k])/sumAll*100).toFixed(2)+'%"></i>').join(''):'';
  return '<div class="tn-sev-bar-cell" title="'+esc(tip)+'"><b>'+total+'</b><div class="tn-sev-bar" role="img" aria-label="'+esc(tip)+'">'+parts+'</div></div>';}
 // Scan options in plain words: " · only changed files vs main", " · with git history (200 commits)", " · scheduled".
-function scanOptionsText(o){o=o||{};return (o.scope==='CHANGED'?' · only changed files'+(o.base?' vs '+o.base:' vs its base'):'')+(o.history?' · with git history ('+(o.historyDepth||200)+' commits)':'')+(o.trigger==='PUSH'?' · started by push':o.scheduleId?' · scheduled':'');}
+function scanOptionsText(o){o=o||{};return (o.scope==='CHANGED'?' · only changed files'+(o.base?' vs '+o.base:' vs its base'):'')+(o.history?' · with git history ('+(o.historyDepth||200)+' commits)':'')+(o.trigger==='PUSH'?' · started by push':o.trigger==='CI'?' · started by GitHub Actions':o.scheduleId?' · scheduled':'');}
 function scanTargetText(s){const v=s.target||'';return (s.target_type==='PULL_REQUEST'?(s.provider==='gitlab'?'Merge request !':'Pull request #')+v:s.target_type==='COMMIT'?'Commit '+v.slice(0,7):'Branch '+v)+(s.commit_sha?' · '+s.commit_sha.slice(0,7):'');}
 function lastScanCell(r){const s=scanList.find(x=>String(x.repository_id)===String(r.id));if(!s)return '<span class="tn-muted">None yet</span>';return '<div><b>#'+esc(s.scan_number)+'</b> '+scanStatusBadge(s)+'</div>'+(s.summary?.total!=null?'<div class="tn-muted small">'+Number(s.summary.total)+' findings · '+dateTime(s.completed_at||s.created_at)+'</div>':'');}
 function renderScans(){
@@ -625,7 +648,7 @@ function scanCheckCards(jobs,s){
    // The check's note, for every state: why it failed or was skipped, and what it covered
    // (e.g. "Rules: php, javascript · Limited coverage (…): SQL", "Not covered: …", "used the saved database…").
    +(j.error?'<div class="tn-kpi-sub tn-check-note-line'+(st==='failed'?' is-failed':'')+'" title="'+esc(hideToolNames(j.error))+'">'+esc(hideToolNames(j.error))+'</div>':'')
-   // Scanner and rule versions used (sir 2.5: kept so a scan can be repeated the same way). Numbers only, no tool names.
+   // Scanner and rule versions used (requirement 2.5: kept so a scan can be repeated the same way). Numbers only, no tool names.
    +(j.scanner_version?'<div class="tn-kpi-sub tn-check-note-line tn-check-version" title="'+esc('Versions used: '+hideToolNames(j.scanner_version))+'">Version '+esc(hideToolNames(j.scanner_version))+'</div>':'')+'</div>';
  }).join('');
  return '<div class="tn-check-cards">'+cards+'</div>'+(s.error?'<div class="tn-check-note">'+esc(hideToolNames(s.error))+'</div>':'');
@@ -655,7 +678,7 @@ async function loadScanPage(){
 }
 // All findings go into the table; its standard search bar (column ▾ + 🔍) and paging filter them, like every other list.
 // Scanner names stay internal: any message that mentions them is shown with a neutral word instead.
-// Related website security tests (sir 2.7): the project's security test cases for the same kind of problem
+// Related website security tests (requirement 2.7): the project's security test cases for the same kind of problem
 // (same security area as the finding, from its CWE), with their latest result. Code quality findings have none.
 const SECURITY_AREA_LABELS={XSS:'Cross-site scripting (XSS)',SQL_COMMAND_INJECTION:'SQL / command injection',CSRF:'CSRF',AUTHENTICATION:'Authentication',ACCESS_CONTROL:'Access control',SESSION_MANAGEMENT:'Session management',COOKIES:'Cookies',FILE_UPLOAD:'File upload',INPUT_VALIDATION:'Input validation',SENSITIVE_DATA_EXPOSURE:'Sensitive data exposure',ERROR_INFORMATION_LEAKAGE:'Error information leakage',LOGGING_AUDIT:'Logging and audit',TLS_TRANSPORT:'TLS / transport',CORS:'CORS',SECURITY_HEADERS:'Security headers',RATE_LIMITING:'Rate limiting',DEPENDENCY_VULNERABILITY_SCAN:'Dependency vulnerabilities'};
 function relatedSecurityTests(g){
@@ -1166,6 +1189,240 @@ document.addEventListener('click',async e=>{
  const c=e.target.closest('[data-copy]');
  if(c){const v=$(c.dataset.copy)?.value||'';try{await navigator.clipboard.writeText(v);notice('Copied.','success');}catch{const i=$(c.dataset.copy);const t=i.type;i.type='text';i.select();document.execCommand('copy');i.type=t;notice('Copied.','success');}}
 });
+// ---- Source code → each GitHub / GitLab repository → Scan on push (GitHub Actions / GitLab CI/CD): keys the client's
+// GitHub or GitLab uses to start a TestNexus code scan for pushes to chosen branches (and pull / merge requests) and get
+// passed / warning / failed back. A key belongs to one repository and is shown once; the pipeline file can be copied any
+// time. Everyone sees On / Off; only project managers create, change or revoke keys. ----
+const CI_FAIL_ON=[['HIGH','Critical or High'],['CRITICAL','Critical only'],['MEDIUM','Medium or higher'],['NEVER','Never (warnings only)']];
+const ciFailText=v=>(CI_FAIL_ON.find(x=>x[0]===v)||CI_FAIL_ON[0])[1];
+let ciInfo=null;
+async function loadCiInfo(){try{ciInfo=await api('/api/projects/'+encodeURIComponent(requireProject())+'/ci-keys');}catch{ciInfo=null;}return ciInfo;}
+const ciLab=r=>r?.provider==='gitlab';
+const ciOk=r=>!r?.provider||['github','gitlab'].includes(r.provider);
+const ciTool=r=>ciLab(r)?'GitLab CI/CD':'GitHub Actions';
+const ciHost=r=>ciLab(r)?'GitLab':'GitHub';
+const ciReq=r=>ciLab(r)?'merge requests':'pull requests';
+const ciFileName=r=>ciLab(r)?'.gitlab-ci.yml':'.github/workflows/testnexus.yml';
+const ciBranches=(k,r)=>k?.push_branches?.length?k.push_branches:[r?.default_branch||'main'];
+const ciStartsText=(k,r)=>'Push to '+ciBranches(k,r).join(', ')+(k?.scan_pull_requests===false?'':' · '+ciReq(r));
+const ciKeysOf=id=>(ciInfo?.keys||[]).filter(k=>String(k.repository_id)===String(id));
+const ciActive=id=>ciKeysOf(id).filter(k=>!k.revoked_at);
+const ciRepo=id=>repoList.find(r=>String(r.id)===String(id));
+function ciCell(r){
+ if(!ciOk(r))return '<span class="tn-muted" title="Scan on push works with GitHub and GitLab repositories">—</span>';
+ if(!ciInfo)return '<span class="tn-muted">—</span>';
+ const on=ciActive(r.id);
+ if(!on.length)return '<span class="tn-muted">Off</span>';
+ return '<span class="tn-rpt-badge pass">On</span><div class="tn-muted small">'+(on.length===1?esc(ciStartsText(on[0],r)):on.length+' keys')+'</div>';
+}
+const ciIcon=(r,isPm)=>isPm&&ciOk(r)?actionIcon('zap','data-repo-ci="'+esc(r.id)+'"','Scan on push ('+ciTool(r)+') for '+r.repo_full_name):'';
+function ciRepoLine(r){
+ if(!r||!ciOk(r))return '';
+ const on=ciActive(r.id),pm=ciInfo?.canManage;
+ return '<span class="form-label d-block">Scan on push ('+ciTool(r)+')</span>'+(on.length?'<span class="tn-rpt-badge pass">On</span> <span class="tn-muted small">'+esc(on.length===1?ciStartsText(on[0],r):on.length+' keys')+'</span>':'<span class="tn-muted">Off</span>')
+  +(pm?' <button type="button" class="btn btn-sm btn-outline-primary ms-2" data-repo-ci="'+esc(r.id)+'">'+(on.length?'Manage':'Set up')+'</button>':'');
+}
+// The shell part shared by both pipeline files (needs REPO, PR, SHA, BR): starts the scan (waits while another scan of
+// the repository runs), waits for the result, prints the problems, then Passed = success, Warning = success with a
+// warning (GitHub) / "passed with warnings" (GitLab, exit code 3), Failed or no result = failed job.
+function ciScript(lab){
+ const err=m=>lab?'echo "TestNexus: '+m+'"':'echo "::error::'+m+'"';
+ return ['rm -f start.json result.json',
+  'BODY=$(jq -n --arg repo "$REPO" --arg pr "$PR" --arg sha "$SHA" --arg br "$BR" \'{repository:$repo,pullRequest:$pr,commit:$sha,branch:$br}\')',
+  '# Start the scan (waits while another scan of this repository is running)','for i in $(seq 1 40); do',
+  '  CODE=$(curl -sS -o start.json -w \'%{http_code}\' -X POST "$TESTNEXUS_URL/api/ci/scans" -H "Authorization: Bearer ${TESTNEXUS_KEY:-}" -H \'Content-Type: application/json\' -d "$BODY" || echo 000)',
+  '  [ "$CODE" = "202" ] && break','  if [ "$CODE" = "409" ] && jq -e .busy start.json >/dev/null 2>&1; then echo "Another scan is running, waiting..."; sleep 30; continue; fi',
+  '  '+err('$(jq -r \'.reply // "TestNexus could not be reached"\' start.json 2>/dev/null || echo "TestNexus could not be reached")')+'; exit 1','done',
+  '[ "$CODE" = "202" ] || { '+err('TestNexus stayed busy, try again later')+'; exit 1; }','STATUS_URL=$(jq -r .statusUrl start.json)','REPORT=$(jq -r .reportUrl start.json)','echo "TestNexus scan: $REPORT"',
+  '# Wait for the result','for i in $(seq 1 140); do','  curl -sS "$STATUS_URL" -H "Authorization: Bearer ${TESTNEXUS_KEY:-}" -o result.json || true','  [ "$(jq -r .done result.json 2>/dev/null)" = "true" ] && break','  sleep 15','done',
+  'jq -r \'.problems[]? | "\\(.severity)  \\(.title)  \\(.file // "")\\(if .line then ":\\(.line)" else "" end)"\' result.json 2>/dev/null',
+  'MSG=$(jq -r \'.message // "The scan did not finish in time"\' result.json 2>/dev/null || echo "The scan did not finish in time")',
+  ...(lab?[]:['echo "### TestNexus: $MSG" >> "$GITHUB_STEP_SUMMARY"; echo "[Open the scan in TestNexus]($REPORT)" >> "$GITHUB_STEP_SUMMARY"']),
+  'RESULT=$(jq -r \'.result // "ERROR"\' result.json 2>/dev/null || echo ERROR)',
+  'case "$RESULT" in PASSED) echo "$MSG";; WARNING) '+(lab?'echo "Warning: $MSG See $REPORT"; exit 3;;':'echo "::warning::$MSG See $REPORT";;')+' *) '+err('$MSG See $REPORT')+'; exit 1;; esac'];
+}
+// The same steps in Windows PowerShell (no curl / jq needed), for a GitHub runner on the client's own Windows computer.
+const CI_PS=String.raw`$url = "$env:TESTNEXUS_URL".TrimEnd('/')
+$h = @{ Authorization = "Bearer $env:TESTNEXUS_KEY" }
+$br = if ($env:GITHUB_HEAD_REF) { $env:GITHUB_HEAD_REF } else { $env:GITHUB_REF_NAME }
+$body = @{ repository = $env:GITHUB_REPOSITORY; pullRequest = "$env:PR"; commit = "$env:SHA"; branch = $br } | ConvertTo-Json
+function Get-TnError($e) { $m = 'TestNexus could not be reached'; if ($e.ErrorDetails -and $e.ErrorDetails.Message) { try { $j = $e.ErrorDetails.Message | ConvertFrom-Json; if ($j.busy) { return 'busy' }; if ($j.reply) { $m = $j.reply } } catch {} }; return $m }
+# Start the scan (waits while another scan of this repository is running)
+$start = $null
+for ($i = 0; $i -lt 40 -and -not $start; $i++) {
+  try { $start = Invoke-RestMethod -Method Post -Uri "$url/api/ci/scans" -Headers $h -ContentType 'application/json' -Body $body -UseBasicParsing }
+  catch { $m = Get-TnError $_; if ($m -eq 'busy') { Write-Host 'Another scan is running, waiting...'; Start-Sleep -Seconds 30 } else { Write-Host "::error::$m"; exit 1 } }
+}
+if (-not $start) { Write-Host '::error::TestNexus stayed busy, try again later'; exit 1 }
+$report = $start.reportUrl
+Write-Host "TestNexus scan: $report"
+# Wait for the result
+$res = $null
+for ($i = 0; $i -lt 140; $i++) {
+  try { $res = Invoke-RestMethod -Uri $start.statusUrl -Headers $h -UseBasicParsing } catch { $res = $null }
+  if ($res -and $res.done) { break }
+  Start-Sleep -Seconds 15
+}
+foreach ($p in @($res.problems)) { if ($p) { $where = if ($p.line) { "$($p.file):$($p.line)" } else { "$($p.file)" }; Write-Host "$($p.severity)  $($p.title)  $where" } }
+$msg = if ($res -and $res.message) { $res.message } else { 'The scan did not finish in time' }
+if ($env:GITHUB_STEP_SUMMARY) { [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "### TestNexus: $msg" + [Environment]::NewLine + "[Open the scan in TestNexus]($report)" + [Environment]::NewLine, (New-Object Text.UTF8Encoding $false)) }
+$result = if ($res -and $res.result) { $res.result } else { 'ERROR' }
+switch ($result) { 'PASSED' { Write-Host $msg; exit 0 } 'WARNING' { Write-Host "::warning::$msg See $report"; exit 0 } default { Write-Host "::error::$msg See $report"; exit 1 } }`.split('\n');
+// Where the GitHub job runs: GitHub's computers (needs TestNexus on a public address), or a runner on the client's own
+// computer (it can reach a TestNexus that only that computer or its network sees). The choice is remembered per browser.
+const CI_RUNS_ON=[['hosted',"GitHub's computers"],['windows','Own Windows computer'],['unix','Own Linux or Mac computer']];
+// No choice made yet: on a TestNexus that only this computer can reach (localhost), GitHub's computers can never reach it,
+// so the own-Windows-computer file is the default; on a public address GitHub's computers stay the default.
+function ciRunsOn(){const v=localStorage.getItem('tnCiRunsOn');return CI_RUNS_ON.some(([x])=>x===v)?v:(ciInfo?.local?'windows':'hosted');}
+// GitHub: .github/workflows/testnexus.yml. GitLab: .gitlab-ci.yml (or this job added to the existing file).
+function ciWorkflow(r,k,runsOn='hosted'){
+ const url=ciInfo?.baseUrl||location.origin,prs=k?.scan_pull_requests!==false,br=ciBranches(k,r);
+ if(ciLab(r))return ['# TestNexus code scan on push (GitLab CI/CD). If the repository already has a .gitlab-ci.yml, add this job to it.','testnexus:','  image: alpine:3.20','  timeout: 40m',
+  '  variables:','    TESTNEXUS_URL: "'+url+'"','  rules:',...(prs?['    - if: $CI_PIPELINE_SOURCE == "merge_request_event"']:[]),...br.map(b=>'    - if: $CI_COMMIT_BRANCH == "'+b+'"'),
+  '  allow_failure:','    exit_codes: 3','  before_script:','    - apk add --no-cache curl jq','  script:','    - |',
+  ...['set -u','REPO="$CI_PROJECT_PATH"; PR="${CI_MERGE_REQUEST_IID:-}"; SHA="$CI_COMMIT_SHA"; BR="${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-${CI_COMMIT_BRANCH:-}}"',...ciScript(true)].map(l=>'      '+l),''].join('\n');
+ const win=runsOn==='windows',own=runsOn!=='hosted';
+ return [...(own?['# Runs on your own computer (GitHub self-hosted runner). Use only with a private repository.'+(win?'':' That computer needs curl and jq.')]:[]),
+  'name: TestNexus code scan','on:',...(prs?['  pull_request:']:[]),'  push:','    branches: ['+br.join(', ')+']','jobs:','  testnexus:','    runs-on: '+(win?'[self-hosted, Windows]':own?'self-hosted':'ubuntu-latest'),'    timeout-minutes: 40','    steps:','      - name: TestNexus code scan',...(win?['        shell: powershell']:[]),'        env:',
+  '          TESTNEXUS_URL: '+url,"          TESTNEXUS_KEY: ${{ secrets.TESTNEXUS_KEY }}",'          PR: ${{ github.event.pull_request.number }}','          SHA: ${{ github.event.pull_request.head.sha || github.sha }}','        run: |',
+  ...(win?CI_PS:['set -u','REPO="$GITHUB_REPOSITORY"; BR="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"',...ciScript(false)]).map(l=>'          '+l),''].join('\n');
+}
+// Steps 1-2-3 for GitHub / GitLab: the key (box + copy when just created), the workflow file as a file card
+// (view / download / copy icons; the text wraps when shown, no sideways scroll), then what happens on push.
+function ciRunsNote(v){
+ return v==='hosted'?'GitHub\'s computers reach TestNexus only on a public address.'
+  :'Needs GitHub\'s runner on that computer (<b>Settings → Actions → Runners</b>). <b>Private</b> repositories only'+(v==='unix'?'; needs curl and jq.':'.');
+}
+function ciRunsOnField(v){
+ return '<div class="tn-ci-runs"><label class="form-label mb-0" for="ciRunsOn">Runs on</label><select id="ciRunsOn" class="form-select form-select-sm" aria-describedby="ciRunsNote">'+CI_RUNS_ON.map(([x,t])=>'<option value="'+x+'"'+(x===v?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select><span class="tn-muted small" id="ciRunsNote">'+ciRunsNote(v)+'</span></div>';
+}
+let ciStepsCtx=null;
+function ciSteps(r,k,secret){
+ ciStepsCtx={r,k};
+ const lab=ciLab(r),runsOn=lab?'hosted':ciRunsOn(),file=ciWorkflow(r,k,runsOn),fname=ciFileName(r),lines=file.split('\n').length-1;
+ const step=(n,title,body)=>'<div class="tn-ci-step" data-step="'+n+'"><span class="tn-ci-num" aria-hidden="true">'+n+'</span><div class="tn-ci-stepbody"><div class="tn-ci-steptitle">'+title+'</div>'+body+'</div></div>';
+ const keyPath=lab?'<b>Settings → CI/CD → Variables → Add variable</b>, key <code>TESTNEXUS_KEY</code>, tick <b>Mask variable</b>; untick <b>Protect variable</b> unless the branches are protected.'
+  :'<b>Settings → Secrets and variables → Actions → New repository secret</b>, name <code>TESTNEXUS_KEY</code>.';
+ const keyBox=secret?'<div class="tn-copy-row mt-1"><input id="ciKeySecret" class="form-control form-control-sm" readonly aria-label="Key" value="'+esc(secret)+'">'+actionIcon('copy','data-ci-copy="ciKeySecret"','Copy the key')+'</div>'
+  :'<div class="tn-muted small mt-1">Use the key copied when it was created. Lost it? Revoke it and create a new key.</div>';
+ const filePath=lab?'Add it to the repository as <code>.gitlab-ci.yml</code> (if it already has one, add the <code>testnexus</code> job to it).'
+  :'<b>Add file → Create new file</b>, name <code>.github/workflows/testnexus.yml</code>, paste, commit.';
+ const card='<div class="tn-ci-filecard"><svg class="tn-ci-fileicon" viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><text x="12" y="17.5" text-anchor="middle" font-size="5.5" font-weight="700" stroke="none" fill="currentColor">YML</text></svg>'
+  +'<div class="tn-ci-filemeta"><strong>'+esc(fname.split('/').pop())+'</strong><div class="tn-muted small" id="ciFileLines">'+(lab?'Pipeline':'Workflow')+' file · '+lines+' lines</div></div>'
+  +'<span class="tn-icon-actions">'+actionIcon('eye','data-ci-view aria-expanded="false" aria-controls="ciWorkflowView"','Show the file')+actionIcon('download','data-ci-download="'+esc(fname.split('/').pop())+'"','Download the file')+actionIcon('copy','data-ci-copy="ciWorkflowText"','Copy the file')+'</span></div>'
+  +'<textarea id="ciWorkflowText" hidden readonly>'+esc(file)+'</textarea><pre id="ciWorkflowView" class="tn-ci-filetext" hidden>'+esc(file)+'</pre>';
+ const pills='<div class="tn-ci-pills"><span class="tn-rpt-badge pass">Passed</span><span class="tn-rpt-badge med">'+(lab?'Passed with warnings':'Warning')+'</span><span class="tn-rpt-badge high">Failed</span></div>';
+ const main=esc(r.default_branch||'main');
+ const block=lab?'<b>Settings → Merge requests</b> → tick <b>Pipelines must succeed</b>; and <b>Settings → Repository → Protected branches</b> → <b>'+main+'</b> (and production): <b>Allowed to push: No one</b>, so changes come only through merge requests.'
+  :'<b>Settings → Rules → Rulesets → New branch ruleset</b>: Enforcement <b>Active</b>, bypass list <b>empty</b>, target <b>'+main+'</b> (and production), tick <b>Require a pull request before merging</b> and <b>Require status checks to pass</b> → add <b>testnexus</b> → Create.'
+  +'<div class="tn-ci-tip">On GitHub Free this works only on public repositories; private ones need GitHub Pro or Team.</div>';
+ return '<div class="tn-ci-stepsbox">'
+  +step(1,'Add the key in '+ciHost(r),'<div class="tn-ci-path">'+keyPath+'</div>'+keyBox)
+  +step(2,'Add the '+(lab?'pipeline':'workflow')+' file in '+ciHost(r),'<div class="tn-ci-path">'+filePath+'</div>'+(lab?'':ciRunsOnField(runsOn))+card)
+  +step(3,'Block merging until the problems are fixed','<div class="tn-ci-path">'+block+'</div>')
+  +step(4,esc(ciStartsText(k,r)),'<div class="tn-ci-path">'+ciHost(r)+' runs TestNexus by itself and shows the result; the scan appears in Code scans. Failed locks the Merge button until the problems are fixed.</div>'+pills)
+  +'</div><div class="tn-muted small mt-2 tn-ci-forknote">'+(lab?'Merge requests from forks do not get the variable, so they are not scanned.':'Pull requests from forks get no secrets in GitHub, so they are not scanned.')+'</div>';
+}
+function ciNotes(r){
+ const n=[];
+ if(ciInfo&&!ciInfo.scanningEnabled)n.push('Code scanning is not turned on in this server, so '+ciHost(r)+' cannot start scans yet.');
+ if(ciInfo?.local)n.push('This TestNexus address ('+ciInfo.baseUrl+') works only on this computer. '+ciHost(r)+' can reach TestNexus only on a public address (set PUBLIC_BASE_URL on the server)'+(ciLab(r)?'.':', or with a runner on this computer (Runs on: Own Windows computer).'));
+ return n.length?'<div class="tn-ci-note">'+n.map(esc).join('<br>')+'</div>':'';
+}
+// Status line at the top of the popup: On (active keys) or Off (no key yet).
+function ciStatus(r,keys){
+ const act=keys.filter(x=>!x.revoked_at).length;
+ return '<div class="tn-ci-status"><span class="tn-muted small">Status</span> '+(act?'<span class="tn-rpt-badge pass">On</span> <span class="small">'+act+' active key'+(act===1?'':'s')+'</span>'
+  :'<span class="tn-rpt-badge none">Off</span> <span class="small">No key yet. Create a key, then add it and the '+(ciLab(r)?'pipeline':'workflow')+' file in '+esc(ciHost(r))+'.</span>')+'</div>';
+}
+// One popup per repository: its keys (list), create / edit a key, the key once after creating, the workflow file.
+function openCiDialog(mode,repoId,keyId){
+ const d=$('ciKeyDialog'),r=ciRepo(repoId);if(!r)return;
+ const k=(ciInfo?.keys||[]).find(x=>x.id===keyId);
+ d.dataset.mode=mode;d.dataset.repoId=r.id;d.classList.remove('tn-ci-viewing');d.classList.toggle('tn-ci-wide',mode==='list');d.dataset.keyId=k?.id||'';
+ const back='<div class="tn-reject-actions"><button type="button" class="btn btn-sm btn-primary" data-ci-back>Back</button></div>';
+ if(mode==='list'){
+  $('ciKeyTitle').textContent=ciTool(r)+': '+r.repo_full_name;
+  const keys=ciKeysOf(r.id);
+  $('ciKeyBody').innerHTML='<p class="tn-muted small mb-2">Pushes to the chosen branches (and '+ciReq(r)+', if ticked) start a TestNexus code scan; '+ciHost(r)+' shows passed, warning or failed with a link to the scan.</p>'+ciStatus(r,keys)+ciNotes(r)
+   +(keys.length?'<div class="tn-scroll mt-2"><table class="table tn-table tn-ci-keys"><thead><tr><th>Key</th><th>Starts on</th><th>Fails when</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+keys.map(x=>{const on=!x.revoked_at;
+     return '<tr><td><strong>'+esc(x.name)+'</strong><div class="tn-muted small" title="'+esc('Created by '+(x.created_by_name||'—')+', '+dateTime(x.created_at))+'"><code>'+esc(x.key_prefix)+'…</code></div></td><td>'+esc(ciStartsText(x,r))+'</td><td>'+esc(ciFailText(x.fail_on))+'</td>'
+      +'<td>'+(on?'<span class="tn-rpt-badge pass">Active</span>':'<span class="tn-muted" title="'+esc('Revoked '+dateTime(x.revoked_at)+(x.revoked_by_name?' by '+x.revoked_by_name:''))+'">Revoked</span>')+'<div class="tn-muted small">'+(x.last_used_at?'Used '+esc(dateTime(x.last_used_at)):'Not used yet')+'</div></td>'
+      
+      +'<td><span class="tn-icon-actions">'+actionIcon('eye','data-ci-file="'+esc(x.id)+'"',(ciLab(r)?'Pipeline':'Workflow')+' file for '+x.name)+(on?actionIcon('edit','data-ci-edit="'+esc(x.id)+'"','Edit '+x.name)+actionIcon('remove','data-ci-revoke="'+esc(x.id)+'"','Revoke '+x.name):actionIcon('remove','data-ci-delete="'+esc(x.id)+'"','Delete '+x.name+' from the list'))+'</span></td></tr>';}).join('')+'</tbody></table></div>'
+    :'')
+   +'<div class="tn-reject-actions"><button type="button" class="btn btn-sm btn-outline-primary" data-ci-new>+ Create key</button><button type="button" class="btn btn-sm btn-primary" data-ci-close>Done</button></div>';
+ }else if(mode==='file'){
+  $('ciKeyTitle').textContent=(ciLab(r)?'Pipeline':'Workflow')+' file: '+(k?.name||r.repo_full_name);$('ciKeyBody').innerHTML=ciSteps(r,k)+back;
+ }else{
+  $('ciKeyTitle').textContent=(mode==='edit'?'Edit key: ':'Create key: ')+r.repo_full_name;
+  $('ciKeyBody').innerHTML='<label class="form-label" for="ciKeyName">Name</label><input id="ciKeyName" class="form-control form-control-sm" maxlength="80" value="'+esc(k?.name||r.repo_full_name.split('/').pop())+'">'
+   +'<label class="form-label mt-2" for="ciKeyBranches">Scan on push to branches</label><input id="ciKeyBranches" class="form-control form-control-sm" aria-describedby="ciKeyBranchesHint" placeholder="For example: uat, main" value="'+esc(ciBranches(k,r).join(', '))+'"><div class="tn-muted small" id="ciKeyBranchesHint">Any push to these branches starts a TestNexus scan. Separate names with commas.</div>'
+   +'<label class="form-check mt-2"><input class="form-check-input" type="checkbox" id="ciKeyPrs"'+(k?.scan_pull_requests===false?'':' checked')+'> Also scan every '+(ciLab(r)?'merge request':'pull request')+'</label>'
+   +'<label class="form-label mt-2" for="ciKeyFailOn">'+ciHost(r)+' shows failed when the scan finds</label><select id="ciKeyFailOn" class="form-select form-select-sm">'+CI_FAIL_ON.map(([v,t])=>'<option value="'+v+'"'+(v===(k?.fail_on||'HIGH')?' selected':'')+'>'+t+'</option>').join('')+'</select>'
+   +'<div class="tn-muted small mt-1">Failed blocks the build. Problems below this give a warning: the build is allowed, fix them later. Problems rejected in Code scans (false positive or accepted risk) do not count.</div><div class="text-danger small mt-2" id="ciKeyError" role="alert"></div>'
+   +'<div class="tn-reject-actions"><button type="button" class="btn btn-sm btn-outline-secondary" data-ci-back>Cancel</button><button type="button" class="btn btn-sm btn-primary" data-ci-save>'+(mode==='edit'?'Save':'Create key')+'</button></div>';
+ }
+ if(!d.open)d.showModal();
+ ($('ciKeyName')||d.querySelector('button'))?.focus();
+}
+async function saveCiKey(btn){
+ const d=$('ciKeyDialog'),r=ciRepo(d.dataset.repoId),name=$('ciKeyName').value.trim(),failOn=$('ciKeyFailOn').value,branches=$('ciKeyBranches').value.trim(),scanPullRequests=$('ciKeyPrs').checked;
+ if(!name){$('ciKeyError').textContent='Enter a name for the key.';$('ciKeyName').focus();return;}
+ if(!branches){$('ciKeyError').textContent='Enter at least one branch, for example uat.';$('ciKeyBranches').focus();return;}
+ btn.disabled=true;
+ try{
+  const base='/api/projects/'+encodeURIComponent(requireProject())+'/ci-keys';
+  if(d.dataset.mode==='edit'){await api(base+'/'+encodeURIComponent(d.dataset.keyId),{method:'PATCH',body:JSON.stringify({name,failOn,branches,scanPullRequests})});await ciRefresh();notice('Key saved.','success');openCiDialog('list',r.id);return;}
+  const res=await api(base,{method:'POST',body:JSON.stringify({name,failOn,branches,scanPullRequests,repositoryId:r.id})});
+  await ciRefresh();
+  d.dataset.mode='created';$('ciKeyTitle').textContent='Key created: '+r.repo_full_name;
+  $('ciKeyBody').innerHTML='<div class="tn-ci-once" role="status">Copy the key now. It is shown only this once; TestNexus keeps only a fingerprint of it.</div>'
+   +ciSteps(r,res.key,res.secret)+'<div class="tn-reject-actions"><button type="button" class="btn btn-sm btn-primary" data-ci-back>Done</button></div>';
+ }catch(err){if($('ciKeyError'))$('ciKeyError').textContent=err.message;else notice(err.message);}
+ finally{btn.disabled=false;}
+}
+// After a change: the keys again and the repository table (its GitHub Actions column).
+async function ciRefresh(){await loadCiInfo();if(state.view==='source')await loadRepos().catch(()=>{});}
+// Closing the popup forgets a shown key in the page too.
+$('ciKeyDialog')?.addEventListener('close',()=>{$('ciKeyBody').innerHTML='';});
+document.addEventListener('click',async e=>{
+ const open=e.target.closest('[data-repo-ci]');
+ if(open){const m=bootstrap.Modal.getInstance($('repoModal'));if(m&&$('repoModal').classList.contains('show'))m.hide();await loadCiInfo();openCiDialog('list',open.dataset.repoCi);return;}
+ const d=$('ciKeyDialog');if(!d?.open)return;
+ const repoId=d.dataset.repoId;
+ if(e.target.closest('[data-ci-close]')||e.target===d){d.close();return;}
+ if(e.target.closest('[data-ci-back]')){openCiDialog('list',repoId);return;}
+ if(e.target.closest('[data-ci-new]')){openCiDialog('create',repoId);return;}
+ const fk=e.target.closest('[data-ci-file]');if(fk){openCiDialog('file',repoId,fk.dataset.ciFile);return;}
+ const ed=e.target.closest('[data-ci-edit]');if(ed){openCiDialog('edit',repoId,ed.dataset.ciEdit);return;}
+ const rv=e.target.closest('[data-ci-revoke]');
+ if(rv){
+  const k=(ciInfo?.keys||[]).find(x=>x.id===rv.dataset.ciRevoke);if(!k)return;
+  if(!(await confirmDanger({title:'Revoke key?',message:'Revoke the key "'+k.name+'"?',note:'GitHub can no longer start scans with it; its pull request checks will fail until a new key is added in GitHub. Scans already done stay.',confirmLabel:'Revoke'})))return;
+  try{await api('/api/projects/'+encodeURIComponent(requireProject())+'/ci-keys/'+encodeURIComponent(k.id),{method:'DELETE'});await ciRefresh();notice('Key revoked.','success');openCiDialog('list',repoId);}catch(err){notice(err.message);}
+  return;
+ }
+ const dk=e.target.closest('[data-ci-delete]');
+ if(dk){
+  const k=(ciInfo?.keys||[]).find(x=>x.id===dk.dataset.ciDelete);if(!k)return;
+  if(!(await confirmDanger({title:'Delete key?',message:'Delete the revoked key "'+k.name+'" from the list?',note:'It already does not work. The audit log keeps a record of it. Scans already done stay.',confirmLabel:'Delete'})))return;
+  try{await api('/api/projects/'+encodeURIComponent(requireProject())+'/ci-keys/'+encodeURIComponent(k.id)+'/record',{method:'DELETE'});await ciRefresh();notice('Key deleted.','success');openCiDialog('list',repoId);}catch(err){notice(err.message);}
+  return;
+ }
+ const sv=e.target.closest('[data-ci-save]');if(sv){saveCiKey(sv);return;}
+ const vw=e.target.closest('[data-ci-view]');if(vw){const pre=$('ciWorkflowView'),show=pre.hidden;pre.hidden=!show;$('ciKeyDialog').classList.toggle('tn-ci-viewing',show);vw.setAttribute('aria-expanded',String(show));vw.setAttribute('aria-label',show?'Hide the file':'Show the file');vw.title=show?'Hide the file':'Show the file';return;}
+ const dl=e.target.closest('[data-ci-download]');if(dl){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('ciWorkflowText').value],{type:'text/yaml'}));a.download=dl.dataset.ciDownload;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},0);return;}
+ const c=e.target.closest('[data-ci-copy]');
+ if(c){const el=$(c.dataset.ciCopy);try{await navigator.clipboard.writeText(el.value);}catch{el.select();document.execCommand('copy');}notice('Copied.','success');}
+});
+document.addEventListener('change',e=>{
+ if(e.target.id!=='ciRunsOn'||!ciStepsCtx)return;
+ const v=e.target.value;localStorage.setItem('tnCiRunsOn',v);
+ const file=ciWorkflow(ciStepsCtx.r,ciStepsCtx.k,v);$('ciWorkflowText').value=file;$('ciWorkflowView').textContent=file;
+ $('ciFileLines').textContent='Workflow file · '+(file.split('\n').length-1)+' lines';$('ciRunsNote').innerHTML=ciRunsNote(v);
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&['ciKeyName','ciKeyBranches'].includes(e.target.id)){e.preventDefault();document.querySelector('[data-ci-save]')?.click();}});
 // ---- Secret allowlist (Code scans tab): known test values and places the Secrets check skips ----
 async function loadAllowlist(){
  let d;try{d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/code-intelligence/secret-allowlist');}catch(err){$('allowlistRows').innerHTML='<tr><td colspan="5" class="tn-empty">'+esc(err.message)+'</td></tr>';return;}
@@ -1323,8 +1580,14 @@ const hoursText=m=>{m=Number(m||0);if(!m)return '—';const h=Math.floor(m/60),r
 function failureTaskFor(sessionId,caseId){return (state.tasks||[]).find(t=>t.origin==='FAILED_TEST'&&!t.deleted_at&&t.session_id===sessionId&&t.external_case_id===caseId&&!['COMPLETED','CANCELLED'].includes(t.status))||null;}
 function taskChip(t){return t?'<button type="button" class="tn-task-chip" data-task="'+esc(t.id)+'" title="Open the task for this failure · '+esc((t.team_name||'No team')+' · '+(t.assigned_to_name||'Not assigned'))+'">Task · '+esc(TASK_STATUS_LABELS[t.status]||t.status)+'</button>':'';}
 function sourceTag(src){const v=String(src||'');if(!v)return '<span class="tn-muted">—</span>';return /^ai/i.test(v)?'<span class="tn-src tn-src-ai" title="'+esc(v)+'">🤖 AI</span>':'<span class="tn-src tn-src-manual" title="'+esc(v)+'">✍ Manual</span>';}
+// Small role tag after a person's name: Admin, PM, QA or Dev (the same colors as the Users page).
+const ROLE_TAGS={ADMIN:['Admin','ADMIN'],MANAGER:['PM','PROJECT_MANAGER'],QA:['QA','QA'],DEV:['Dev','DEVELOPER']};
+function roleTag(name){
+ const t=ROLE_TAGS[(state.roleTags||{})[String(name||'').trim().toLowerCase()]];
+ return t?' <span class="tn-role-chip tn-role-mini role-'+t[1]+'">'+t[0]+'</span>':'';
+}
 function personCell(name,when){
- return '<span class="tn-who">'+(name?esc(name):'<span class="tn-muted">Not recorded</span>')+'</span><div class="tn-when">'+esc(dateTime(when))+'</div>';
+ return '<span class="tn-who">'+(name?esc(name)+roleTag(name):'<span class="tn-muted">Not recorded</span>')+'</span><div class="tn-when">'+esc(dateTime(when))+'</div>';
 }
 function statusTag(s){const x=String(s||'PENDING');const c=x==='COMPLETED'?'success':x==='ON_HOLD'?'warn':x==='PENDING'?'':'danger';return '<span class="tn-tag '+c+'">'+esc(x.replaceAll('_',' '))+'</span>';}
 const detailViews=new Set(['details','stories','inventory','audit','learning','executions','tasks','team','attachments','environments','apis','api','source','jira','scans','scan','run','security','secreport','a11y','a11yreport']);
@@ -1361,12 +1624,13 @@ function show(view,historyMode='push'){
  }else{
   $('pageTitle').textContent=labels[view]||'TestNexus';
   if(view==='overview')$('pageTitle').textContent=greeting();
- $('pageSubtitle').textContent=view==='teams'?'Teams for the whole company, assigned to projects':view==='users'?'Sign-in accounts for TestNexus':view==='overview'?'Here is how your projects are doing.':view==='projects'?'Open a project to see its details, environments and test results, or start testing directly':'Execution results and reports';
+ $('pageSubtitle').textContent=view==='teams'?'Teams for the whole company, assigned to projects':view==='users'?'':view==='overview'?'Here is how your projects are doing.':view==='projects'?'Open a project to see its details, environments and test results, or start testing directly':'Execution results and reports';
   $('breadcrumb').textContent='Project workspace';
  }
+ $('pageSubtitle').hidden=!$('pageSubtitle').textContent.trim();
  clearNotice();
  if((view==='inventory'||view==='audit'||view==='learning')&&state.projectId)loadInventory().catch(e=>notice(e.message));
- if(view==='users')loadUsers().catch(e=>notice(e.message));
+ if(view==='users'){loadUsers().catch(e=>notice(e.message));window.loadMcpAdmin?.();}
  if(view==='source'&&state.projectId)loadRepos().catch(()=>{});
  if(view==='apis'&&state.projectId)loadApis().catch(e=>notice(e.message));
  if(view==='api'&&state.projectId)loadApiPage().catch(e=>notice(e.message));
@@ -1454,13 +1718,13 @@ async function loadWorkspace(){
  }finally{$('workspaceLoading').classList.add('d-none');document.querySelector('.tn-container').removeAttribute('aria-busy');}
 }
 function applyRoleUI(){
- const globalManager=String(state.user?.role||'').toUpperCase()==='MANAGER';
+ const globalManager=String(state.user?.role||'').toUpperCase()==='ADMIN'; // Admin: users, teams, new projects
  const projectManager=state.context?.projectRole==='PROJECT_MANAGER';
  const canReview=projectManager||state.context?.projectRole==='QA';
  window.testnexusWorkspaceRole={platformManager:globalManager,projectManager,canReview};
  const toggles=[['newProjectForm',globalManager],['memberForm',projectManager],['userForm',globalManager],['environmentForm',projectManager],['newTaskForm',canReview],['storyForm',canReview]];
- if($('navUsers'))$('navUsers').hidden=!globalManager; // Users: managers only
- if($('navTeams'))$('navTeams').hidden=!globalManager; // Teams: managers only
+ if($('navUsers'))$('navUsers').hidden=!globalManager; // Users: Admin only
+ if($('navTeams'))$('navTeams').hidden=!globalManager; // Teams: Admin only
  for(const [id,allowed] of [['openAssignMember',projectManager],['openManageTeams',projectManager],['teamCreateForm',globalManager]])if($(id))$(id).hidden=!allowed;
  for(const [id,allowed] of toggles){const form=$(id);if(!form)continue;form.querySelectorAll('input,select,textarea,button').forEach(el=>{el.disabled=!allowed;});if(['newProjectForm','memberForm','userForm'].includes(id))form.hidden=!allowed;}
  $('editProfile').disabled=!projectManager;
@@ -1503,7 +1767,7 @@ function renderStoryList(){
 }
 
 // ---- Story type (Functional / Code Intelligence) and Code branch (branches of the linked repository) ----
-const STORY_TYPE_LABELS={FUNCTIONAL:'Functional',API:'API testing',CODE_SAST:'SAST',CODE_SECRETS:'Secrets',CODE_SCA:'SCA',CODE_AI_REVIEW:'AI code review',CODE_QUALITY:'Code quality'};
+const STORY_TYPE_LABELS={FUNCTIONAL:'Functional',API:'API',CODE_SAST:'SAST',CODE_SECRETS:'Secrets',CODE_SCA:'SCA',CODE_AI_REVIEW:'AI code review',CODE_QUALITY:'Code quality'};
 const branchCache={};
 // Story type: Functional OR Code Intelligence (radio); under Code Intelligence its checks are tick boxes.
 function storyTypeChecks(){return [...document.querySelectorAll('#storyTypePick input[name="storyTypes"]')];}
@@ -1634,7 +1898,7 @@ function setStorySecurityTicks(ids){
  for(const c of document.querySelectorAll('input[name="storySecurityScenario"]'))c.checked=ids.includes(c.value);
  storySecurityWanted=[...ids];syncStoryType();
 }
-// Picker popup (sir: table with a group column): one row per test, filter by text and group; clicking a row ticks it.
+// Picker popup (requirement: table with a group column): one row per test, filter by text and group; clicking a row ticks it.
 function secPickTable(list){
  const order=[...SEC_GROUPS.map(g=>g[0]),'Other'],rows=[...list].sort((a,b)=>order.indexOf(secGroupOf(a))-order.indexOf(secGroupOf(b))||String(a.id).localeCompare(String(b.id)));
  return '<table class="table tn-table tn-sec-pick-table"><thead><tr><th class="tn-sec-pick-tick"></th><th>Test</th><th>What it checks</th><th>Group</th><th>Note</th></tr></thead><tbody>'+rows.map(x=>{const warn=SEC_CHANGING[x.base_check||x.id],g=secGroupOf(x);
@@ -1689,12 +1953,12 @@ function syncStoryType(){
  if(secStory)renderStorySecurityRole();
  for(const c of checks)c.disabled=!code; // code checks only count for a Code Intelligence story
  const secOn=[...document.querySelectorAll('input[name="storySecurityScenario"]:checked')].map(c=>c.value);
- $('storyTypeSummary').textContent=apiStory?'API testing':secStory?(secOn.length?'Security testing: '+secOn.join(', '):'Security testing: tick at least one test'):!code?'Functional':on.length===checks.length?'Code Intelligence (all)':on.length?'Code Intelligence: '+on.map(c=>STORY_TYPE_LABELS[c.value]).join(', '):'Code Intelligence: tick at least one check';
+ $('storyTypeSummary').textContent=apiStory?'API':secStory?(secOn.length?'Security: '+secOn.join(', '):'Security: tick at least one test'):!code?'Functional':on.length===checks.length?'Code Intelligence (all)':on.length?'Code Intelligence: '+on.map(c=>STORY_TYPE_LABELS[c.value]).join(', '):'Code Intelligence: tick at least one check';
  $('storyBranchField').hidden=!code;
  // Only the fields of the chosen type: website-testing parts (known pages, page scope, the testing note, Test Studio button)
  // and acceptance criteria are hidden for a code scan or security story (their ticked checks decide pass / fail).
  for(const id of ['storyPagesRow','storyFunctionalNote','storyLaunch','storyAcceptField']){const e=$(id);if(e)e.hidden=code||secStory||(apiStory&&id!=='storyAcceptField');}
- if($('storyFormTag'))$('storyFormTag').textContent=code?'Code scan':secStory?'Security testing':'AI-first testing';
+ if($('storyFormTag'))$('storyFormTag').textContent=code?'Code scan':secStory?'Security':'AI-first testing';
  // Header (new story only; an edit keeps "Edit story · ST-…"), main box label and placeholder follow the type.
  if(!$('storyId')?.value)$('storyFormTitle').textContent=code?'Write code scan story':secStory?'Write security story':'Write business story';
  const label=code?'What the code change does':secStory?'What must stay secure':'Business user story',box=$('storyForm')?.elements.namedItem('story');
@@ -1752,7 +2016,7 @@ function storyTypeTags(x){
  // Functional as its own tag; the Code Intelligence checks together in one tag (branch on hover).
  const code=types.filter(t=>t.startsWith('CODE_')).map(t=>STORY_TYPE_LABELS[t]||t);
  return '<div class="tn-story-types">'+(types.includes('FUNCTIONAL')?'<span class="tn-tag">Functional</span>':'')
-  +(types.includes('API')?'<span class="tn-tag tn-tag-code" title="'+esc((x.api_operation_keys||[]).length?'API testing: '+x.api_operation_keys.join(', '):'Tested on the API testing page')+'">API testing</span>':'')+(types.includes('SECURITY')?'<span class="tn-tag tn-tag-code" title="Security tests: '+esc((x.security_scenarios||[]).join(', ')+((x.security_targets||[]).length?' · on '+x.security_targets.join(', '):''))+'">Security testing</span>':'')
+  +(types.includes('API')?'<span class="tn-tag tn-tag-code" title="'+esc((x.api_operation_keys||[]).length?'API testing: '+x.api_operation_keys.join(', '):'Tested on the API testing page')+'">API</span>':'')+(types.includes('SECURITY')?'<span class="tn-tag tn-tag-code" title="Security tests: '+esc((x.security_scenarios||[]).join(', ')+((x.security_targets||[]).length?' · on '+x.security_targets.join(', '):''))+'">Security</span>':'')
   +(code.length?'<span class="tn-tag tn-tag-code" title="Code Intelligence · scan by '+esc(targetText(x))+'">Code: '+esc(code.join(' · '))+'</span>':'')+'</div>';
 }
 // "pull request #45", "branch main", "commit a1b2c3d" (empty = project default branch).
@@ -1912,7 +2176,7 @@ async function loadTeams(){
  const project=requireProject();
  const [teams,assignees,mt]=await Promise.all([api('/api/projects/'+encodeURIComponent(project)+'/project-teams'),api('/api/projects/'+encodeURIComponent(project)+'/team-assignees'),api('/api/projects/'+encodeURIComponent(project)+'/member-teams').catch(()=>({memberships:[]}))]);
  state.memberTeams={};for(const m of mt.memberships||[])(state.memberTeams[m.user_id]=state.memberTeams[m.user_id]||[]).push(m);
- $('teamManageLink').hidden=!state.user||String(state.user.role||'').toUpperCase()!=='MANAGER';
+ $('teamManageLink').hidden=!state.user||String(state.user.role||'').toUpperCase()!=='ADMIN';
  state.projectTeams=teams.teams||[];
  state.teamOfUser={};for(const m of teams.memberships||[])state.teamOfUser[m.user_id]=m.team_id;
  state.hasTeams=state.projectTeams.some(t=>t.member_count>0); // the assignment rule applies once teams have members
@@ -2518,16 +2782,16 @@ function enableSearchableSelects(){
 async function initialize(){
  bind();enableSearchableSelects();try{
  if(!token()){location.replace('/login.html');return;}
- const me=await api('/api/auth/me');state.user=me.user;window.TestNexusProfileMenu?.mount('currentUser',me.user||{});
+ const me=await api('/api/auth/me');state.user=me.user;try{state.roleTags=(await api('/api/users/role-tags')).tags||{};}catch{state.roleTags={};}window.TestNexusProfileMenu?.mount('currentUser',me.user||{});
  await loadProjects();await fetchDirectory();clearStory();
  await routeFromUrl();
  }catch(e){if(/auth|token|unauthoriz|sign.in/i.test(e.message))location.replace('/login.html');else notice(e.message);}
 }
 window.addEventListener('popstate',()=>routeFromUrl().catch(e=>notice(e.message)));
-// Add member popup: the project role comes from the user's account (DEV -> Developer, QA -> QA, MANAGER -> Project manager).
+// Add member popup: the project role comes from the user's account (DEV -> Developer, QA -> QA, MANAGER or ADMIN -> Project manager).
 function accountProjectRole(u){
  if(u.project_role)return u.project_role;
- return {DEV:'DEVELOPER',QA:'QA',MANAGER:'PROJECT_MANAGER'}[String(u.role||'').toUpperCase()]||'QA';
+ return {DEV:'DEVELOPER',QA:'QA',MANAGER:'PROJECT_MANAGER',ADMIN:'PROJECT_MANAGER'}[String(u.role||'').toUpperCase()]||'QA';
 }
 function showMemberRole(){
  const el=$('memberRoleNote');if(!el)return;
@@ -2551,7 +2815,7 @@ function pickMemberTeam(){
  const want=(ROLE_TEAM[$('memberRole')?.value||state.accountRoles?.[$('memberUser')?.value]]||'').toLowerCase();
  const opt=[...sel.options].find(o=>o.text.toLowerCase()===want);if(opt)sel.value=opt.value;
 }
-// ---- Security tests tab (sir sections 3 / 4): same structure as Code scans ----
+// ---- Security tests tab (requirement sections 3 / 4): same structure as Code scans ----
 // The tab lists the runs (+ New security test, Scenario library); a run opens its own page (results with proof).
 const SEC_SAFETY={PASSIVE:['Passive','success'],ACTIVE_READ_ONLY:['Active · read-only','warn'],ACTIVE_CHANGES_DATA:['Active · changes data','danger'],DESTRUCTIVE:['Destructive','danger']};
 const SEC_VERDICT={VULNERABLE:['Vulnerable','danger'],SECURE:['Secure','success'],INCONCLUSIVE:['Inconclusive',''],ERROR:['Error',''],FOUND:['Found','danger'],NOT_SEEN:['Not seen','success']};
@@ -2583,7 +2847,7 @@ async function loadSecurityTab(){
  $('secCustomAdd').hidden=!canRerun();
  $('secFindingCount').textContent=secFindings.filter(x=>x.status!=='FIXED'&&x.decision!=='REJECTED').length;
  const canDecide=canRerun();
- $('secFindingRows').innerHTML=secFindings.map((x,i)=>{const pt=x.source==='PASSIVE'?passiveText(x):null;return '<tr class="'+[x.status==='FIXED'?'tn-finding-fixed':'',x.decision==='REJECTED'?'tn-finding-rejected':''].filter(Boolean).join(' ')+'"><td><strong>'+esc(x.target)+'</strong><div class="tn-muted small">'+esc(pt?pt[0]:(x.scenario?.id||'')+' · '+(x.message||''))+'</div></td>'
+ $('secFindingRows').innerHTML=secFindings.map((x,i)=>{const pt=x.source==='PASSIVE'?passiveText(x):null;return '<tr class="'+[x.status==='FIXED'?'tn-finding-fixed':'',x.decision==='REJECTED'?'tn-finding-rejected':''].filter(Boolean).join(' ')+'"><td>'+urlCell(x.target)+'<div class="tn-muted small">'+esc(pt?pt[0]:(x.scenario?.id||'')+' · '+(x.message||''))+'</div></td>'
   +'<td><span class="tn-sev tn-sev-'+esc(String(x.severity||'HIGH').toLowerCase())+'">'+esc(titleCaseWord(x.severity||'HIGH'))+'</span><div class="tn-muted small">'+esc(pt?pt[1]:String(x.cwe||'').split(':')[0])+' · '+esc(pt?passiveOwasp(x):owaspText(x.owasp))+'</div></td>'
   +'<td data-sort="'+esc(x.status)+'">'+secTag(SEC_FINDING_STATUS,x.status)+'<div class="tn-muted small mt-1" style="white-space:nowrap">'+Number(x.timesVulnerable)+'/'+Number(x.timesChecked)+' runs</div></td><td><div>'+esc(x.environment||'—')+'</div><div class="small">'+(pt&&!REQUEST_KINDS.has(x.kind)?'<span class="tn-muted">Whole website</span>':'<span class="tn-case-id">'+esc(x.caseId)+'</span>')+'</div></td>'
   
@@ -2640,13 +2904,64 @@ const a11yWhat=x=>x.help||x.rule;
 // Problems | Pages switch (same look as AI learning "Local | Global"): it sits in the table's search bar.
 let a11yView='problems',a11yPages=[],a11yPageOnly=null;
 function placeA11yToggle(){
- const toggle=$('a11yViewToggle'),key=a11yView==='pages'?'a11yPageRows':'a11yFindingRows';
+ const toggle=$('a11yViewToggle'),key=a11yView==='pages'?'a11yPageRows':a11yView==='checklist'?'a11yChecklistRows':'a11yFindingRows';
  const bar=document.querySelector('.tn-table-filters[data-table-key="'+key+'"]'),row=bar?.querySelector('.tn-table-filters-main')||bar;
  if(toggle&&row&&toggle.parentElement!==row)row.append(toggle);
  toggle?.querySelectorAll('[data-a11y-view]').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.a11yView===a11yView)));
 }
 function showA11yView(view){
- a11yView=view;$('a11yProblemsWrap').hidden=view!=='problems';$('a11yPagesWrap').hidden=view!=='pages';placeA11yToggle();
+ a11yView=view;$('a11yProblemsWrap').hidden=view!=='problems';$('a11yPagesWrap').hidden=view!=='pages';$('a11yChecklistWrap').hidden=view!=='checklist';placeA11yToggle();
+ if(view==='checklist')loadA11yChecklist().catch(err=>notice(err.message));
+}
+// WCAG checklist: all 55 criteria of WCAG 2.2 A and AA, how each is checked (website scan, code scan, a person) and its
+// result. A person can set Pass / Fail / Not applicable on any criterion (project QA or manager).
+let a11yChecklist=null,a11yCheckOpen=null;
+const A11Y_HOW={WEBSITE:'Website scan',CODE:'Code scan',PERSON:'Person'};
+function a11yCheckResult(r){
+ const n=(v,w)=>v+' '+w+(v===1?'':'s');
+ if(r.result==='PASS')return '<span class="tn-tag success">Pass</span><div class="tn-muted small">by a person</div>';
+ if(r.result==='FAIL')return '<span class="tn-tag danger">Fail</span><div class="tn-muted small">by a person</div>';
+ if(r.result==='NA')return '<span class="tn-tag">Not applicable</span>';
+ if(r.result==='PROBLEMS')return '<span class="tn-tag danger">'+esc(n(r.websiteProblems+r.codeProblems,'problem'))+'</span><div class="tn-muted small">'+esc([r.websiteProblems?'website '+r.websiteProblems:'',r.codeProblems?'code '+r.codeProblems:''].filter(Boolean).join(' · '))+'</div>';
+ if(r.result==='TO_CHECK')return '<span class="tn-tag warn">'+esc(r.toCheck)+' to check</span><div class="tn-muted small">Please check in Problems</div>';
+ if(r.result==='PASSED_AUTO')return '<span class="tn-tag success">Passed automatic checks</span>';
+ return r.automatic?'<span class="tn-tag">Not checked yet</span><div class="tn-muted small">'+(r.scanOnly||!r.how.includes('CODE')?'Start a scan':'Start a scan or a code scan')+'</div>':'<span class="tn-tag warn">To check by a person</span>';
+}
+function a11yChecklistSummaryText(c){
+ const s=c.summary;
+ return '<strong>WCAG 2.2 level A and AA: '+s.total+' criteria.</strong> <span>'+s.automatic+' are checked by TestNexus automatically (website scan or code scan), '+s.personOnly+' only by a person.</span>'
+  +'<span class="w-100">'+s.passed+' passed · '+s.failed+' failed or with problems · '+s.toCheck+' to check · '+s.notApplicable+' not applicable · '+s.notChecked+' not checked yet.'
+  +(s.notChecked||s.toCheck?'':' Every criterion has a result.')+'</span>';
+}
+function renderA11yChecklist(){
+ const c=a11yChecklist;if(!c)return;
+ $('a11yChecklistSummary').innerHTML=a11yChecklistSummaryText(c);
+ const canEdit=canRerun();
+ $('a11yChecklistRows').innerHTML=c.rows.map(r=>'<tr><td><strong>'+esc(r.id)+' '+esc(r.name)+'</strong><div class="tn-muted small">'+esc(r.check)+'</div></td>'
+  +'<td>'+esc(r.level)+'</td>'
+  +'<td class="small">'+r.how.filter(h=>h!=='PERSON').map(h=>esc(A11Y_HOW[h])).join(', ')+(r.automatic?'<div class="tn-muted">A person can confirm</div>':'Person')+'</td>'
+  +'<td data-sort="'+esc(r.result)+'">'+a11yCheckResult(r)+'</td>'
+  +'<td class="small">'+(r.person?esc(r.person.by||'—')+'<div class="tn-muted">'+esc(dateTime(r.person.at))+'</div>'+(r.person.note?'<div>'+esc(r.person.note)+'</div>':''):'<span class="tn-muted">—</span>')+'</td>'
+  +'<td class="tn-finding-actions"><span class="tn-icon-actions">'+(canEdit?actionIcon('edit','data-a11y-check="'+esc(r.id)+'"','Check '+r.id+' '+r.name):'')+'</span></td></tr>').join('');
+}
+async function loadA11yChecklist(){
+ a11yChecklist=await api('/api/projects/'+encodeURIComponent(requireProject())+'/accessibility/checklist');renderA11yChecklist();setTimeout(placeA11yToggle,0);
+}
+function openA11yCheck(id){
+ const r=a11yChecklist?.rows.find(x=>x.id===id);if(!r)return;a11yCheckOpen=r;
+ $('a11yCheckTitle').textContent=r.id+' '+r.name+' (Level '+r.level+')';$('a11yCheckWhat').textContent=r.check;
+ $('a11yCheckAuto').textContent=r.automatic?'TestNexus checks this automatically ('+r.how.filter(h=>h!=='PERSON').map(h=>A11Y_HOW[h]).join(', ')+'). Your result is shown instead of the automatic one.':'No tool can check this: test it on the website yourself.';
+ document.querySelectorAll('input[name="a11yCheckResult"]').forEach(i=>{i.checked=i.value===(r.person?.result||'');});
+ $('a11yCheckNote').value=r.person?.note||'';$('a11yCheckError').hidden=true;$('a11yCheckDialog').showModal();
+}
+async function saveA11yCheck(){
+ const r=a11yCheckOpen;if(!r)return;
+ const result=document.querySelector('input[name="a11yCheckResult"]:checked')?.value??'',note=$('a11yCheckNote').value.trim();
+ if(result==='FAIL'&&!note){$('a11yCheckError').textContent='Write what is wrong, so the team can fix it.';$('a11yCheckError').hidden=false;$('a11yCheckNote').focus();return;}
+ try{
+  await api('/api/projects/'+encodeURIComponent(requireProject())+'/accessibility/checklist/'+encodeURIComponent(r.id),{method:'PUT',body:JSON.stringify({result,note})});
+  $('a11yCheckDialog').close();await loadA11yChecklist();notice(result?r.id+' saved.':r.id+': person result removed.','success');
+ }catch(err){$('a11yCheckError').textContent=err.message;$('a11yCheckError').hidden=false;}
 }
 // Pages view: same green/red bar as the Runs table, same Created / Last updated cells (the cards are at the top of the tab).
 function renderA11yPages(){
@@ -2834,6 +3149,9 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('click',e=>{
  const v=e.target.closest('[data-a11y-view]');if(v){showA11yView(v.dataset.a11yView);return;}
+ const ck=e.target.closest('[data-a11y-check]');if(ck){openA11yCheck(ck.dataset.a11yCheck);return;}
+ if(e.target.closest('#a11yCheckSave')){saveA11yCheck();return;}
+ if(e.target.closest('#a11yCheckCancel')){$('a11yCheckDialog').close();return;}
  const pg=e.target.closest('[data-a11y-page]');if(pg){const p=a11yPages[pg.dataset.a11yPage];if(!p)return;a11yPageOnly={pages:[p.page],environment:p.environment};showA11yView('problems');loadA11yTab().catch(err=>notice(err.message));return;}
  if(e.target.closest('#a11yPageFilterClear')){a11yPageOnly=null;loadA11yTab().catch(err=>notice(err.message));}
 });
@@ -2857,7 +3175,7 @@ function renderA11yKpis(){
   kpi(svg('<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>'),'green','Fixed',s.fixed)+
   kpi(svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),'blue','Last checked',s.last?esc(date(s.last.lastAt)):'—',s.last?'<div class="tn-kpi-sub">'+esc(s.last.lastLabel||'')+'</div>':'');
 }
-// Accessibility report: 1 Summary · 2 Statistics · 3 Pages · 4 Problems summary · 5 Problem details · 6 Code scans.
+// Accessibility report: 1 Summary · 2 Statistics · 3 Pages · 4 Problems summary · 5 Problem details · 6 Code scans · 7 WCAG checklist.
 function a11yOverall(s){return !s.pages.length?['Not tested','none']:s.score>=95&&!s.open.length?['Good','pass']:s.score>=80?['Needs work','med']:['Poor','high'];}
 let a11yCodeScans=null;
 function a11yReportHtml(){
@@ -2873,8 +3191,9 @@ function a11yReportHtml(){
  const levels=[...new Set(envs.map(n=>(state.environments||[]).find(e=>String(e.name).toLowerCase()===String(n).toLowerCase())?.a11y_level||'AA'))];
  // One short summary: pages (clean / with problems), then open and fixed problems.
  const summary=!s.pages.length?'No page has been checked yet.'
-  :plural(s.pages.length,'page')+' checked against WCAG 2.2 level '+esc(levels.join(' / ')||'AA')+': '+s.clean+' clean, '+(s.pages.length-s.clean)+' with problems. '
-   +(s.open.length?plural(s.open.length,'open problem')+' to fix'+(s.review?' ('+s.review+' to check by a person)':'')+'.':'No open problems.')+(s.fixed?' '+s.fixed+' fixed.':'');
+  :plural(s.pages.length,'page')+' checked automatically against WCAG 2.2 level '+esc(levels.join(' / ')||'AA')+': '+s.clean+' clean, '+(s.pages.length-s.clean)+' with problems. '
+   +(s.open.length?plural(s.open.length,'open problem')+' to fix'+(s.review?' ('+s.review+' to check by a person)':'')+'.':'No open problems.')+(s.fixed?' '+s.fixed+' fixed.':'')
+   +(a11yChecklist?' WCAG 2.2 checklist: '+a11yChecklist.summary.passed+' of '+a11yChecklist.summary.total+' criteria passed, '+a11yChecklist.summary.failed+' failed or with problems, '+a11yChecklist.summary.notChecked+' not checked yet (section 7).':'');
  const s1='<div class="tn-rpt-exec"><div class="tn-rpt-overall"><span>Overall result</span>'+badge(overall[0],overall[1])+'</div><p>'+summary+'</p></div>'
   +'<div class="tn-rpt-kpis">'+kpi(s.pages.length?s.score+'%':'—','Website score',s.score>=90?'ok':s.score>=70?'warn':'bad')+kpi(s.pages.length,'Pages checked')+kpi(s.clean,'Clean pages','ok')+kpi(s.pages.length-s.clean,'Pages with problems','bad')+kpi(s.open.length,'Open problems','bad')+kpi(s.fixed,'Fixed','ok')+'</div>'
   +'<div class="tn-rpt-ai" id="a11yReportAi"><button type="button" class="btn btn-sm btn-outline-primary" data-a11y-report-ai>Write summary with AI</button></div>';
@@ -2922,14 +3241,15 @@ function a11yReportHtml(){
  // Same wrapper as the Security report: its colours, badge sizes and compact charts.
  return '<div class="tn-rpt">'+sec(1,'Summary',s1)+sec(2,'Statistics',s2)+sec(3,'Pages',s3,'The latest check of every page. Score = rules passed ÷ rules that apply to the page.')
   +sec(4,'Problems summary','<div class="tn-card tn-rpt-tablecard">'+s4+'</div>','One row per problem (rule); it lists every page where it was seen.')+sec(5,'Problem details',s5||'<p class="tn-rpt-empty">No accessibility problem found.</p>')
-  +sec(6,'Code scans',s6,'Accessibility problems in the website\'s code (Code scans tab).')+'</div>';
+  +sec(6,'Code scans',s6,'Accessibility problems in the website\'s code (Code scans tab).')
+  +(a11yChecklist?sec(7,'WCAG 2.2 checklist','<p class="tn-rpt-note">'+a11yChecklistSummaryText(a11yChecklist).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()+'</p>'+table(['Criterion','Level','Checked by','Result','Person check'],a11yChecklist.rows.map(r=>'<tr><td><strong>'+esc(r.id)+' '+esc(r.name)+'</strong></td><td>'+esc(r.level)+'</td><td>'+(r.automatic?r.how.filter(h=>h!=='PERSON').map(h=>esc(A11Y_HOW[h])).join(', '):'Person')+'</td><td>'+a11yCheckResult(r).replace(/<div[^>]*>(.*?)<\/div>/g,' · $1')+'</td><td class="tn-rpt-note mb-0">'+(r.person?esc((r.person.by||'')+' · '+dateTime(r.person.at)+(r.person.note?' · '+r.person.note:'')):'—')+'</td></tr>'),''),'All 55 success criteria of WCAG 2.2 levels A and AA. Automatic checks find missing or wrong things; a person checks what no tool can judge.'):'')+'</div>';
 }
 async function openA11yReport(){
  $('a11yReportBody').innerHTML='<p class="tn-muted">Loading the report…</p>';
  try{
   const pid=encodeURIComponent(requireProject());
-  const [fd,pd,envs,sc,cs]=await Promise.all([api('/api/projects/'+pid+'/accessibility/findings'),api('/api/projects/'+pid+'/accessibility/pages'),api('/api/projects/'+pid+'/environments'),api('/api/projects/'+pid+'/accessibility/scans').catch(()=>({scans:[]})),api('/api/projects/'+pid+'/accessibility/code-scans').catch(()=>null)]);
-  a11yCodeScans=cs;a11yAllFindings=fd.findings||[];a11yPages=pd.pages||[];state.environments=envs.environments||state.environments;a11yScans=sc.scans||a11yScans;
+  const [fd,pd,envs,sc,cs,ck]=await Promise.all([api('/api/projects/'+pid+'/accessibility/findings'),api('/api/projects/'+pid+'/accessibility/pages'),api('/api/projects/'+pid+'/environments'),api('/api/projects/'+pid+'/accessibility/scans').catch(()=>({scans:[]})),api('/api/projects/'+pid+'/accessibility/code-scans').catch(()=>null),api('/api/projects/'+pid+'/accessibility/checklist').catch(()=>null)]);
+  a11yCodeScans=cs;a11yChecklist=ck;a11yAllFindings=fd.findings||[];a11yPages=pd.pages||[];state.environments=envs.environments||state.environments;a11yScans=sc.scans||a11yScans;
   const s=a11yStats(),overall=a11yOverall(s),pj=state.context?.project||{},lastScan=(sc.scans||[]).find(x=>x.status==='DONE');
   const envNames=[...new Set(s.pages.map(p=>p.environment).filter(Boolean))];
   $('a11yReportInfo').innerHTML='<tr><td><strong>'+esc(pj.name||'Project')+'</strong></td><td>'+esc(pj.reference_no||'—')+'</td><td>'+esc(envNames.join(', ')||'—')+'</td><td>'+esc(dateTime(new Date().toISOString()))+'</td><td>'+esc(lastScan?a11yScanLabel(lastScan)+' · '+dateTime(lastScan.completed_at):s.last?(s.last.lastLabel+' · '+dateTime(s.last.lastAt)):'—')+'</td><td><span class="tn-rpt-badge '+overall[1]+'">'+esc(overall[0])+'</span></td><td><span class="tn-icon-actions">'+actionIcon('download','data-a11y-report-print','Download report (PDF)')+'</span></td></tr>';
@@ -2985,7 +3305,7 @@ function renderSecLibrary(){
  const order=[...SEC_GROUPS.map(g=>g[0]),'Other'];
  $('secScenarioRows').innerHTML=[...secScenarios].sort((a,b)=>order.indexOf(secGroupOf(a))-order.indexOf(secGroupOf(b))||String(a.id).localeCompare(String(b.id),undefined,{numeric:true})).map(x=>'<tr><td><span class="tn-case-id">'+esc(x.id)+'</span> <strong>'+esc(x.title)+'</strong><div class="tn-muted small">'+esc(x.base_check==='RULE'?(x.notes||'Log in as '+(x.rule_role||'')+' · '+(x.default_targets||[]).length+' step(s)'):x.custom?(x.notes||'Based on '+x.base_check):x.expected)+'</div></td><td data-sort="'+order.indexOf(secGroupOf(x))+'">'+esc(secGroupOf(x))+'</td><td>'+esc(SECURITY_AREA_LABELS[x.category]||titleCase(x.category))+'</td><td>'+esc(owaspText(x.owasp)||'—')+'<div class="tn-muted small">'+esc(String(x.cwe||'').split(':')[0])+'</div></td><td>'+secSafetyChip(x)+'</td><td>'+(x.base_check==='RULE'?'Business rule · v'+Number(x.version)+'<div class="tn-muted small">'+(x.scope==='ALL'?'All projects':'This project')+(x.created_by_name?' · '+esc(x.created_by_name):'')+'</div>':x.custom?'Custom · v'+Number(x.version)+'<div class="tn-muted small">based on '+esc(x.base_check)+'</div>':'TestNexus')+'</td><td><span class="tn-icon-actions">'+actionIcon('eye','data-sec-scenario="'+esc(x.id)+'"','Details of '+x.id)+(can&&x.custom&&(x.scope!=='ALL'||x.mine)?actionIcon('edit','data-sec-custom-edit="'+esc(x.id)+'"','Edit '+x.id)+actionIcon('remove','data-sec-custom-remove="'+esc(x.id)+'"','Delete '+x.id):'')+'</span></td></tr>').join('')||'<tr><td colspan="6" class="tn-empty">No scenarios.</td></tr>';
 }
-// Scenario details: every field of the library entry (sir section 4).
+// Scenario details: every field of the library entry (requirement section 4).
 function openSecScenario(id){
  const x=secScenarios.find(v=>v.id===id);if(!x)return;
  const li=a=>(Array.isArray(a)&&a.length?'<ul>'+a.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>':'<p class="tn-muted">—</p>');
@@ -3028,7 +3348,7 @@ function secRuleScopeHint(){const all=document.querySelector('input[name="secRul
 function openSecCustom(id){
  const x=id?secScenarios.find(v=>v.id===id):null,builtIn=secScenarios.filter(v=>!v.custom&&['AUTH-001','AUTH-002','TLS-001'].includes(v.id));
  $('secCustomTitle').textContent=x?'Edit '+x.id+' (saves a new version)':'Add custom scenario';$('secCustomDialog').dataset.editId=x?x.id:'';
- // Business rule (sir 3.9 + 4): the team's own steps with an expected result, for this project or all projects.
+ // Business rule (requirement 3.9 + 4): the team's own steps with an expected result, for this project or all projects.
  $('secCustomBase').innerHTML='<option value="RULE">Business rule · your own steps</option>'+builtIn.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.id+' · '+v.title)+'</option>').join('');
  $('secCustomBase').disabled=!!x;
  secRuleRoleList=[];secRuleFillRoles(x?.rule_role||'');$('secRuleSteps').value=x?.base_check==='RULE'?(x.default_targets||[]).join('\n'):'';
@@ -3092,7 +3412,7 @@ function renderEnvironments(){
  const list=state.environments||[],manage=state.envCanManage;
  $('envCount').textContent=list.length;
  $('envCreate').hidden=!manage;
- // Project switches (sir section 6, emergency stop): Security testing and Accessibility testing On / Paused for the whole
+ // Project switches (requirement section 6, emergency stop): Security testing and Accessibility testing On / Paused for the whole
  // project (project managers), with a short note while paused.
  const stop=state.securityStop,a11yPause=state.a11yPause;
  $('envSecurityToggleWrap').hidden=!manage;$('envSecurityToggle').checked=!stop;$('envSecurityToggleText').textContent='Security testing: '+(stop?'Paused':'On');
@@ -3143,7 +3463,10 @@ document.addEventListener('click',e=>{
  const open=e.target.closest('[data-open-run]');if(open){state.runId=open.dataset.openRun;show('run');return;}
  if(e.target.closest('#runPageBack')){show('executions');return;}
 });
-const caseTitle=t=>String(t||'').replace(/^Test execution\s+\S+\s+-\s+/i,'');
+// Error text in the report: the message without the internal code trace ("at plainCheck (webpack://…)" lines).
+const reportError=m=>{const lines=String(m||'').split('\n').filter(l=>!/^\s*at\s/.test(l)&&!/(webpack|__cypress|cypress_runner)/i.test(l));return lines.join('\n').trim().slice(0,1200)||failReason(m);};
+// API tests are saved as "AI TestPilot REST API tests [TC001] Title": only the title is shown (old runs too).
+const caseTitle=t=>String(t||'').replace(/^.*?\[TC[\w-]*\]\s*/i,'').replace(/^Test execution\s+\S+\s+-\s+/i,'');
 const secs=ms=>ms==null?'—':(Number(ms)/1000).toFixed(1)+' s';
 function evidenceOf(r){const e=r.evidence_json?.evidence||r.evidence_json||{};const ok=u=>typeof u==='string'&&(u.startsWith('/api/artifacts/')||/^\/api\/projects\/[^/]+\/run-evidence\//.test(u));return {shot:ok(e.screenshotUrl)?e.screenshotUrl:'',video:ok(e.videoUrl)?e.videoUrl:''};}
 async function loadRunPage(){
@@ -3160,7 +3483,7 @@ async function loadRunPage(){
  renderRunResults();
 }
 const resultTag=passed=>'<span class="tn-result '+(passed?'pass':'fail')+'">'+(passed?'Passed':'Failed')+'</span>';
-// Sensitive data the website sent during a test (sir: "the user is not sending a password or API keys in headers").
+// Sensitive data the website sent during a test (requirement: "the user is not sending a password or API keys in headers").
 // Only names are saved, never values.
 const SENSITIVE_TEXT={
  PASSWORD_HEADER:x=>['Password or secret sent in the header "'+x.name+'"','CWE-522','Send a password only once, in the body of an HTTPS login request, and use a token after that. Headers are saved in server and proxy logs.'],
@@ -3168,7 +3491,7 @@ const SENSITIVE_TEXT={
  KEY_HEADER:x=>['API key or token sent in the header "'+x.name+'"','CWE-200','Anyone using the website can read it in the browser. Keep secret keys on the server; use only public, limited keys in the browser.'],
  URL_PARAM:x=>['"'+x.name+'" sent in the web address','CWE-598','Web addresses are saved in browser history and server logs. Send it in a header or the request body instead.'],
  NO_HTTPS:()=>['Login data sent without HTTPS (not encrypted)','CWE-319','Anyone on the network can read it. Use HTTPS for every page and request.'],
- // Security response headers of the website (sir: "headers security", OWASP A05 Security Misconfiguration).
+ // Security response headers of the website (requirement: "headers security", OWASP A05 Security Misconfiguration).
  NO_CSP:()=>['No Content-Security-Policy header','CWE-693 · A05','Without it, injected scripts (XSS) can run freely. Add a Content-Security-Policy that allows only the own scripts of the site.'],
  NO_FRAME_PROTECTION:()=>['Page can be shown inside another site (clickjacking)','CWE-1021 · A05','Add X-Frame-Options: DENY (or CSP frame-ancestors self) so other sites cannot frame the page and trick users into clicks.'],
  NO_NOSNIFF:()=>['X-Content-Type-Options: nosniff is missing','CWE-693 · A05','Add it so the browser does not guess file types (a file could otherwise run as a script).'],
@@ -3200,7 +3523,7 @@ const sensitiveTag=n=>n?' <span class="tn-tag danger" title="The website sent a 
 function secCaseResults(ev){
  const e=ev||{},list=Array.isArray(e.securityResults)?e.securityResults:[],V={VULNERABLE:['Vulnerable','danger'],SECURE:['Secure','success']};
  const proof=x=>[x.status!=null?'HTTP '+x.status:'',x.redirectTo?'→ '+x.redirectTo:'',x.title?'"'+x.title+'"':'',x.size?x.size+' bytes':'',x.loginForm===true?'login form shown':x.loginForm===false?'no login form':''].filter(Boolean).join(' · ');
- return '<p class="small">'+esc(e.securitySummary||'')+'</p>'+(list.length?'<ul class="tn-sensitive-list">'+list.map(x=>{const [t,c]=V[x.verdict]||[titleCase(x.verdict),''];return '<li><span class="tn-tag'+(c?' '+c:'')+'">'+esc(t)+'</span> <strong>'+esc(x.target)+'</strong>'+(x.cwe?'<span class="tn-muted small"> · '+esc(String(x.cwe).split(':')[0])+' · '+esc(owaspText(x.owasp))+'</span>':'')+'<div class="small">'+esc(x.message)+'</div><div class="tn-muted small">Proof: '+esc(proof(x.evidence||{}))+'</div></li>';}).join('')+'</ul>':'');
+ return '<p class="small">'+esc(e.securitySummary||'')+'</p>'+(list.length?'<ul class="tn-sensitive-list">'+list.map(x=>{const [t,c]=V[x.verdict]||[titleCase(x.verdict),''];return '<li><span class="tn-tag'+(c?' '+c:'')+'">'+esc(t)+'</span> '+urlCell(x.target)+(x.cwe?'<span class="tn-muted small"> · '+esc(String(x.cwe).split(':')[0])+' · '+esc(owaspText(x.owasp))+'</span>':'')+'<div class="small">'+esc(x.message)+'</div><div class="tn-muted small">Proof: '+esc(proof(x.evidence||{}))+'</div></li>';}).join('')+'</ul>':'');
 }
 function sensitiveList(evidence,part='REQUEST'){
  const e=evidence?.evidence||evidence||{},items=(Array.isArray(e.sensitiveData)?e.sensitiveData:[]).filter(x=>REQUEST_KINDS.has(x.kind)===(part==='REQUEST'));
@@ -3408,7 +3731,7 @@ function runReportHtml(forPrint){
   +'<table class="tn-report-facts">'+row('Completed',dateTime(run.completed_at))+row('Environment',[run.environment,run.target_url].filter(Boolean).join(' · '))+row('Story',run.story_ref?run.story_ref+' · '+(run.story_title||''):'Whole project')+row('Executed by',run.executed_by_name||'')+row('Browser',run.browser||'')+row('Session',run.session_id||'')+'</table>'
   +'<div class="tn-report-stats"><div><b>'+total+'</b><span>Total</span></div><div class="ok"><b>'+passed+'</b><span>Passed</span></div><div class="bad"><b>'+failed+'</b><span>Failed</span></div><div><b>'+(total?rate+'%':'—')+'</b><span>Pass rate</span></div></div>'
   +'<h4>Results</h4><table class="tn-report-table"><thead><tr><th>ID</th><th>Test case</th><th>Category</th><th>Type</th><th>Priority</th><th>Result</th></tr></thead><tbody>'+d.results.map(r=>'<tr><td>'+esc(r.external_case_id||'')+'</td><td>'+esc(caseTitle(r.title))+'</td><td>'+esc((x=>/^(ui|api)$/i.test(String(x||''))?String(x).toUpperCase():x?String(x).charAt(0).toUpperCase()+String(x).slice(1).toLowerCase():'—')(r.test_category))+'</td><td>'+esc((x=>x?String(x).charAt(0).toUpperCase()+String(x).slice(1).toLowerCase():'—')(r.scenario_type))+'</td><td>'+esc(r.priority?String(r.priority).charAt(0).toUpperCase()+String(r.priority).slice(1):'—')+'</td><td class="'+(r.passed?'ok':'bad')+'">'+(r.passed?'Passed':'Failed')+'</td></tr>').join('')+'</tbody></table>'
-  +(failedList.length?'<h4>Failures</h4>'+failedList.map(r=>{const x=reportRun.shots.find(s=>s.r===r);return '<div class="tn-report-failure"><div><strong>'+esc(r.external_case_id||'')+' · '+esc(caseTitle(r.title))+'</strong>'+(r.error_message?'<pre>'+esc(String(r.error_message).slice(0,2500))+'</pre>':'<p>No error message was recorded.</p>')+'</div>'+(x?.url?'<img src="'+x.url+'" alt="Screenshot of '+esc(r.external_case_id||'')+'">':'')+'</div>';}).join(''):'<h4>Failures</h4><p>No failures in this run.</p>')
+  +(failedList.length?'<h4>Failures</h4>'+failedList.map(r=>{const x=reportRun.shots.find(s=>s.r===r);return '<div class="tn-report-failure"><div><strong>'+esc(r.external_case_id||'')+' · '+esc(caseTitle(r.title))+'</strong>'+(r.error_message?'<pre>'+esc(reportError(r.error_message))+'</pre>':'<p>No error message was recorded.</p>')+'</div>'+(x?.url?'<img src="'+x.url+'" alt="Screenshot of '+esc(r.external_case_id||'')+'">':'')+'</div>';}).join(''):'<h4>Failures</h4><p>No failures in this run.</p>')
   +reportSecuritySection(d)
   +'<p class="tn-report-foot">'+(d.report?'Saved execution record by '+esc(d.report.recorded_by_name||'the system')+' on '+esc(dateTime(d.report.created_at))+'.':'Built from the stored run results.')+' Generated by TestNexus on '+esc(dateTime(new Date()))+'.</p>'
   +'</div>';
@@ -3477,7 +3800,7 @@ function openTeamForm(team){
  $('ctName').value=team?.name||'';$('ctDesc').value=team?.description||'';
  bootstrap.Modal.getOrCreateInstance($('ctModal')).show();
 }
-const ACCOUNT_ROLE_NAMES={DEV:'Developer',QA:'QA',MANAGER:'Manager'};
+const ACCOUNT_ROLE_NAMES={DEV:'Developer',QA:'QA',MANAGER:'Project manager',ADMIN:'Admin'};
 const detailTeam=()=>ct.teams.find(x=>String(x.id)===ct.detailId);
 // Add members popup
 function renderTeamMembers(){
@@ -3744,7 +4067,7 @@ document.addEventListener('change',async e=>{
   notice(t.name+' now handles '+(s.value?catLabel(s.value)+' failed tests':'all failed tests')+' on this project.','success');
  }catch(err){notice(err.message);}
 });
-// ---- M9 Security report (sir 7): one page with every security test's latest result, open problems, findings, tasks and limits ----
+// ---- M9 Security report (requirement 7): one page with every security test's latest result, open problems, findings, tasks and limits ----
 let secReportData=null;
 // Open code scan findings of the security checks only (Code quality and Accessibility are not counted).
 function secCodeStats(r){
@@ -3835,13 +4158,13 @@ function secReportHtml(r){
   pv?'<tr><td>Passive findings (headers, cookies, data in requests)</td><td class="num">'+pv.open+'</td><td class="num">'+pv.fixed+'</td><td>'+pv.accepted+' accepted · '+pv.rejected+' rejected</td></tr>':'',
   '<tr><td>Developer tasks for security problems</td><td class="num">'+tk.open+'</td><td class="num">'+tk.done+'</td><td>'+tk.readyForRetest+' ready for retest</td></tr>',
   '<tr><td>"Setup needed" tasks for QA</td><td class="num">'+tk.setupOpen+'</td><td class="num">—</td><td>—</td></tr>'].filter(Boolean),'');
- // 6. Regression status and repeated findings (sir 3.11 / 7): every address that ever had a proven problem
+ // 6. Regression status and repeated findings (requirement 3.11 / 7): every address that ever had a proven problem
  const RG=r.regression||[],rgCount=k=>RG.filter(x=>x.status===k).length;
  const RGS={FIXED:['Fixed (re-tested)','pass'],CAME_BACK:['Came back','high'],OPEN:['Still open','high']};
- const rgRows=RG.map(x=>'<tr><td><span class="tn-case-id">'+esc(x.scenario)+'</span></td><td><code>'+esc(x.target)+'</code></td><td><span class="tn-rpt-badge '+RGS[x.status][1]+'">'+esc(RGS[x.status][0])+'</span></td><td>Run #'+esc(x.foundRun)+'</td><td>'+(x.fixedRun?'Run #'+esc(x.fixedRun):'—')+'</td><td><button type="button" class="btn btn-link p-0 tn-rpt-link" data-sec-finding-run="'+esc(x.lastRunId)+'">Run #'+esc(x.lastRun)+'</button> · '+esc(dateTime(x.lastAt))+'</td></tr>');
+ const rgRows=RG.map(x=>'<tr><td><span class="tn-case-id">'+esc(x.scenario)+'</span></td><td>'+urlCell(x.target,'code')+'</td><td><span class="tn-rpt-badge '+RGS[x.status][1]+'">'+esc(RGS[x.status][0])+'</span></td><td>Run #'+esc(x.foundRun)+'</td><td>'+(x.fixedRun?'Run #'+esc(x.fixedRun):'—')+'</td><td><button type="button" class="btn btn-link p-0 tn-rpt-link" data-sec-finding-run="'+esc(x.lastRunId)+'">Run #'+esc(x.lastRun)+'</button> · '+esc(dateTime(x.lastAt))+'</td></tr>');
  const s6='<div class="tn-rpt-kpis tn-rpt-kpis3">'+kpi(rgCount('FIXED'),'Fixed and re-tested','ok')+kpi(rgCount('CAME_BACK'),'Came back after a fix','bad')+kpi(rgCount('OPEN'),'Still open','bad')+'</div>'
   +(RG.length?'<div class="tn-card tn-rpt-tablecard"><div class="tn-scroll"><table class="table tn-table"><thead><tr><th>Test</th><th>Location</th><th>Status</th><th>Found in</th><th>First fixed in</th><th>Last run</th></tr></thead><tbody id="secRegRows">'+rgRows.join('')+'</tbody></table></div></div>':'<p class="tn-rpt-empty">No proven problem yet, so nothing to re-test.</p>');
- // 7. Code scans (sir 7): open findings by repository, by type, and which scan checks ran (coverage)
+ // 7. Code scans (requirement 7): open findings by repository, by type, and which scan checks ran (coverage)
  const CS=r.codeScans||{repos:[],byCategory:[],coverage:[]};
  const CAT={SAST:'Code (SAST)',SCA:'Dependencies (SCA)',SECRETS:'Secrets',CONTAINER:'Containers',IAC:'Infrastructure (IaC)',QUALITY:'Code quality',AI_REVIEW:'AI code review',ACCESSIBILITY:'Accessibility'};
  const JOB={COMPLETED:['Ran','pass'],FAILED:['Failed','high'],SKIPPED:['Skipped','none'],NOT_AVAILABLE:['Not available','none'],RUNNING:['Running','none'],QUEUED:['Waiting','none']};
@@ -4062,16 +4385,79 @@ async function jiraSaveOrTest(save){
  }catch(err){jiraNote(err.message,false);}finally{btn.disabled=false;}
 }
 let jiraIssues=[],jiraFindSeq=0;
+// Import popup → "Test as" (same names as the story type tags): the Jira label decides (api / security / functional, any
+// capitals); a story without one gets the AI's suggestion; the person can change it before importing.
+const JIRA_TEST_AS=[['FUNCTIONAL','Functional'],['API','API'],['SECURITY','Security']];
+function jiraTestAsCell(x){
+ if(x.storyId)return '<span class="tn-muted">—</span>';
+ const v=x.labelKind||'FUNCTIONAL',hint=x.labelKind?'Jira':'AI checking…';
+ // Small own dropdown (the browser's own select list can't be made small): a button + a short list, works with mouse and keys.
+ return '<div class="jk"><input type="hidden" class="jira-kind" data-key="'+esc(x.key)+'" value="'+v+'"><button type="button" class="jk-btn" aria-haspopup="listbox" aria-expanded="false"><span class="visually-hidden">Test '+esc(x.key)+' as </span><span class="jk-val">'+jkLabel(v)+'</span></button><ul class="jk-list" role="listbox" aria-label="Test '+esc(x.key)+' as" hidden>'+JIRA_TEST_AS.map(([k,t])=>'<li role="option" tabindex="-1" data-v="'+k+'" aria-selected="'+(k===v)+'">'+t+'</li>').join('')+'</ul></div>'
+  +'<div class="tn-muted small jira-kind-hint" data-key="'+esc(x.key)+'"'+(x.labelKind?'':' data-ai="1"')+'>'+esc(hint)+'</div>';
+}
+const jkLabel=k=>(JIRA_TEST_AS.find(x=>x[0]===k)||JIRA_TEST_AS[0])[1];
+function jkSet(wrap,v,byHand){
+ const inp=wrap.querySelector('.jira-kind');inp.value=v;wrap.querySelector('.jk-val').textContent=jkLabel(v);
+ wrap.querySelectorAll('li').forEach(li=>li.setAttribute('aria-selected',String(li.dataset.v===v)));
+ if(byHand){inp.dataset.touched='1';const h=document.querySelector('.jira-kind-hint[data-key="'+CSS.escape(inp.dataset.key)+'"]');if(h){h.textContent='Manual';h.title='';}}
+}
+function jkClose(focusBtn){const open=document.querySelector('.jk-list:not([hidden])');if(!open)return;open.hidden=true;const b=open.parentElement.querySelector('.jk-btn');b.setAttribute('aria-expanded','false');if(focusBtn)b.focus();}
+function jkOpen(wrap){
+ jkClose();const b=wrap.querySelector('.jk-btn'),l=wrap.querySelector('.jk-list'),r=b.getBoundingClientRect();
+ l.hidden=false;l.style.minWidth=r.width+'px';l.style.left=r.left+'px';
+ const below=r.bottom+2+l.offsetHeight<=innerHeight;l.style.top=(below?r.bottom+2:r.top-2-l.offsetHeight)+'px';
+ b.setAttribute('aria-expanded','true');(l.querySelector('[aria-selected="true"]')||l.firstElementChild).focus();
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('.jk-btn'),li=e.target.closest('.jk-list li');
+ if(b){const l=b.parentElement.querySelector('.jk-list');if(l.hidden)jkOpen(b.parentElement);else jkClose(true);}
+ else if(li){jkSet(li.closest('.jk'),li.dataset.v,true);jkClose(true);}
+ else if(!e.target.closest('.jk-list'))jkClose();
+});
+document.addEventListener('keydown',e=>{
+ const b=e.target.closest?.('.jk-btn'),li=e.target.closest?.('.jk-list li');
+ if(b&&['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();jkOpen(b.parentElement);}
+ else if(li){
+  const items=[...li.parentElement.children],i=items.indexOf(li);
+  if(e.key==='ArrowDown'){e.preventDefault();items[Math.min(i+1,items.length-1)].focus();}
+  else if(e.key==='ArrowUp'){e.preventDefault();items[Math.max(i-1,0)].focus();}
+  else if(e.key==='Home'){e.preventDefault();items[0].focus();}
+  else if(e.key==='End'){e.preventDefault();items[items.length-1].focus();}
+  else if(e.key==='Enter'||e.key===' '){e.preventDefault();jkSet(li.closest('.jk'),li.dataset.v,true);jkClose(true);}
+  else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();jkClose(true);}
+  else if(e.key==='Tab')jkClose();
+ }
+},true);
+document.addEventListener('scroll',e=>{if(!e.target.closest?.('.jk-list'))jkClose();},true);
+async function jiraSuggestTypes(seq){
+ const keys=jiraIssues.filter(x=>!x.storyId&&!x.labelKind).map(x=>x.key).slice(0,50);if(!keys.length)return;
+ const hint=k=>document.querySelector('.jira-kind-hint[data-key="'+CSS.escape(k)+'"]');
+ let d;try{d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/jira/suggest-types',{method:'POST',body:JSON.stringify({keys})});}catch(err){d={types:{},error:err.message};}
+ if(seq!==jiraFindSeq)return;
+ for(const k of keys){
+  const h=hint(k),sel=document.querySelector('.jira-kind[data-key="'+CSS.escape(k)+'"]'),g=d.types?.[k];if(!h||!sel)continue;
+  if(g&&!sel.dataset.touched){jkSet(sel.closest('.jk'),g.type);h.textContent='AI';h.title=g.reason||'Suggested by AI from the story';}
+  else if(!g&&!sel.dataset.touched){h.textContent=d.error?'AI not available':'No label';h.title=d.error||'';}
+ }
+}
 async function findJiraIssues(){
  const seq=++jiraFindSeq;
- $('jiraImportRows').innerHTML='<tr><td colspan="6" class="tn-empty">Loading stories from Jira…</td></tr>';$('jiraImportAll').checked=false;jiraImportCount();
+ $('jiraImportRows').innerHTML='<tr><td colspan="7" class="tn-empty">Loading stories from Jira…</td></tr>';$('jiraImportAll').checked=false;jiraImportCount();
  try{
   const q=new URLSearchParams({filter:$('jiraImportFilter').value,q:$('jiraImportSearch').value.trim(),space:$('jiraImportSpace').value||''});
   const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/jira/issues?'+q);if(seq!==jiraFindSeq)return;jiraIssues=d.issues||[];
   $('jiraImportMeta').textContent='Jira '+String(d.projectKey||'').split(',').join(', ')+' · '+jiraIssues.length+' stor'+(jiraIssues.length===1?'y':'ies')+' found.';
-  $('jiraImportRows').innerHTML=jiraIssues.map(x=>'<tr><td>'+(x.storyId?'':'<input type="checkbox" class="jira-pick" value="'+esc(x.key)+'" aria-label="Import '+esc(x.key)+'" checked>')+'</td><td><a class="tn-jira-key" href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">'+esc(x.key)+'</a> <strong>'+esc(x.title)+'</strong></td><td>'+esc(x.status||'—')+'</td><td>'+priorityTag(x.priority)+'</td><td>'+(x.hasCriteria?'Yes':'<span class="tn-muted" title="Add an Acceptance criteria heading in the Jira description for better tests">None</span>')+'</td><td>'+(x.storyId?'<span class="tn-rpt-badge pass">Imported</span>':'<span class="tn-muted">—</span>')+'</td></tr>').join('')||'<tr><td colspan="6" class="tn-empty">No Jira stories match.</td></tr>';
-  jiraImportCount();
- }catch(err){if(seq!==jiraFindSeq)return;$('jiraImportRows').innerHTML='<tr><td colspan="6" class="text-danger">'+esc(err.message)+'</td></tr>';}
+  $('jiraImportRows').innerHTML=jiraIssues.map(x=>'<tr><td>'+(x.storyId?'':'<input type="checkbox" class="jira-pick" value="'+esc(x.key)+'" aria-label="Import '+esc(x.key)+'" checked>')+'</td><td><a class="tn-jira-key" href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">'+esc(x.key)+'</a> <strong>'+esc(x.title)+'</strong></td><td>'+jiraTestAsCell(x)+'</td><td>'+esc(x.status||'—')+'</td><td>'+priorityTag(x.priority)+'</td><td>'+(x.hasCriteria?'Yes':'<span class="tn-muted" title="Add an Acceptance criteria heading in the Jira description for better tests">None</span>')+'</td><td>'+(x.storyId?'<span class="tn-rpt-badge pass">Imported</span>':'<span class="tn-muted">—</span>')+'</td></tr>').join('')||'<tr><td colspan="7" class="tn-empty">No Jira stories match.</td></tr>';
+  jiraImportCount();jiraSuggestTypes(seq);
+ }catch(err){if(seq!==jiraFindSeq)return;$('jiraImportRows').innerHTML='<tr><td colspan="7" class="text-danger">'+esc(err.message)+'</td></tr>';}
+}
+// After import: what to do next for the types that were imported.
+function jiraImportNext(list){
+ const has=t=>(list||[]).some(x=>x.type===t),tips=[];
+ if(has('FUNCTIONAL'))tips.push('Functional: choose the pages and start testing as usual.');
+ if(has('API'))tips.push('API: open the story, pick the API and its endpoints (Suggest from story).');
+ if(has('SECURITY'))tips.push('Security: open the story with Edit, tick the security tests and the pages / APIs to check.');
+ return tips.join(' ');
 }
 function jiraImportCount(){
  const all=document.querySelectorAll('.jira-pick').length,n=document.querySelectorAll('.jira-pick:checked').length;
@@ -4116,9 +4502,10 @@ document.addEventListener('click',async e=>{
   const keys=[...document.querySelectorAll('.jira-pick:checked')].map(x=>x.value),btn=$('jiraImportGo');btn.disabled=true;btn.textContent='Importing…';
   try{
    const env=(state.context?.environments||[]).find(x=>x.is_default&&x.is_active!==false);
-   const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/jira/import',{method:'POST',body:JSON.stringify({keys,environmentId:env?.id||null})});
+   const types=Object.fromEntries([...document.querySelectorAll('.jira-kind')].filter(x=>keys.includes(x.dataset.key)).map(x=>[x.dataset.key,x.value]));
+   const d=await api('/api/projects/'+encodeURIComponent(requireProject())+'/jira/import',{method:'POST',body:JSON.stringify({keys,environmentId:env?.id||null,types})});
    $('jiraImportDialog').close();
-   notice(d.imported.length+' stor'+(d.imported.length===1?'y':'ies')+' imported from Jira.'+(d.skipped.length?' Not imported: '+d.skipped.map(x=>x.key+' ('+x.reason+')').join(', ')+'.':' Choose the pages and start testing as usual.'),d.imported.length?'success':'warning');
+   notice(d.imported.length+' stor'+(d.imported.length===1?'y':'ies')+' imported from Jira.'+(d.skipped.length?' Not imported: '+d.skipped.map(x=>x.key+' ('+x.reason+')').join(', ')+'.':' '+jiraImportNext(d.imported)),d.imported.length?'success':'warning');
    await loadWorkspace();await loadJira();
   }catch(err){notice(err.message);}finally{jiraImportCount();}
  }
@@ -4140,5 +4527,7 @@ $('jiraImportSearch')?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.prev
 $('jiraImportSearch')?.addEventListener('input',()=>{clearTimeout(jiraFindTimer);jiraFindTimer=setTimeout(findJiraIssues,500);});
 $('jiraImportFilter')?.addEventListener('change',()=>{clearTimeout(jiraFindTimer);findJiraIssues();});
 $('jiraImportSpace')?.addEventListener('change',()=>{clearTimeout(jiraFindTimer);findJiraIssues();});
+// Shared with workspace-mcp.js (the Administration MCP access card).
+window.TestNexusWorkspace={$,esc,api,state,actionIcon,confirmDanger,notice,dateTime,initialsOf};
 initialize();
 })();

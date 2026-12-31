@@ -37,7 +37,7 @@ function cleanOptions(o = {}) {
   if (o.history) { out.history = true; out.historyDepth = Math.max(1, Math.min(Number(o.historyDepth || 200), Number(process.env.CI_GIT_HISTORY_MAX_COMMITS || 500))); }
   if (String(o.scope || '').toUpperCase() === 'CHANGED') { out.scope = 'CHANGED'; if (o.base) out.base = String(o.base).slice(0, 200); }
   if (o.scheduleId) out.scheduleId = String(o.scheduleId);
-  if (o.trigger === 'PUSH') out.trigger = 'PUSH';
+  if (o.trigger === 'PUSH' || o.trigger === 'CI') out.trigger = o.trigger;
   return out;
 }
 let optionsColumn = null;
@@ -221,7 +221,7 @@ async function persist(run, findings) {
 
 // Which checks can run on this server (shown next to each check in + New scan).
 // Only the check (SAST / Secrets / SCA) and "ready / not available" go to the page: never scanner names or
-// versions (sir: no tool names in the UI). Each scanner is asked for its version; no answer = not available.
+// versions (requirement: no tool names in the UI). Each scanner is asked for its version; no answer = not available.
 async function checkStatus() {
   const id = 'checks-' + Date.now().toString(36);
   const dir = runner.workDir(id);
