@@ -1,4 +1,4 @@
-# TestNexus code rules for .vue files (sir 2.2: Vue). The JavaScript rules cannot read Vue files
+# TestNexus code rules for .vue files (requirement 2.2: Vue). The JavaScript rules cannot read Vue files
 # (template + script in one file), so these cover the common Vue security mistakes.
 rules:
   - id: vue-v-html

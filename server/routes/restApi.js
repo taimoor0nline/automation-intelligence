@@ -43,12 +43,12 @@ function runtimeAuth(input, target, { requireSecret = true } = {}) {
   return runtime;
 }
 
-// Same rule as the other project pages: a manager sees every project; everyone else only the projects they are a member of.
+// Same rule as the other project pages: an Admin sees every project; everyone else only the projects they are a member of.
 // Adding, changing or deleting APIs and endpoints (and generating or running tests) needs the QA or project manager role
 // in that project; any member can view them.
 async function assertProjectAccess(req, projectId) {
   const role = String(req.user?.role || '').toUpperCase();
-  if (role === 'MANAGER') return;
+  if (role === 'ADMIN') return;
   const membership = await db.query('select project_role from project_members where project_id=$1 and user_id=$2', [projectId, req.user.sub]);
   if (!membership.rowCount) { const err = new Error('You do not have access to this project.'); err.statusCode = 403; throw err; }
   const projectRole = String(membership.rows[0].project_role || '').toUpperCase();
@@ -64,10 +64,10 @@ async function insertOperations(client, targetId, operations, replaceOpenApi = f
   if (replaceOpenApi) await client.query(`delete from api_operations where api_target_id=$1 and source='OPENAPI'`, [targetId]);
   for (const op of operations) {
     await client.query(
-      `insert into api_operations(api_target_id,source,operation_key,operation_id,method,path,summary,description,parameters,request_schema,request_example,responses,content_types)
-       values($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb)
-       on conflict(api_target_id,operation_key) do update set source=excluded.source,operation_id=excluded.operation_id,method=excluded.method,path=excluded.path,summary=excluded.summary,description=excluded.description,parameters=excluded.parameters,request_schema=excluded.request_schema,request_example=excluded.request_example,responses=excluded.responses,content_types=excluded.content_types,enabled=true,updated_at=now()`,
-      [targetId, op.source, op.operationKey, op.operationId, op.method, op.path, op.summary, op.description, JSON.stringify(op.parameters || []), JSON.stringify(op.requestSchema || {}), JSON.stringify(op.requestExample ?? null), JSON.stringify(op.responses || {}), JSON.stringify(op.contentTypes || [])]
+      `insert into api_operations(api_target_id,source,operation_key,operation_id,method,path,summary,description,parameters,request_schema,request_example,responses,content_types,summary_edited)
+       values($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14)
+       on conflict(api_target_id,operation_key) do update set source=excluded.source,operation_id=excluded.operation_id,method=excluded.method,path=excluded.path,summary=excluded.summary,description=excluded.description,parameters=excluded.parameters,request_schema=excluded.request_schema,request_example=excluded.request_example,responses=excluded.responses,content_types=excluded.content_types,summary_edited=excluded.summary_edited,enabled=true,updated_at=now()`,
+      [targetId, op.source, op.operationKey, op.operationId, op.method, op.path, op.summary, op.description, JSON.stringify(op.parameters || []), JSON.stringify(op.requestSchema || {}), JSON.stringify(op.requestExample ?? null), JSON.stringify(op.responses || {}), JSON.stringify(op.contentTypes || []), op.summaryEdited === true]
     );
   }
 }
@@ -155,17 +155,20 @@ router.post('/api/rest-targets/:targetId/import-openapi', requireAuth, requireRo
     if (!url) return res.status(400).json({ reply: 'Enter the Swagger / OpenAPI link, e.g. https://api.example.com/swagger/v1/swagger.json' });
     const imported = await discoverOpenApi(url);
     if (!imported.operations.length) return res.status(400).json({ reply: 'The Swagger file has no endpoints.' });
-    const before = new Map((await db.query('select operation_key,summary,request_example from api_operations where api_target_id=$1', [target.id])).rows.map((r) => [r.operation_key, r]));
+    const before = new Map((await db.query('select operation_key,summary,summary_edited,request_example,enabled from api_operations where api_target_id=$1', [target.id])).rows.map((r) => [r.operation_key, r]));
     for (const op of imported.operations) {
       const old = before.get(op.operationKey); if (!old) continue;
-      if (old.summary && (!op.summary || op.summary === op.operationKey || op.summary === op.operationId)) op.summary = old.summary;
+      // A description typed by hand (Edit endpoint) stays; the Swagger text does not replace it.
+      if (old.summary_edited && old.summary) { op.summary = old.summary; op.summaryEdited = true; }
+      else if (old.summary && (!op.summary || op.summary === op.operationKey || op.summary === op.operationId)) op.summary = old.summary;
       if ((op.requestExample === null || op.requestExample === undefined) && old.request_example !== null) op.requestExample = old.request_example;
     }
     await db.withTransaction(async (client) => {
       await client.query("update api_targets set specification_url=$1, base_url=coalesce(nullif(base_url,''),$2), updated_at=now() where id=$3", [imported.specificationUrl || url, imported.baseUrl, target.id]);
       await insertOperations(client, target.id, imported.operations, true);
     });
-    const added = imported.operations.filter((op) => !before.has(op.operationKey)).length;
+    // A removed endpoint that Swagger brings back counts as new.
+    const added = imported.operations.filter((op) => !before.has(op.operationKey) || before.get(op.operationKey).enabled === false).length;
     res.json({ ok: true, operationCount: imported.operations.length, added, updated: imported.operations.length - added });
   } catch (err) { res.status(err.statusCode || 400).json({ reply: 'Could not import from Swagger: ' + err.message }); }
 });
@@ -286,7 +289,7 @@ router.patch('/api/rest-targets/:targetId/operations/:operationId', requireAuth,
     if (!target) return res.status(404).json({ reply: 'REST target not found.' });
     await assertProjectAccess(req, target.project_id, ['QA','MANAGER']);
     const summary = clean(req.body?.summary, 300);
-    const saved = await db.query('update api_operations set summary=$1, updated_at=now() where id=$2 and api_target_id=$3 returning *', [summary || null, req.params.operationId, req.params.targetId]);
+    const saved = await db.query('update api_operations set summary=$1, summary_edited=true, updated_at=now() where id=$2 and api_target_id=$3 returning *', [summary || null, req.params.operationId, req.params.targetId]);
     if (!saved.rowCount) return res.status(404).json({ reply: 'Endpoint not found.' });
     res.json({ ok: true, operation: saved.rows[0] });
   } catch (err) { res.status(err.status || err.statusCode || 400).json({ reply: err.message }); }
@@ -396,6 +399,8 @@ router.post('/api/rest/sessions/:sessionId/run', requireAuth, requireRole('QA','
     const selected = session.testCases.filter((tc) => approved.includes(tc.id));
     const blocked = selected.filter((tc) => tc.automationReadiness?.status !== READY);
     if (blocked.length) return res.status(422).json({ reply: 'One or more selected REST tests are not Automation Ready.', unsupportedTestCases: blocked, automationReadiness: session.automationReadiness });
+    // The API's address must answer first: otherwise a plain message and no run.
+    await require('../services/restEnvironmentAddress').assertApiReachable(session.targetUrl);
     const generated = generateRestAutomation(selected);
     session.generatedScript = [{ ...generated, testCaseIds: approved }];
     session.approvedIds = approved;

@@ -1,4 +1,4 @@
--- Security story type (sir 3.1 / 7 "security category selection, security scenario selection"): a story can be a
+-- Security story type (requirement 3.1 / 7 "security category selection, security scenario selection"): a story can be a
 -- Security story that lists the library scenarios to run and the pages / APIs to check. Start testing on that story
 -- creates those security test cases (like a Code Intelligence story lists its checks).
 alter table project_stories drop constraint if exists project_stories_story_types_check;

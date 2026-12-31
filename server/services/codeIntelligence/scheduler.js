@@ -1,11 +1,11 @@
 'use strict';
-// Scheduled code scans (sir 2.5): a saved scan (repository, branch or commit, checks, options) that starts by itself
+// Scheduled code scans (requirement 2.5): a saved scan (repository, branch or commit, checks, options) that starts by itself
 // daily or weekly at a set hour (server time). Every minute the server looks for due schedules.
 // Several servers can share one database: each due schedule is taken by one server only (row lock, skip locked),
 // and its next time is saved before the scan starts, so it never starts twice.
 // CI_SCHEDULER_ENABLED=false turns the scheduler off on a server (e.g. a test server).
 //
-// ON_PUSH schedules (sir: "as soon as a branch is committed start the scan; use git or GitHub webhooks"):
+// ON_PUSH schedules (requirement: "as soon as a branch is committed start the scan; use git or GitHub webhooks"):
 // the branch is scanned when a new commit arrives on it. GitHub / GitLab call the schedule's webhook on each push,
 // which makes the schedule due at once; as a backup the branch's latest commit is also checked every
 // CI_PUSH_CHECK_MINUTES (default 5), for a missed webhook or a server GitHub cannot reach (e.g. localhost).

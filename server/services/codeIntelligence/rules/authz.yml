@@ -1,4 +1,4 @@
-# TestNexus rules: missing or weak authorization / authentication checks (sir 2.3 "Missing or weak authorization
+# TestNexus rules: missing or weak authorization / authentication checks (requirement 2.3 "Missing or weak authorization
 # checks", "Insecure authentication implementation"). Part of the SAST check. Basic rules for the common mistakes in
 # Express, Flask / Django, Laravel, Spring and ASP.NET Core. Limited: a code scan cannot know every access rule of an
 # application, so these find the clear cases only.

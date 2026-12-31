@@ -16,7 +16,7 @@ async function access(req, projectId) {
   if (!isId(projectId)) throw fail(400, 'Invalid project ID.');
   const p = await db.query('select id from projects where id=$1', [projectId]);
   if (!p.rowCount) throw fail(404, 'Project not found.');
-  if (String(req.user.role).toUpperCase() === 'MANAGER') return 'PROJECT_MANAGER';
+  if (String(req.user.role).toUpperCase() === 'ADMIN') return 'PROJECT_MANAGER';
   const m = await db.query('select project_role from project_members where project_id=$1 and user_id=$2', [projectId, req.user.sub]);
   if (!m.rowCount) throw fail(403, 'Not a member of this project.');
   return m.rows[0].project_role || 'VIEWER';
@@ -177,7 +177,7 @@ router.get('/api/projects/:projectId/code-intelligence/scans/:scanId', requireAu
       const { found, place_attempt, scan_run_id, ...rest } = f;
       return shownHere ? { ...rest, owasp: owaspOf(rest), security_area: securityAreaOf(rest), scan_status, times_found: found.size, times_checked: checking.length || found.size, history, is_new: scan_status === 'NEW' } : null;
     }).filter(Boolean).sort((a, b) => SEV.indexOf(a.severity) - SEV.indexOf(b.severity) || String(a.category).localeCompare(b.category) || String(a.file_path).localeCompare(b.file_path));
-    // Related website security tests (sir 2.7): the project's SECURITY test cases in the same areas as these findings,
+    // Related website security tests (requirement 2.7): the project's SECURITY test cases in the same areas as these findings,
     // with their latest result. Linked by area, so a finding shows the website tests that check the same kind of problem.
     const areas = [...new Set(findings.map((x) => x.security_area).filter(Boolean))];
     const securityTests = areas.length ? (await db.query(`select distinct on (c.security_subcategory,c.external_case_id) c.security_subcategory area,c.external_case_id case_id,c.title,
@@ -354,7 +354,7 @@ function scanOptionsFrom(o) {
   return out;
 }
 
-// ---- Secret allowlist (sir 2.4): known test values and false-positive places that the Secrets check skips ----
+// ---- Secret allowlist (requirement 2.4): known test values and false-positive places that the Secrets check skips ----
 // Any project member may read it; QA / project manager add or remove. Never for real secrets (shown as written).
 router.get('/api/projects/:projectId/code-intelligence/secret-allowlist', requireAuth, async (req, res) => {
   try {
@@ -426,7 +426,7 @@ router.delete('/api/projects/:projectId/code-intelligence/secret-allowlist/:item
   } catch (e) { respond(res, e); }
 });
 
-// ---- Scheduled scans (sir 2.5) ----
+// ---- Scheduled scans (requirement 2.5) ----
 const crypto = require('crypto');
 const NEEDS_MIGRATION = (e) => /ci_scan_schedules|webhook_secret|last_commit|frequency_check|null value in column "hour"/.test(String(e?.message));
 const newWebhookSecret = () => crypto.randomBytes(24).toString('hex');

@@ -1,6 +1,6 @@
--- Completes M5 API security (sir 3.8): expired tokens, request body validation, paging abuse, parameter tampering and
+-- Completes M5 API security (requirement 3.8): expired tokens, request body validation, paging abuse, parameter tampering and
 -- response schema validation. Test users may also hold an encrypted API token (Environments → test users), which every
--- browser-based security test sends as Authorization: Bearer (sir 3.8 "authentication configurations").
+-- browser-based security test sends as Authorization: Bearer (requirement 3.8 "authentication configurations").
 insert into security_scenarios(id,version,title,category,application_types,owasp,cwe,safety,preconditions,identities,test_data,steps,expected,assertions,evidence,cleanup,refs,remediation)
 select 'TOKEN-001',1,'APIs refuse an expired login token','API_SECURITY',array['API'],
   'A07 Identification and Authentication Failures','CWE-613: Insufficient Session Expiration','ACTIVE_READ_ONLY',

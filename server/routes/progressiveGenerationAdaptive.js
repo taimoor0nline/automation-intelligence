@@ -50,7 +50,7 @@ function cleanCustomLabels(input) {
 function allowQaManager(req, res, next) {
   if (!req.user) return next();
   const role = String(req.user.role || '').toUpperCase();
-  if (!['QA', 'MANAGER'].includes(role)) return res.status(403).json({ reply: 'QA or MANAGER role is required for test generation.' });
+  if (!['QA', 'MANAGER', 'ADMIN'].includes(role)) return res.status(403).json({ reply: 'QA or MANAGER role is required for test generation.' });
   next();
 }
 function targetUrl(value) {

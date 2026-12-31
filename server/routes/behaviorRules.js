@@ -9,7 +9,7 @@ const { buildCanonicalElementRegistry } = require('../services/canonicalElementR
 const { RULE_TYPES,RULE_SOURCES,SCOPE_TYPES,TRIGGERS,upsertRules,linkRulesToCase,discoveryRulesFromRegistry,mergeDiscoveredRules } = require('../services/behaviorRuleRegistry');
 
 const AUTH_REQUIRED=String(process.env.AUTH_REQUIRED||'false').toLowerCase()==='true';
-function qaManagerOnly(req,res,next){if(!AUTH_REQUIRED)return next();const role=String(req.user?.role||'').toUpperCase();if(!req.user)return res.status(401).json({reply:'Authentication is required.'});if(!['QA','MANAGER'].includes(role))return res.status(403).json({reply:'QA or MANAGER role is required.'});next();}
+function qaManagerOnly(req,res,next){if(!AUTH_REQUIRED)return next();const role=String(req.user?.role||'').toUpperCase();if(!req.user)return res.status(401).json({reply:'Authentication is required.'});if(!['QA','MANAGER','ADMIN'].includes(role))return res.status(403).json({reply:'QA or MANAGER role is required.'});next();}
 function safeRules(session){return Array.isArray(session.behaviorRules)?session.behaviorRules:[];}
 function ensureRegistry(session){if(session.canonicalElementRegistry?.elements?.length)return session.canonicalElementRegistry;session.canonicalElementRegistry=buildCanonicalElementRegistry(session.pageDiscoveries||[]);return session.canonicalElementRegistry;}
 async function loadSharedKnowledge(session){const shared=await knowledgeStore.load(session);if(shared.rules?.length){session.behaviorRules=shared.rules;session.behaviorRuleConflicts=shared.conflicts||[];}return shared;}

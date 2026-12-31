@@ -129,7 +129,7 @@ async function checkout(repository, sha, runId, opts = {}) {
   return { files: Number((r.stdout.match(/files=(\d+)/) || [])[1] || 0), bytes: buf.length };
 }
 
-// ---- Changed-files scan (sir 2.5: changed-file scans, commit comparison) ----
+// ---- Changed-files scan (requirement 2.5: changed-file scans, commit comparison) ----
 // The files changed between a base (branch or commit) and the scanned commit, from the provider's compare API.
 // Deleted files are left out (nothing to scan). Returns {files, base, truncated}.
 async function changedFiles(repository, base, sha, opts = {}) {
@@ -178,7 +178,7 @@ async function keepOnly(runId, files) {
   return Number((r.stdout.match(/files=(\d+)/) || [])[1] || 0);
 }
 
-// ---- Git history for the secrets check (sir 2.4: "Git history, when enabled") ----
+// ---- Git history for the secrets check (requirement 2.4: "Git history, when enabled") ----
 // Fetches the last N commits (read-only, bare, no working files) into $HOME/tnscans/<runId>/history.
 // The token goes to git only as an environment variable (auth header), never in a command, file or log.
 const HISTORY_MAX = Math.max(10, Math.min(Number(process.env.CI_GIT_HISTORY_MAX_COMMITS || 500), 5000));

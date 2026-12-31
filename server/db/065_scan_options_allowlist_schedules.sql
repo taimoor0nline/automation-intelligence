@@ -1,4 +1,4 @@
--- Code Intelligence batch 2 (sir's requirements 2.4 and 2.5).
+-- Code Intelligence batch 2 (requirements 2.4 and 2.5).
 -- Rollback: server/db/rollback/065_scan_options_allowlist_schedules.down.sql
 
 -- Scan options:

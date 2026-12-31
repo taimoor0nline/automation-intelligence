@@ -117,12 +117,12 @@
       const before=defects?.parentNode===actions?defects:actions.firstElementChild;
       insertBeforeIfChild(actions,button,before);
     }
-    button.style.display=['QA','MANAGER'].includes(role())?'':'none';
+    button.style.display=['QA','MANAGER','ADMIN'].includes(role())?'':'none';
   }
 
   async function decorate(){
     ensureRestEntry();
-    if(decorating||!['QA','MANAGER'].includes(role())||!projectId())return;
+    if(decorating||!['QA','MANAGER','ADMIN'].includes(role())||!projectId())return;
     const list=document.getElementById('platformDefectList');
     if(!list||!list.querySelector('.defect-card'))return;
     decorating=true;

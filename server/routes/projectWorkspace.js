@@ -24,7 +24,7 @@ async function access(req,projectId) {
  if(!id(projectId))throw fail(400,'Invalid project ID.');
  const project=await db.query('select * from projects where id=$1',[projectId]);
  if(!project.rowCount)throw fail(404,'Project not found.');
- if(String(req.user.role).toUpperCase()==='MANAGER')return {project:project.rows[0],role:'PROJECT_MANAGER'};
+ if(String(req.user.role).toUpperCase()==='ADMIN')return {project:project.rows[0],role:'PROJECT_MANAGER'};
  const membership=await db.query('select project_role from project_members where project_id=$1 and user_id=$2',[projectId,req.user.sub]);
  if(!membership.rowCount)throw fail(403,'Not a member of this project.');
  return {project:project.rows[0],role:membership.rows[0].project_role||'VIEWER'};
@@ -176,7 +176,7 @@ router.get('/api/projects/:projectId/environments',requireAuth,async(req,res)=>{
   res.json({ok:true,environments:list,canManage:ctx.role==='PROJECT_MANAGER',securityChecks:require('../services/securityPolicy').SKIPPABLE,a11yRules:require('../services/accessibility').rules(),securityStop:stop?.at?{at:stop.at,by:stop.by_name}:null,a11yPause:a11yPause?.at?{at:a11yPause.at,by:a11yPause.by_name}:null});
  }catch(e){respond(res,e);}
 });
-// Active security tests (sir sections 3 / 4): scenario library, runs and their results. Run: QA / project manager.
+// Active security tests (requirement sections 3 / 4): scenario library, runs and their results. Run: QA / project manager.
 router.get('/api/projects/:projectId/security/scenarios',requireAuth,async(req,res)=>{
  try{await access(req,req.params.projectId);res.json({ok:true,scenarios:await require('../services/securityTests').listScenarios(req.params.projectId,req.user.sub)});}catch(e){respond(res,e);}
 });
@@ -184,7 +184,7 @@ router.get('/api/projects/:projectId/security/scenarios',requireAuth,async(req,r
 router.post('/api/projects/:projectId/security/scenarios',requireAuth,async(req,res)=>{
  try{const ctx=await access(req,req.params.projectId);reviewer(ctx.role);
   const st=require('../services/securityTests');
-  // Custom business rule (sir 3.9 + 4): own steps, saved for this project or all projects.
+  // Custom business rule (requirement 3.9 + 4): own steps, saved for this project or all projects.
   if(req.body?.baseCheck==='RULE'){const row=await st.saveRule({projectId:req.params.projectId,userId:req.user.sub,title:req.body?.title,scope:req.body?.scope,role:req.body?.role,steps:req.body?.steps,notes:req.body?.notes});return res.status(201).json({ok:true,scenario:row});}
   const row=await st.saveCustom({projectId:req.params.projectId,userId:req.user.sub,title:req.body?.title,baseCheck:req.body?.baseCheck,targets:req.body?.targets,notes:req.body?.notes});
   res.status(201).json({ok:true,scenario:row});}catch(e){respond(res,e);}
@@ -206,7 +206,7 @@ router.delete('/api/projects/:projectId/security/scenarios/:scenarioId',requireA
 router.get('/api/projects/:projectId/security/findings',requireAuth,async(req,res)=>{
  try{await access(req,req.params.projectId);res.json({ok:true,findings:await require('../services/securityTests').findings(req.params.projectId)});}catch(e){respond(res,e);}
 });
-// M9 (sir 5 + 7): project security report, its AI summary, and AI suggestions of security tests for a story (AI only suggests).
+// M9 (requirement 5 + 7): project security report, its AI summary, and AI suggestions of security tests for a story (AI only suggests).
 router.get('/api/projects/:projectId/security/report',requireAuth,async(req,res)=>{
  try{await access(req,req.params.projectId);res.json({ok:true,report:await require('../services/securityReport').report(req.params.projectId)});}catch(e){respond(res,e);}
 });
@@ -240,7 +240,7 @@ router.put('/api/projects/:projectId/environments/:environmentId/accessibility',
   if(!id(req.params.environmentId))throw fail(400,'Invalid environment ID.');
   res.json({ok:true,settings:await require('../services/accessibility').saveSettings({projectId:req.params.projectId,environmentId:req.params.environmentId,userId:req.user.sub,mode:req.body?.mode,level:req.body?.level,skip:req.body?.skip})});}catch(e){respond(res,e);}
 });
-// Security execution controls (sir section 6). Read: anyone in the project; change / emergency stop: project manager.
+// Security execution controls (requirement section 6). Read: anyone in the project; change / emergency stop: project manager.
 router.get('/api/projects/:projectId/environments/:environmentId/security-controls',requireAuth,async(req,res)=>{
  try{
   await access(req,req.params.projectId);
@@ -275,7 +275,7 @@ router.put('/api/projects/:projectId/environments/:environmentId/security-contro
   res.json({ok:true,controls:await P.controlsOf(req.params.projectId,req.params.environmentId)});
  }catch(e){respond(res,e);}
 });
-// Emergency stop (sir section 6): blocks all security testing of the project at once, until a project manager lifts it.
+// Emergency stop (requirement section 6): blocks all security testing of the project at once, until a project manager lifts it.
 router.post('/api/projects/:projectId/security-stop',requireAuth,async(req,res)=>{
  try{
   const ctx=await access(req,req.params.projectId);manager(ctx.role);
@@ -287,6 +287,15 @@ router.post('/api/projects/:projectId/security-stop',requireAuth,async(req,res)=
 });
 router.post('/api/projects/:projectId/accessibility/report/ai',requireAuth,async(req,res)=>{
  try{await access(req,req.params.projectId);res.json({ok:true,...await require('../services/accessibility').aiSummary(req.params.projectId)});}catch(e){respond(res,e);}
+});
+// WCAG 2.2 checklist: all 55 criteria of levels A and AA, how each is checked and its result; a person's result per
+// criterion (project QA or manager).
+router.get('/api/projects/:projectId/accessibility/checklist',requireAuth,async(req,res)=>{
+ try{await access(req,req.params.projectId);res.json({ok:true,...await require('../services/accessibilityChecklist').list(req.params.projectId)});}catch(e){respond(res,e);}
+});
+router.put('/api/projects/:projectId/accessibility/checklist/:criterion',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);reviewer(ctx.role);
+  res.json({ok:true,saved:await require('../services/accessibilityChecklist').save({projectId:req.params.projectId,criterion:req.params.criterion,result:req.body?.result,note:req.body?.note,userId:req.user.sub})});}catch(e){respond(res,e);}
 });
 // Accessibility report → Code scans: summary of the accessibility problems in the website's code (Code scans tab).
 router.get('/api/projects/:projectId/accessibility/code-scans',requireAuth,async(req,res)=>{
@@ -331,7 +340,7 @@ router.post('/api/projects/:projectId/accessibility-pause',requireAuth,async(req
   res.json({ok:true,paused:pause});
  }catch(e){respond(res,e);}
 });
-// Environment → "Security checks to skip" (sir 3.5 application-specific exceptions; project manager only).
+// Environment → "Security checks to skip" (requirement 3.5 application-specific exceptions; project manager only).
 router.put('/api/projects/:projectId/environments/:environmentId/security-skip',requireAuth,async(req,res)=>{
  try{
   const ctx=await access(req,req.params.projectId);manager(ctx.role);
@@ -417,9 +426,9 @@ const STORY_TYPES=['FUNCTIONAL','SECURITY','API','CODE_SAST','CODE_SECRETS','COD
 function storyTypes(v){const list=(Array.isArray(v)?v:String(v||'').split(',')).map(x=>String(x).trim().toUpperCase()).filter(x=>STORY_TYPES.includes(x));
  if(list.includes('FUNCTIONAL')&&list.some(x=>x.startsWith('CODE_')))throw fail(400,'A story is either Functional or Code Intelligence, not both.');
  if(list.includes('SECURITY')&&list.length>1)throw fail(400,'A Security story has only the Security type.');
- if(list.includes('API')&&list.length>1)throw fail(400,'An API testing story has only the API testing type.');
+ if(list.includes('API')&&list.length>1)throw fail(400,'An API story has only the API type.');
  return list.length?[...new Set(list)]:['FUNCTIONAL'];}
-// Security story (sir 3.1 / 7): the library scenarios to run and the pages / APIs to check. Other stories have none.
+// Security story (requirement 3.1 / 7): the library scenarios to run and the pages / APIs to check. Other stories have none.
 async function securityStoryFields(projectId,types,scenarios,targets,role=null){
  if(!types.includes('SECURITY'))return {scenarios:[],targets:[],role:null};
  const known=new Set((await require('../services/securityTests').listScenarios(projectId)).map(x=>x.id));
@@ -1079,7 +1088,7 @@ router.post('/api/projects/:projectId/sessions/:sessionId/manual-test-cases',req
   source:/^(human|ai)/.test(String(raw.source||''))?s(raw.source,40):prev?.source||'human',createdBy:prev?.createdBy||req.user.sub};
  // An edited case must be validated again before it can run (same rule as the testing page's own editor).
  if(prev&&JSON.stringify([prev.steps,prev.expectedResults,prev.preconditions])!==JSON.stringify([tc.steps,tc.expectedResults,tc.preconditions]))delete tc.automationReadiness;
- // A security scenario from the library (sir 3.1 / 7): only a real library scenario, with clean addresses; it is
+ // A security scenario from the library (requirement 3.1 / 7): only a real library scenario, with clean addresses; it is
  // Automation Ready through the TestNexus security engine (runs only on an environment set to Active).
  if(raw.securityScenario&&typeof raw.securityScenario==='object'){
   const sc=(await require('../services/securityTests').listScenarios(req.params.projectId)).find(x=>x.id===s(raw.securityScenario.id,40));
@@ -1189,7 +1198,7 @@ router.put('/api/projects/:projectId/members/:userId/team',requireAuth,async(req
  });
  res.json({ok:true,teamId,teamName});
 }catch(e){respond(res,e);}});
-router.post('/api/teams',requireAuth,requireRole('MANAGER'),async(req,res)=>{try{
+router.post('/api/teams',requireAuth,requireRole('ADMIN'),async(req,res)=>{try{
  const name=s(req.body?.name,120);if(!name)throw fail(400,'Team name is required.');
  const r=await db.query('insert into teams(name,description,created_by) values($1,$2,$3) on conflict ((lower(name))) do update set description=excluded.description returning *',[name,s(req.body?.description,1000),req.user.sub]);
  res.status(201).json({ok:true,team:r.rows[0]});
@@ -1198,8 +1207,8 @@ router.post('/api/teams/:teamId/members',requireAuth,async(req,res)=>{try{
  if(!id(req.params.teamId)||!id(req.body?.userId))throw fail(400,'Valid team and user IDs required.');
  const targetProject=req.body?.projectId;
  if(targetProject){const ctx=await access(req,targetProject);manager(ctx.role);const attached=await db.query('select 1 from project_teams where project_id=$1 and team_id=$2',[targetProject,req.params.teamId]);if(!attached.rowCount)throw fail(403,'Team must be attached to the selected project.');const member=await db.query('select 1 from project_members where project_id=$1 and user_id=$2',[targetProject,req.body.userId]);if(!member.rowCount)throw fail(400,'User must belong to the project.');}
- else if(req.user.role!=='MANAGER')throw fail(403,'Global manager access required without a project.');
- if(targetProject&&req.user.role!=='MANAGER'){const shared=await db.query('select count(*)::int as total from project_teams where team_id=$1',[req.params.teamId]);if(shared.rows[0].total>1)throw fail(409,'Team is shared across projects; global manager must change membership.');}
+ else if(req.user.role!=='ADMIN')throw fail(403,'Global manager access required without a project.');
+ if(targetProject&&req.user.role!=='ADMIN'){const shared=await db.query('select count(*)::int as total from project_teams where team_id=$1',[req.params.teamId]);if(shared.rows[0].total>1)throw fail(409,'Team is shared across projects; global manager must change membership.');}
  const r=await db.query('insert into team_members(team_id,user_id) select $1,u.id from users u where u.id=$2 and u.is_active=true on conflict do nothing returning user_id',[req.params.teamId,req.body.userId]);
  if(r.rowCount&&targetProject)await teamAudit(targetProject,req.user.sub,'TEAM_MEMBER_ADDED',req.params.teamId,req.body.userId);
  res.status(r.rowCount?201:200).json({ok:true});
@@ -1218,12 +1227,12 @@ router.get('/api/projects/:projectId/team-members',requireAuth,async(req,res)=>{
  const r=await db.query(`select pt.team_id,u.id as user_id,u.display_name,u.email from project_teams pt join team_members tm on tm.team_id=pt.team_id join users u on u.id=tm.user_id join project_members pm on pm.project_id=pt.project_id and pm.user_id=u.id where pt.project_id=$1 order by u.display_name`,[req.params.projectId]);
  res.json({ok:true,members:r.rows});
 }catch(e){respond(res,e);}});
-router.delete('/api/teams/:teamId/members/:userId',requireAuth,requireRole('MANAGER'),async(req,res)=>{try{
+router.delete('/api/teams/:teamId/members/:userId',requireAuth,requireRole('ADMIN'),async(req,res)=>{try{
  if(!id(req.params.teamId)||!id(req.params.userId))throw fail(400,'Valid team and user IDs required.');
  await db.query('delete from team_members where team_id=$1 and user_id=$2',[req.params.teamId,req.params.userId]);
  res.json({ok:true});
 }catch(e){respond(res,e);}});
-router.get('/api/teams/:teamId/members',requireAuth,requireRole('MANAGER'),async(req,res)=>{try{
+router.get('/api/teams/:teamId/members',requireAuth,requireRole('ADMIN'),async(req,res)=>{try{
  if(!id(req.params.teamId))throw fail(400,'Valid team ID required.');
  const r=await db.query('select u.id,u.display_name,u.email from team_members tm join users u on u.id=tm.user_id where tm.team_id=$1 order by u.display_name',[req.params.teamId]);
  res.json({ok:true,members:r.rows});
@@ -1605,7 +1614,11 @@ router.get('/api/projects/:projectId/jira/issues',requireAuth,async(req,res)=>{
  try{const ctx=await access(req,req.params.projectId);reviewer(ctx.role);const filter=['ALL','OPEN','SPRINT'].includes(String(req.query.filter||'').toUpperCase())?String(req.query.filter).toUpperCase():'ALL';res.json({ok:true,...await jira.issues(req.params.projectId,{filter,q:req.query.q,space:req.query.space})});}catch(e){respond(res,e);}
 });
 router.post('/api/projects/:projectId/jira/import',requireAuth,async(req,res)=>{
- try{const ctx=await access(req,req.params.projectId);reviewer(ctx.role);const eid=req.body?.environmentId&&id(req.body.environmentId)?req.body.environmentId:null;res.json({ok:true,...await jira.importStories(req.params.projectId,req.user.sub,req.body?.keys,eid)});}catch(e){respond(res,e);}
+ try{const ctx=await access(req,req.params.projectId);reviewer(ctx.role);const eid=req.body?.environmentId&&id(req.body.environmentId)?req.body.environmentId:null;res.json({ok:true,...await jira.importStories(req.params.projectId,req.user.sub,req.body?.keys,eid,req.body?.types&&typeof req.body.types==='object'?req.body.types:{})});}catch(e){respond(res,e);}
+});
+// Import popup → "Test as" suggested by AI for the chosen stories that have no api / security / functional label.
+router.post('/api/projects/:projectId/jira/suggest-types',requireAuth,async(req,res)=>{
+ try{const ctx=await access(req,req.params.projectId);reviewer(ctx.role);res.json({ok:true,...await jira.suggestTypes(req.params.projectId,req.body?.keys)});}catch(e){respond(res,e);}
 });
 // Row Edit: work types of one connected space (project manager).
 router.put('/api/projects/:projectId/jira/spaces/:key',requireAuth,async(req,res)=>{

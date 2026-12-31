@@ -1,6 +1,6 @@
--- Injection, XSS, CSRF library scenarios (sir 3.4 / 3.7, milestone M6). All read-only: harmless test values in normal
+-- Injection, XSS, CSRF library scenarios (requirement 3.4 / 3.7, milestone M6). All read-only: harmless test values in normal
 -- GET requests (or only reading forms), and a finding only with real proof — never a plain 200, a generic error or
--- reflected text alone (sir 3.4: "use stronger confirmation evidence before marking a finding as verified").
+-- reflected text alone (requirement 3.4: "use stronger confirmation evidence before marking a finding as verified").
 insert into security_scenarios(id,version,title,category,application_types,owasp,cwe,safety,preconditions,identities,test_data,steps,expected,assertions,evidence,cleanup,refs,remediation)
 select 'XSS-001',1,'Text in the address cannot run as a script (reflected XSS)','XSS',array['WEB'],
   'A03 Injection','CWE-79: Improper Neutralization of Input During Web Page Generation','ACTIVE_READ_ONLY',

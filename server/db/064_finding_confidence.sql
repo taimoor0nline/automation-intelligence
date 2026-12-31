@@ -1,4 +1,4 @@
--- Confidence of a code finding (sir's requirement 2.7): how sure the scanner is.
+-- Confidence of a code finding (requirement 2.7): how sure the scanner is.
 --   HIGH   = exact match (a known vulnerable library version, a definite misconfiguration, a high-confidence rule)
 --   MEDIUM = a pattern that is usually a real problem
 --   LOW    = a pattern that often needs a person to check

@@ -338,7 +338,7 @@ router.post('/api/test-cases/repair-workbench', async (req, res) => {
       error.code = 'REVIEW_VERSION_CONFLICT'; throw error;
     }
     if (req.user?.sub && session.createdBy && String(session.createdBy) !== String(req.user.sub)
-        && String(req.user.role || '').toUpperCase() !== 'MANAGER') {
+        && String(req.user.role || '').toUpperCase() !== 'ADMIN') {
       const error = new Error('The current user does not own this test session.');
       error.code = 'SESSION_ACCESS_DENIED'; throw error;
     }

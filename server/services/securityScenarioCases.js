@@ -1,9 +1,9 @@
 'use strict';
-// Security scenarios as normal test cases (sir 3.1 "extend the existing functional testing process" and 7 "security
+// Security scenarios as normal test cases (requirement 3.1 "extend the existing functional testing process" and 7 "security
 // scenario selection, generated test cases, test execution, security evidence"). A test case with
 //   securityScenario: { id, version, targets: ['/account', …] }
 // is a real, executable security test: it is Automation Ready through the TestNexus security engine (not the Cypress
-// compiler), and "Run Approved Tests" runs it with that engine and its safety controls (sir section 6).
+// compiler), and "Run Approved Tests" runs it with that engine and its safety controls (requirement section 6).
 // Installed as the outermost readiness layer, after the other startup layers (testCaseScopeFilter.js).
 const feasibility = require('./testCaseFeasibility');
 

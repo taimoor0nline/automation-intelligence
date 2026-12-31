@@ -18,7 +18,7 @@ async function membership(projectId, userId) {
 }
 async function assertProjectAccess(req, projectId) {
   const role = String(req.user?.role || '').toUpperCase();
-  if (role === 'MANAGER') return { project_role: 'PROJECT_MANAGER', platformManager: true };
+  if (role === 'ADMIN') return { project_role: 'PROJECT_MANAGER', platformManager: true };
   const member = await membership(projectId, req.user?.sub);
   if (!member) { const e = new Error('You do not have access to this project.'); e.statusCode = 403; throw e; }
   return member;

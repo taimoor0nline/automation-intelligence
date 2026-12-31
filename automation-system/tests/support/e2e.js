@@ -294,7 +294,7 @@ Cypress.Commands.add("pressNativeKey", (key) => {
 Cypress.Commands.overwrite("visit", (originalFn, url, options) =>
   withDemoDelay(originalFn(url, options)).then((win) => waitUntilSettled(win).then(() => win)));
 
-// ---- Sensitive data in requests (sir: "make sure the user is not sending a password or API keys in headers") ----
+// ---- Sensitive data in requests (requirement: "make sure the user is not sending a password or API keys in headers") ----
 // Every request the website sends during a test is looked at (passive: it is never changed or stopped).
 // Only the header / parameter NAME, the method and the address WITHOUT its query values are recorded — never a value.
 let sensitiveFindings = [];
@@ -342,22 +342,22 @@ function checkRequestForSensitiveData(req) {
   if (carriesLogin && u.protocol === "http:" && !LOCAL_HOST.test(u.hostname)) noteSensitive({ kind: "NO_HTTPS", severity: "HIGH", name: "http", method, address });
 }
 
-// ---- Security response headers (sir: "headers security", OWASP A05) ----
+// ---- Security response headers (requirement: "headers security", OWASP A05) ----
 // Responses of the website under test (same address as the run's base URL; other sites are skipped) are checked for
 // missing security headers, revealing server versions, unsafe cookies (only the cookie NAME is recorded, never its
 // value) and an open CORS policy. Page headers are checked on HTML pages; each problem is noted once per site.
 const siteOrigin = () => { try { return new URL(Cypress.config("baseUrl")).origin; } catch { return null; } };
-// Checks the project skips for this application (environment setting "Security checks to skip", sir 3.5 exceptions).
+// Checks the project skips for this application (environment setting "Security checks to skip", requirement 3.5 exceptions).
 const skippedChecks = () => new Set(String(Cypress.env("SECURITY_SKIP_CHECKS") || "").split(",").map((x) => x.trim()).filter(Boolean));
 function noteSiteProblem(item, origin) {
   if (skippedChecks().has(item.kind)) return;
   const key = [item.kind, item.name, origin].join("|");
   if (sensitiveFindings.length < 80 && !sensitiveFindings.some((x) => x.key === key)) sensitiveFindings.push({ ...item, key });
 }
-// A "sensitive" response (sir 3.5 Cache-Control where sensitive content is involved): it belongs to a logged-in
+// A "sensitive" response (requirement 3.5 Cache-Control where sensitive content is involved): it belongs to a logged-in
 // request (cookie / Authorization header) or it sets a cookie. Such pages and API answers must not be cached.
 const isSensitiveResponse = (req, get) => Boolean((req.headers || {}).cookie || (req.headers || {}).authorization || get("set-cookie"));
-// Effective CSP (sir 3.5 "effective configuration"): which directive controls scripts, and is it weak?
+// Effective CSP (requirement 3.5 "effective configuration"): which directive controls scripts, and is it weak?
 function weakCsp(csp) {
   const dir = {};
   for (const part of csp.split(";")) { const [k, ...v] = part.trim().split(/\s+/); if (k) dir[k.toLowerCase()] = v.join(" ").toLowerCase(); }
@@ -409,10 +409,10 @@ function checkResponseSecurity(req, res) {
     if (https && !/;\s*secure/i.test(c)) note("COOKIE_NO_SECURE", "MEDIUM", name);
     if (!/;\s*samesite=/i.test(c)) note("COOKIE_NO_SAMESITE", "LOW", name);
     else if (/;\s*samesite=none/i.test(c) && !/;\s*secure/i.test(c)) note("COOKIE_SAMESITE_NONE", "MEDIUM", name);
-    // Cookie scope (sir 3.6): Domain= opens the cookie to every sub-domain of that domain.
+    // Cookie scope (requirement 3.6): Domain= opens the cookie to every sub-domain of that domain.
     const domain = (c.match(/;\s*domain=([^;]+)/i) || [])[1];
     if (domain && domain.trim().replace(/^\./, "").toLowerCase() !== u.hostname.toLowerCase()) note("COOKIE_WIDE_SCOPE", "LOW", name);
-    // Sensitive data in cookies (sir 3.6): the value is checked here and never recorded (only the cookie name).
+    // Sensitive data in cookies (requirement 3.6): the value is checked here and never recorded (only the cookie name).
     if (/pass(word|wd)?|pwd|secret|ssn|cvv|card/i.test(name) || /[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(plain) || /^\d{13,19}$/.test(plain)) note("COOKIE_SENSITIVE_DATA", "MEDIUM", name);
   }
   const acao = get("access-control-allow-origin"), creds = get("access-control-allow-credentials").toLowerCase() === "true";
@@ -475,6 +475,265 @@ function runAxe(win, cfg) {
 }
 // Accessibility scan (Accessibility tab → New scan): the scan spec checks every page it opens with the same check.
 Cypress.testNexusA11yCheck = (win) => { const cfg = a11yConfig(); return cfg ? runAxe(win, cfg) : Cypress.Promise.resolve(null); };
+// ---- TestNexus page checks (WCAG criteria axe-core cannot check) · Accessibility scans only ----
+// Keyboard test (2.1.1, 2.1.2, 2.4.3, 2.4.7, 2.4.11, 3.2.1): presses the real Tab key through the page like a keyboard
+// or screen reader user, and records where the focus goes. Then: the page at phone width (1.4.10), form field borders
+// (1.4.11), things that need dragging (2.5.7), and the menu order and link names compared with the pages checked before
+// in the same scan (3.2.3, 3.2.4). It never clicks, types or presses Enter, so nothing is sent or changed. Only element
+// selectors are recorded.
+const KB = {
+  "keyboard-reach": { level: "A", wcag: ["2.1.1"], impact: "serious", help: "Every button, link and field must be reachable and usable with the Tab key", url: "https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html" },
+  "keyboard-form-submit": { level: "A", wcag: ["2.1.1"], impact: "moderate", help: "Forms must be possible to send with the keyboard (a Submit button, so Enter works)", url: "https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html" },
+  "keyboard-trap": { level: "A", wcag: ["2.1.2"], impact: "critical", help: "Keyboard focus must not get stuck (Tab must always move on)", url: "https://www.w3.org/WAI/WCAG22/Understanding/no-keyboard-trap.html" },
+  "keyboard-focus-order": { level: "A", wcag: ["2.4.3"], impact: "moderate", help: "The Tab order must be sensible (no tabindex above 0, no jumps back up the page)", url: "https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html" },
+  "keyboard-focus-visible": { level: "AA", wcag: ["2.4.7"], impact: "serious", help: "The item that has keyboard focus must be visible (outline or highlight)", url: "https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html" },
+  "keyboard-focus-hidden": { level: "AA", wcag: ["2.4.11"], impact: "serious", help: "The item that has keyboard focus must not be hidden behind a sticky header, footer or banner", url: "https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html" },
+  "keyboard-focus-change": { level: "A", wcag: ["3.2.1"], impact: "serious", help: "Moving to an item with the Tab key must not open another page by itself", url: "https://www.w3.org/WAI/WCAG22/Understanding/on-focus.html" },
+  "page-reflow": { level: "AA", wcag: ["1.4.10"], impact: "serious", help: "The page must work at phone width (320 pixels) without scrolling sideways", url: "https://www.w3.org/WAI/WCAG22/Understanding/reflow.html" },
+  "control-contrast": { level: "AA", wcag: ["1.4.11"], impact: "serious", help: "Form fields must have a visible border or background (contrast 3:1 with the page)", url: "https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html" },
+  "dragging-alternative": { level: "AA", wcag: ["2.5.7"], impact: "moderate", help: "Anything done by dragging must also be possible with a simple click or tap", url: "https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html" },
+  "consistent-navigation": { level: "AA", wcag: ["3.2.3"], impact: "moderate", help: "The menu must keep the same order on every page", url: "https://www.w3.org/WAI/WCAG22/Understanding/consistent-navigation.html" },
+  "consistent-names": { level: "AA", wcag: ["3.2.4"], impact: "moderate", help: "The same link must have the same name on every page", url: "https://www.w3.org/WAI/WCAG22/Understanding/consistent-identification.html" },
+};
+// The menu and link names of the pages checked before in this scan (3.2.3, 3.2.4); one scan = one spec.
+const KB_SITE = { nav: null, names: new Map() };
+// Colours: "rgb(…)" / "rgba(…)" → {r,g,b,a}; null when the browser gives another format (then the check is skipped).
+function kbRgb(v) { const m = String(v || "").match(/^rgba?\(([^)]+)\)$/); if (!m) return null; const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); return p.length < 3 || p.some((x) => !Number.isFinite(x)) ? null : { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
+function kbMix(c, under) { return { r: c.r * c.a + under.r * (1 - c.a), g: c.g * c.a + under.g * (1 - c.a), b: c.b * c.a + under.b * (1 - c.a), a: 1 }; }
+function kbRatio(x, y) { const l = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); }; const a = l(x), b = l(y); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); }
+// The colour behind an element: its parents' background colours (white when none); null behind a picture (cannot tell).
+function kbBackOf(win, el) {
+  const layers = [];
+  for (let n = el; n; n = n.parentElement) {
+    const cs = win.getComputedStyle(n);
+    if (cs.backgroundImage && cs.backgroundImage !== "none") return null;
+    const c = kbRgb(cs.backgroundColor);
+    if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; }
+  }
+  return layers.reverse().reduce((out, c) => kbMix(c, out), { r: 255, g: 255, b: 255, a: 1 });
+}
+// How a form field is told apart from the page: "ok", "low" (border or fill below 3:1) or "none" (no border, same colour).
+function kbFieldEdge(win, el) {
+  const cs = win.getComputedStyle(el), back = el.parentElement ? kbBackOf(win, el.parentElement) : null;
+  if (!back || (cs.backgroundImage && cs.backgroundImage !== "none") || (cs.boxShadow && cs.boxShadow !== "none") || (cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0)) return "ok"; // cannot tell, or shown another way
+  const own = kbRgb(cs.backgroundColor); if (!own && cs.backgroundColor) return "ok";
+  const fill = own && own.a > 0 ? kbMix(own, back) : back, fillRatio = kbRatio(fill, back);
+  if (fillRatio >= 3) return "ok";
+  let any = false, best = 0;
+  for (const side of ["Top", "Right", "Bottom", "Left"]) {
+    if (cs["border" + side + "Style"] === "none" || cs["border" + side + "Style"] === "hidden" || parseFloat(cs["border" + side + "Width"]) < 1) continue;
+    const c = kbRgb(cs["border" + side + "Color"]); if (!c) return "ok";
+    if (c.a <= 0) continue;
+    any = true; best = Math.max(best, kbRatio(kbMix(c, back), back));
+  }
+  if (any) return best >= 3 ? "ok" : "low";
+  return fillRatio > 1.1 ? "low" : "none";
+}
+// Covered completely by a sticky or fixed part of the page (header, footer, cookie banner…) while it has focus (2.4.11).
+function kbHidden(win, el) {
+  try {
+    const r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return false;
+    const pts = [[r.left + r.width / 2, r.top + r.height / 2], [r.left + 2, r.top + 2], [r.right - 2, r.top + 2], [r.left + 2, r.bottom - 2], [r.right - 2, r.bottom - 2]];
+    return pts.every(([x, y]) => {
+      if (x < 0 || y < 0 || x >= win.innerWidth || y >= win.innerHeight) return false;
+      const hit = win.document.elementFromPoint(x, y);
+      if (!hit || hit === el || el.contains(hit) || hit.contains(el)) return false;
+      for (let n = hit; n && n !== win.document.body; n = n.parentElement) { const p = win.getComputedStyle(n).position; if (p === "fixed" || p === "sticky") return true; }
+      return false;
+    });
+  } catch { return false; }
+}
+// At phone width (320 px): the outermost parts that stick out on the right when the page scrolls sideways (1.4.10).
+// Only data tables, code, maps and videos may scroll in two directions: then a person checks it.
+function kbReflow(win) {
+  const doc = win.document, root = doc.documentElement, width = root.clientWidth;
+  // A few pixels too wide hide nothing: only a real sideways scroll (more than 8 px) counts.
+  if (Math.max(root.scrollWidth, doc.body ? doc.body.scrollWidth : 0) - width <= 8) return { list: [], review: false };
+  const wide = [...doc.body.querySelectorAll("*")].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > width + 2 && kbShown(win, el) && win.getComputedStyle(el).position !== "fixed"; });
+  const set = new Set(wide), top = wide.filter((el) => !set.has(el.parentElement));
+  const two = (el) => /^(TABLE|PRE|CANVAS|IFRAME|VIDEO)$/.test(el.tagName) || Boolean(el.querySelector("table,pre,canvas"));
+  return { list: (top.length ? top : [doc.body]).slice(0, 5).map((el) => kbKey(win, el)), review: !top.length || top.every(two) }; // nothing found sticking out: a person checks
+}
+const KB_MAX_TABS = 80;
+function kbKey(win, el) {
+  try {
+    if (el.id && win.document.querySelectorAll("#" + win.CSS.escape(el.id)).length === 1) return "#" + el.id;
+    const parts = [];
+    for (let n = el; n && n.nodeType === 1 && parts.length < 4 && n !== win.document.body; n = n.parentElement) {
+      if (n.id && win.document.querySelectorAll("#" + win.CSS.escape(n.id)).length === 1) { parts.unshift("#" + n.id); break; }
+      const same = n.parentElement ? [...n.parentElement.children].filter((c) => c.tagName === n.tagName) : [n];
+      parts.unshift(n.tagName.toLowerCase() + (same.length > 1 ? ":nth-of-type(" + (same.indexOf(n) + 1) + ")" : ""));
+    }
+    return parts.join(" > ") || String(el.tagName || "element").toLowerCase();
+  } catch { return String(el.tagName || "element").toLowerCase(); }
+}
+function kbShown(win, el) {
+  if (!el.getClientRects().length) return false;
+  const cs = win.getComputedStyle(el);
+  return cs.visibility !== "hidden" && cs.display !== "none" && !el.closest("[inert]");
+}
+// How the element looks: compared before and after it gets focus (the element, its ::before/::after and its parent).
+function kbLook(win, el) {
+  const sig = (cs) => cs ? [cs.outlineStyle, cs.outlineWidth, cs.outlineColor, cs.boxShadow, cs.borderTopColor, cs.borderBottomColor, cs.borderBottomWidth, cs.backgroundColor, cs.color, cs.textDecorationLine, cs.opacity].join("|") : "";
+  try { return [sig(win.getComputedStyle(el)), sig(win.getComputedStyle(el, "::before")), sig(win.getComputedStyle(el, "::after")), el.parentElement ? sig(win.getComputedStyle(el.parentElement)) : ""].join("#"); } catch { return ""; }
+}
+function kbSnapshot(win) {
+  const doc = win.document;
+  const all = [...doc.querySelectorAll('a[href],area[href],button,input,select,textarea,iframe,summary,[tabindex],[contenteditable]:not([contenteditable="false"]),audio[controls],video[controls]')];
+  const radios = new Set();
+  const tabbable = all.filter((el) => {
+    if (el.tabIndex < 0 || el.disabled || (el.tagName === "INPUT" && el.type === "hidden") || !kbShown(win, el)) return false;
+    // A radio group is one Tab stop (the arrow keys move inside it).
+    if (el.tagName === "INPUT" && el.type === "radio" && el.name) { const g = (el.form ? el.form.id || "f" : "doc") + "|" + el.name; if (radios.has(g)) return false; radios.add(g); }
+    return true;
+  });
+  const positive = tabbable.filter((el) => el.tabIndex > 0);
+  const ordered = [...positive.slice().sort((a, b) => a.tabIndex - b.tabIndex), ...tabbable.filter((el) => el.tabIndex === 0)];
+  const looks = new Map(ordered.map((el) => [el, kbLook(win, el)]));
+  // Clickable with a mouse but not reachable with Tab (a div with onclick, role="button" without tabindex…).
+  const NATIVE = /^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY|IFRAME|AREA)$/;
+  const focusableInside = (el) => el.querySelector('a[href],button,input:not([type=hidden]),select,textarea,[tabindex]:not([tabindex="-1"])');
+  const clickable = [...doc.querySelectorAll('[onclick],[role="button"],[role="link"],[role="checkbox"],[role="switch"]')].filter((el) =>
+    el !== doc.body && el !== doc.documentElement && !NATIVE.test(el.tagName) && el.tabIndex < 0 && el.getAttribute("aria-disabled") !== "true" && kbShown(win, el) && !focusableInside(el) && !el.closest("a[href],button"));
+  // Forms with more than one field and no Submit button cannot be sent with Enter.
+  const forms = [...doc.forms].filter((f) => {
+    if (!kbShown(win, f)) return false;
+    const fields = [...f.querySelectorAll("input,select,textarea")].filter((x) => !/^(hidden|submit|button|reset|image|checkbox|radio)$/i.test(x.type || "") && kbShown(win, x));
+    const submit = f.querySelector('button:not([type]),button[type="submit"],input[type="submit"],input[type="image"]') || (f.id && doc.querySelector('[type="submit"][form="' + f.id + '"]'));
+    return fields.length > 1 && !submit;
+  });
+  // Form fields (text fields, lists, and check boxes drawn by the website) and how they stand out from the page.
+  const TEXTLIKE = /^(text|email|password|search|tel|url|number|date|datetime-local|month|week|time)$/i;
+  const edges = [...doc.querySelectorAll("input,select,textarea")].filter((el) => !el.disabled && kbShown(win, el) && (el.tagName !== "INPUT" || TEXTLIKE.test(el.type || "text")
+    || (/^(checkbox|radio)$/i.test(el.type) && win.getComputedStyle(el).appearance === "none"))).slice(0, 60).map((el) => ({ key: kbKey(win, el), edge: kbFieldEdge(win, el) }));
+  // Things that are moved by dragging (drag and drop, sortable lists).
+  const drag = [...doc.querySelectorAll('[draggable="true"],[data-rbd-draggable-id],[data-rfd-draggable-id],.ui-draggable,.ui-sortable-handle,.cdk-drag,.sortable-handle,[data-swapy-item]')]
+    .filter((el) => kbShown(win, el)).map((el) => kbKey(win, el));
+  // The main menu (first visible nav) in order, and the names of the links in the menu, header and footer.
+  const pathOf = (a) => { const h = a.getAttribute("href") || ""; if (/^(#|javascript:|mailto:|tel:)/i.test(h)) return null; try { const u = new URL(h, win.location.href); return u.origin === win.location.origin ? u.pathname + u.search : u.href; } catch { return null; } };
+  const nameOf = (el) => (el.getAttribute("aria-label") || el.textContent || el.getAttribute("title") || "").replace(/\d+/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  const navEl = [...doc.querySelectorAll('nav,[role="navigation"]')].find((n) => kbShown(win, n));
+  const nav = navEl ? { key: kbKey(win, navEl), links: [...new Set([...navEl.querySelectorAll("a[href]")].filter((a) => kbShown(win, a)).map(pathOf).filter(Boolean))] } : null;
+  const named = [...doc.querySelectorAll('nav a[href],[role="navigation"] a[href],header a[href],footer a[href],[role="banner"] a[href],[role="contentinfo"] a[href]')]
+    .filter((a) => kbShown(win, a)).map((a) => ({ path: pathOf(a), name: nameOf(a), key: kbKey(win, a) })).filter((x) => x.path && x.name);
+  return { win, items: ordered.map((el) => ({ el, key: kbKey(win, el) })), looks, positive: positive.map((el) => kbKey(win, el)), clickable: clickable.map((el) => kbKey(win, el)), forms: forms.map((f) => kbKey(win, f)),
+    fieldsNone: edges.filter((x) => x.edge === "none").map((x) => x.key), fieldsLow: edges.filter((x) => x.edge === "low").map((x) => x.key), drag, nav, named };
+}
+function kbRecord(win, info, walk, state) {
+  // Tab opened another page by itself (3.2.1): the item after the last one reached did it.
+  if (String(win.location.href).split("#")[0] !== state.href) {
+    const i = walk.length ? info.items.findIndex((it) => it.key === walk[walk.length - 1].key) + 1 : 0;
+    state.done = true; state.reason = "NAV"; state.nav = [(info.items[i] || info.items[0] || { key: "body" }).key]; return;
+  }
+  const doc = win.document;
+  let a = doc.activeElement;
+  while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; // inside a web component
+  if (!a || a === doc.body || a === doc.documentElement) {
+    if (walk.length) { state.done = true; state.reason = "END"; } // Tab left the page after the last item
+    else if (++state.misses >= 2) { state.done = true; state.reason = "NOFOCUS"; }
+    return;
+  }
+  const key = kbKey(win, a), r = a.getBoundingClientRect();
+  const before = info.looks.get(a), shown = before === undefined ? true : kbLook(win, a) !== before || win.getComputedStyle(a).outlineStyle === "auto";
+  const prev = walk[walk.length - 1];
+  if (prev && prev.key === key) {
+    if (info.items.length === 1) { state.done = true; state.reason = "CYCLE"; return; } // the only item: Tab comes back to it
+    // Tab moves inside some fields (a date field's day, month and year) or inside a frame: not stuck.
+    if (a.tagName === "IFRAME") return;
+    const limit = a.tagName === "INPUT" && /^(date|time|datetime-local|month|week)$/i.test(a.type || "") ? 10 : 2;
+    if (++state.same >= limit) { state.done = true; state.reason = "TRAP"; state.trap = [key]; } // Tab pressed again and again, focus did not move
+    return;
+  }
+  state.same = 0;
+  const at = walk.findIndex((w) => w.key === key);
+  if (at === 0) { state.done = true; state.reason = "CYCLE"; return; } // back at the first item: went round once
+  if (at > 0) { state.done = true; state.reason = "LOOP"; state.trap = walk.slice(at).map((w) => w.key); return; } // goes round a part of the page only
+  walk.push({ key, top: r.top + win.scrollY, shown, hidden: kbHidden(win, a) });
+}
+function kbResults(info, walk, state, cfg) {
+  const skip = new Set(Array.isArray(cfg.skip) ? cfg.skip : []), aa = cfg.level !== "A", results = [];
+  let passes = 0;
+  const add = (rule, list, status = "FAIL") => {
+    if (skip.has(rule) || (KB[rule].level === "AA" && !aa)) return;
+    const uniq = [...new Set(list)];
+    if (!uniq.length) { passes++; return; }
+    results.push({ rule, status, impact: status === "REVIEW" ? "moderate" : KB[rule].impact, help: KB[rule].help, helpUrl: KB[rule].url, wcag: KB[rule].wcag, level: KB[rule].level, count: uniq.length, targets: uniq.slice(0, 5) });
+  };
+  const walked = info.items.length && state.reason !== "NOFOCUS"; // Tab moved the focus (the walk is valid)
+  const complete = walked && (state.reason === "END" || state.reason === "CYCLE");
+  const seen = new Set(walk.map((w) => w.key));
+  add("keyboard-reach", [...(complete ? info.items.filter((it) => !seen.has(it.key)).map((it) => it.key) : []), ...info.clickable]);
+  add("keyboard-form-submit", info.forms);
+  if (walked) {
+    if (state.reason === "TRAP") add("keyboard-trap", state.trap);
+    else if (state.reason === "LOOP") add("keyboard-trap", state.trap, "REVIEW"); // may be an open popup: check that Escape closes it
+    else if (state.reason !== "NAV") add("keyboard-trap", []);
+    const jumps = walk.filter((w, i) => i > 0 && w.top < walk[i - 1].top - 400).map((w) => w.key);
+    add("keyboard-focus-order", info.positive);
+    if (jumps.length && !skip.has("keyboard-focus-order")) add("keyboard-focus-order", jumps, "REVIEW");
+    add("keyboard-focus-visible", walk.filter((w) => !w.shown).map((w) => w.key));
+    add("keyboard-focus-hidden", walk.filter((w) => w.hidden).map((w) => w.key));
+    add("keyboard-focus-change", state.reason === "NAV" ? state.nav : []);
+  } else if (info.positive.length) add("keyboard-focus-order", info.positive);
+  if (state.reflow) add("page-reflow", state.reflow.list, state.reflow.review ? "REVIEW" : "FAIL");
+  if (info.fieldsNone.length) add("control-contrast", info.fieldsNone);
+  else if (info.fieldsLow.length) add("control-contrast", info.fieldsLow, "REVIEW"); // a light border: a person decides
+  else if (info.edgesChecked) add("control-contrast", []);
+  add("dragging-alternative", info.drag, "REVIEW"); // dragging is allowed when there is also a click way: a person checks
+  // Menu order and link names: compared with the first pages of this scan that had them (no result on that first page).
+  if (info.nav && info.nav.links.length > 1) {
+    if (!KB_SITE.nav) KB_SITE.nav = info.nav.links;
+    else {
+      const common = info.nav.links.filter((l) => KB_SITE.nav.includes(l)), before = KB_SITE.nav.filter((l) => common.includes(l));
+      if (common.length > 1) add("consistent-navigation", common.join("|") !== before.join("|") ? [info.nav.key] : []);
+    }
+  }
+  if (info.named.length) {
+    const here = new Map();
+    for (const x of info.named) { const g = here.get(x.path) || { names: new Set(), key: x.key }; g.names.add(x.name); here.set(x.path, g); }
+    const compared = [], diff = [];
+    for (const [path, g] of here) {
+      const was = KB_SITE.names.get(path);
+      if (!was) { KB_SITE.names.set(path, g.names); continue; }
+      compared.push(path);
+      if (![...g.names].some((n) => was.has(n))) diff.push(g.key);
+    }
+    if (compared.length) add("consistent-names", diff);
+  }
+  return { results, passes };
+}
+// Scan spec: Cypress.testNexusKeyboardCheck() after the axe check of a page → yields { results, passes } (null when off).
+Cypress.testNexusKeyboardCheck = () => {
+  const cfg = a11yConfig();
+  if (!cfg) return cy.wrap(null, { log: false });
+  let info = null;
+  const walk = [], state = { done: false, reason: "", misses: 0, same: 0, trap: [], href: "", reflow: null };
+  return cy.window({ log: false }).then((win) => {
+    info = kbSnapshot(win);
+    info.edgesChecked = win.document.querySelector("input,select,textarea") !== null;
+    state.href = String(win.location.href).split("#")[0];
+    try { if (win.document.activeElement && win.document.activeElement.blur) win.document.activeElement.blur(); win.focus(); } catch {}
+  }).then(() => {
+    const parts = info.items.filter((it) => it.el.tagName === "INPUT" && /^(date|time|datetime-local|month|week)$/i.test(it.el.type || "")).length * 10; // extra presses for date fields
+    const max = Math.min(info.items.length + 5 + parts, KB_MAX_TABS);
+    const step = (i) => {
+      if (state.done) return;
+      if (i >= max) { state.reason = state.reason || "LIMIT"; return; }
+      cy.press(Cypress.Keyboard.Keys.TAB, { log: false });
+      cy.window({ log: false }).then((win) => { try { kbRecord(win, info, walk, state); } catch { state.done = true; state.reason = "ERROR"; } });
+      cy.then(() => step(i + 1));
+    };
+    if (info.items.length) step(0);
+  }).then(() => {
+    // Phone width (320 px), then back to the normal size. Not when Tab opened another page, or at level A.
+    if (state.reason === "NAV" || cfg.level === "A" || (Array.isArray(cfg.skip) && cfg.skip.includes("page-reflow"))) return;
+    const w = Cypress.config("viewportWidth"), h = Cypress.config("viewportHeight");
+    cy.viewport(320, 640, { log: false });
+    cy.wait(400, { log: false });
+    cy.window({ log: false }).then((win) => { try { state.reflow = kbReflow(win); } catch { state.reflow = null; } });
+    cy.viewport(w, h, { log: false });
+  }).then(() => { try { return kbResults(info, walk, state, cfg); } catch { return null; } });
+};
 before(function () {
   if (a11yConfig()) cy.task("testNexusAxeSource", null, { log: false }).then((src) => { axeSource = src || null; });
 });

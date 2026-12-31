@@ -32,7 +32,7 @@ function workDir(runId) {
 // a command line or a log. In WSL they are forwarded with WSLENV.
 function runScript(dir, name, body, timeoutMs, secretEnv = null) {
   const file = path.join(dir, name + '.sh');
-  // Resource limits (sir 2.1): scanners run at a lower CPU priority so a scan never slows the TestNexus server.
+  // Resource limits (requirement 2.1): scanners run at a lower CPU priority so a scan never slows the TestNexus server.
   // CI_SCANNER_MEMORY_MB (optional, off by default) caps the memory a scanner may reserve; leave it off unless needed —
   // some scanners reserve much more than they use and would fail with a low cap.
   const memMb = Math.floor(Number(process.env.CI_SCANNER_MEMORY_MB || 0));

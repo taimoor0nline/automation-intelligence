@@ -276,7 +276,7 @@ app.get("/api/token/admin/stats", tokenAuth({ checkExpiry: true }), (req, res) =
 app.get("/api/token/admin/users", tokenAuth({ checkExpiry: true }), (req, res) => res.json(Object.entries(USERS).map(([name, u]) => ({ name, role: u.role }))));
 
 /**
- * More API examples (M5, sir 3.8), known vulnerable AND secure:
+ * More API examples (M5, requirement 3.8), known vulnerable AND secure:
  *   POST /api/orders-create        no input checks: {} is "saved", broken input crashes (500) -> VULNERABLE (request validation)
  *   POST /api/feedback             checks every field (400 with errors)                       -> SECURE
  *   GET  /api/customers?limit=     returns as many records as asked; -1 crashes              -> VULNERABLE (paging abuse)
@@ -328,7 +328,7 @@ app.get("/openapi.json", (req, res) => res.json({
 app.use((err, req, res, next) => { if (err && err.type === "entity.parse.failed") return res.status(400).json({ error: "Broken JSON." }); res.status(err && (err.status || err.statusCode) || 500).json({ error: String(err && err.message || err) }); });
 
 /**
- * M6 completion examples (sir 3.4 / 3.6 / 3.7 / 3.10), known vulnerable AND secure — all SIMULATED in memory:
+ * M6 completion examples (requirement 3.4 / 3.6 / 3.7 / 3.10), known vulnerable AND secure — all SIMULATED in memory:
  * no real command, template engine, database, network call or file read happens.
  *   /ping?host=            "runs" ping with the text: $((a*b)) after ; | && is computed  -> VULNERABLE (command injection)
  *   /ping-safe?host=       host name checked                                          -> SECURE
@@ -459,7 +459,7 @@ app.patch("/api/addresses-safe/:id", apiLogin, changeAddress(true));
 app.put("/api/addresses-safe/:id", apiLogin, changeAddress(true));
 
 /**
- * Login security examples for TestNexus (sir 3.2), each with a known VULNERABLE and a known SECURE version:
+ * Login security examples for TestNexus (requirement 3.2), each with a known VULNERABLE and a known SECURE version:
  *   POST /api/login                 no lockout: any number of wrong passwords      -> VULNERABLE (AUTH-003)
  *   POST /api/login-locking         locks the user for 5 minutes after 5 failures  -> SECURE
  *   POST /api/forgot-password       says "no account with that name"               -> VULNERABLE (AUTH-004, account discovery)

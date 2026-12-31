@@ -1,5 +1,5 @@
 'use strict';
-// Security header / cookie policy per environment (sir 3.5 "configurable security policies and application-specific
+// Security header / cookie policy per environment (requirement 3.5 "configurable security policies and application-specific
 // exceptions"). A project manager can skip single checks for one application, e.g. a page that is meant to be framed
 // by a partner site (clickjacking check) or a public site without logins (cookie checks). Skipped checks are not
 // reported for runs in that environment. Requests that send secrets (passwords / keys in headers) are never skippable.
@@ -44,7 +44,7 @@ async function skipFor(session) {
   } catch { return []; } // e.g. migration 069 / 070 not applied yet
 }
 
-// ---------------- Security execution controls (sir section 6) ----------------
+// ---------------- Security execution controls (requirement section 6) ----------------
 const MODES = ['OFF', 'PASSIVE', 'ACTIVE'];
 const DEFAULT_LIMITS = Object.freeze({ maxRequests: 500, requestsPerSecond: 5, maxConcurrency: 2, timeoutMinutes: 30 });
 const LIMIT_RANGE = { maxRequests: [1, 20000], requestsPerSecond: [1, 50], maxConcurrency: [1, 10], timeoutMinutes: [1, 240] };

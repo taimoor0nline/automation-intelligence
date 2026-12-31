@@ -14,7 +14,7 @@ function allowQaManager(req, res, next) {
   // the global API middleware has already required a valid user before this router.
   if (!req.user) return next();
   const role = String(req.user.role || '').toUpperCase();
-  if (!['QA','MANAGER'].includes(role)) return res.status(403).json({ reply: 'QA or MANAGER role is required for test actor management.' });
+  if (!['QA','MANAGER','ADMIN'].includes(role)) return res.status(403).json({ reply: 'QA or MANAGER role is required for test actor management.' });
   next();
 }
 
@@ -123,7 +123,7 @@ router.post('/api/sessions/:sessionId/context', requireAuth, requireRole('QA','M
     const project = await db.query('select id from projects where id=$1', [projectId]);
     if (!project.rowCount) return res.status(404).json({ reply: 'Project not found.' });
 
-    if(String(req.user.role).toUpperCase()!=='MANAGER'){
+    if(String(req.user.role).toUpperCase()!=='ADMIN'){
       const membership=await db.query("select project_role from project_members where project_id=$1 and user_id=$2",[projectId,req.user.sub]);
       if(!membership.rowCount||!['QA','PROJECT_MANAGER'].includes(membership.rows[0].project_role))return res.status(403).json({reply:'Project QA or manager access required.'});
     }
@@ -138,7 +138,7 @@ router.post('/api/sessions/:sessionId/context', requireAuth, requireRole('QA','M
     if(existingSession.rowCount){
       const row=existingSession.rows[0];
       if(row.project_id&&String(row.project_id)!==projectId)return res.status(409).json({reply:'This session is already associated with another project.'});
-      if(row.created_by&&String(row.created_by)!==String(req.user.sub)&&String(req.user.role).toUpperCase()!=='MANAGER')return res.status(403).json({reply:'Only the session owner or platform manager may attach its project context.'});
+      if(row.created_by&&String(row.created_by)!==String(req.user.sub)&&String(req.user.role).toUpperCase()!=='ADMIN')return res.status(403).json({reply:'Only the session owner or an Admin may attach its project context.'});
     }
     const session = getSession(req.params.sessionId);
     const environmentCounts=await db.query('select count(*)::int total,count(*) filter (where is_active=true)::int active from project_environments where project_id=$1',[projectId]);
@@ -313,7 +313,7 @@ router.use(require('./progressiveGeneration'));
 
 // Historical reporting is mounted here because this router is already part of
 // the authenticated platform route stack. The reporting module performs its own
-// role-aware SQL scoping for MANAGER, QA and DEV viewers.
+// role-aware SQL scoping for ADMIN, MANAGER, QA and DEV viewers.
 router.use(require('./reporting'));
 
 module.exports = router;

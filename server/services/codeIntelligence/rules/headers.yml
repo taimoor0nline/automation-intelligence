@@ -1,4 +1,4 @@
-# TestNexus rules: passwords, tokens and API keys sent in request headers or web addresses (sir: "make sure you have
+# TestNexus rules: passwords, tokens and API keys sent in request headers or web addresses (requirement: "make sure you have
 # header scans, like the user is not sending a password or API keys in headers"). Part of the SAST check.
 # Basic rules (regex): they cover the common ways to write it in JS / TS / Vue, Python, Java / Kotlin, PHP, C#, Go and
 # Ruby, not every way. The values found are never shown (code lines are masked).

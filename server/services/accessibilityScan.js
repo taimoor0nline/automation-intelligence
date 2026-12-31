@@ -65,7 +65,12 @@ function specOf({ pages, whole, login }) {
       if (!queue.length || count >= cfg.max) return;
       const path = queue.shift(); count++;
       cy.visit(path, { failOnStatusCode: false });
-      cy.window({ log: false }).then((win) => Cypress.testNexusA11yCheck(win)).then((res) => { if (res) cy.task('testNexusAccessibility', { testTitle: title, ...res }, { log: false }); });
+      // The automatic rules (axe-core), then the keyboard test (Tab key) on the same page; saved together.
+      cy.window({ log: false }).then((win) => Cypress.testNexusA11yCheck(win)).then((res) => {
+        if (!res) return;
+        const save = (kb) => { if (kb) { res.results.push(...kb.results); res.passes += kb.passes; res.keyboard = true; } cy.task('testNexusAccessibility', { testTitle: title, ...res }, { log: false }); };
+        if (typeof Cypress.testNexusKeyboardCheck === 'function') Cypress.testNexusKeyboardCheck().then(save); else save(null);
+      });
       if (cfg.whole) cy.document({ log: false }).then((doc) => {
         const here = doc.location;
         doc.querySelectorAll('a[href]').forEach((a) => {

@@ -1,4 +1,4 @@
--- Scan on every push (sir: "as soon as a branch is committed start the scan; use git or GitHub webhooks").
+-- Scan on every push (requirement: "as soon as a branch is committed start the scan; use git or GitHub webhooks").
 -- Rollback: server/db/rollback/066_scan_on_push.down.sql
 --
 -- A schedule with frequency ON_PUSH scans its branch whenever a new commit arrives on it:

@@ -163,6 +163,15 @@ textarea.form-control{min-height:94px;resize:vertical}.form-select{appearance:au
 .tn-table-query{width:210px;max-width:260px;flex:1 1 160px}
 .tn-column-filter{max-width:170px;min-width:125px}
 .tn-page-size{max-width:115px}
+.jk{display:inline-block}
+.jk-btn{height:26px;min-width:84px;padding:0 22px 0 8px;font-size:12px;line-height:24px;text-align:left;color:#152237;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2364748b' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 7px center/9px 6px;border:1px solid #94a3b8;border-radius:6px;cursor:pointer}
+.jk-btn:focus-visible{outline:2px solid #3158ea;outline-offset:1px}
+.jk-list{position:fixed;z-index:3000;margin:0;padding:3px;list-style:none;background:#fff;border:1px solid #94a3b8;border-radius:6px;box-shadow:0 6px 16px rgba(15,23,42,.14)}
+.jk-list li{padding:3px 8px;font-size:12px;line-height:18px;border-radius:4px;color:#152237;cursor:pointer;white-space:nowrap}
+.jk-list li:hover{background:#eef2ff}
+.jk-list li:focus{background:#e0e7ff;outline:2px solid #3158ea;outline-offset:-2px}
+.jk-list li[aria-selected="true"]{font-weight:600}
+.jira-kind-hint{font-size:11px}
 .tn-table-create{flex-shrink:0;white-space:nowrap;margin-left:auto}
 .tn-table-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-top:1px solid #e7edf5;color:#657892;font-size:12px;flex-wrap:wrap}
 .tn-table-pager{display:flex;align-items:center;gap:9px}
@@ -402,9 +411,11 @@ body,.tn-container{background:#eef2f7}
 /* Project roles as neutral role chips (not error red) */
 .tn-role-chip{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:.3px;white-space:nowrap}
 .tn-role-chip.role-PROJECT_MANAGER{background:#e0e7ff;color:#3730a3}
+.tn-role-chip.role-ADMIN{background:#fce7f3;color:#9d174d}
 .tn-role-chip.role-QA{background:#dcfce7;color:#166534}
 .tn-role-chip.role-DEVELOPER{background:#fef3c7;color:#92400e}
 .tn-role-chip.role-VIEWER{background:#f1f5f9;color:#475569}
+.tn-role-chip.tn-role-mini{font-size:10px;padding:1px 6px;margin-left:4px;vertical-align:1px}
 
 /* Shared top bar — same height, logo, fonts and menu on every page (also in management.css and top-bar.js). */
 .tn-top .container-fluid{min-height:64px;padding:0 24px!important;gap:0!important}
@@ -1399,7 +1410,7 @@ h1.tn-title{margin:0 0 12px;line-height:1.2}
 .tn-owasp-name{grid-column:1/-1;font-size:12px;color:#334155;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tn-owasp-tile:not(.has) .tn-owasp-name{color:#94a3b8}
 
-/* Emergency stop banner on the Environments tab (security execution controls, sir section 6). */
+/* Emergency stop banner on the Environments tab (security execution controls, requirement section 6). */
 .tn-env-stop{margin:0 16px 12px;padding:10px 14px;border:1px solid #fecaca;border-left:4px solid #dc2626;border-radius:8px;background:#fef2f2;color:#7f1d1d;font-size:13px}
 /* On / Paused switch for security testing (Environments header). */
 .tn-sec-toggle{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#334155;cursor:pointer;margin:0;user-select:none}
@@ -1427,7 +1438,7 @@ h1.tn-title{margin:0 0 12px;line-height:1.2}
 .tn-sec-pick-list .tn-sec-group-title{margin-top:12px;padding:0 6px}
 .tn-sec-pick-list label[hidden],.tn-sec-pick-list .tn-sec-group-title[hidden]{display:none}
 #storySecurityChecks[hidden]{display:none!important}
-/* Security test picker as a table (sir: rows and columns, a group column, filter by group) */
+/* Security test picker as a table (requirement: rows and columns, a group column, filter by group) */
 .tn-sec-pick .tn-table-filters.tn-sec-pick-filters{padding:0;margin:0 0 10px;background:none;border:0}
 .tn-sec-pick .tn-sec-pick-filters{justify-content:flex-start}
 .tn-sec-pick .tn-sec-pick-filters .tn-searchbar{width:min(760px,100%)}
@@ -1705,7 +1716,7 @@ a.tn-rpt-fid{text-decoration:none}
 .tn-rpt-ai-sub{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#64748b;margin:4px 0}
 .tn-rpt-finding.passive{border-left:1px solid #e2e8f0}
 
-/* Report header (sir): the report info in a table with the download icon */
+/* Report header: the report info in a table with the download icon */
 .tn-rpt-head2 .tn-card-head h2{font-size:22px;font-weight:700;margin:0 0 2px}
 .tn-rpt-infotable{margin:0}
 .tn-rpt-infotable th{white-space:nowrap}
@@ -1805,3 +1816,42 @@ fieldset.tn-a11y-field{border:0;padding:0;margin:0}fieldset.tn-a11y-field legend
 .tn-api-story-op{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px;border-bottom:1px solid #f1f5f9;cursor:pointer}.tn-api-story-op:last-child{border-bottom:0}.tn-api-story-op .tn-muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tn-api-import-row{display:flex;gap:8px}.tn-api-import-row input{flex:1;min-width:0}
 #apiOpModal .tn-json{min-height:48px;height:58px}.tn-api-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:640px){.tn-api-two{grid-template-columns:1fr}}
+
+/* Source code → GitHub Actions card and its popup */
+.tn-ci-note{margin:10px 0 0;padding:9px 12px;border:1px solid #fde68a;background:#fffbeb;color:#713f12;border-radius:8px;font-size:12.5px;line-height:1.5}
+.tn-ci-once{padding:9px 12px;border:1px solid #fde68a;background:#fffbeb;color:#713f12;border-radius:8px;font-size:12.5px;font-weight:600}
+.tn-ci-steps{margin:12px 0 0;padding-left:20px;font-size:12.5px;line-height:1.7;color:#334155}
+.tn-ci-steps code,.tn-ci-file textarea{font-family:ui-monospace,Consolas,monospace;font-size:11.5px}
+.tn-ci-file{align-items:flex-start}
+.tn-ci-file textarea{min-height:170px;white-space:pre;overflow:auto;resize:vertical}
+
+/* No sideways scrolling in tables: long addresses / codes wrap inside their cell instead of making the table wider. */
+.tn-url{overflow-wrap:anywhere;word-break:break-word}
+.tn-table td code,.tn-table td .tn-url{overflow-wrap:anywhere}
+.tn-ci-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
+.tn-webhook-dialog.tn-ci-wide{width:min(900px,calc(100vw - 32px))}
+.tn-ci-keys td,.tn-ci-keys th{padding:10px 10px!important}
+.tn-webhook-dialog:has(.tn-ci-stepsbox){width:min(780px,calc(100vw - 32px))}
+.tn-ci-stepsbox{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.tn-ci-step{display:flex;gap:12px;padding:10px 16px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.tn-ci-num{flex:0 0 24px;height:24px;display:inline-grid;place-items:center;border-radius:50%;background:#0f1f5c;color:#fff;font-size:12px;font-weight:700}
+.tn-ci-stepbody{flex:1;min-width:0}.tn-ci-steptitle{font-weight:600;font-size:15px;line-height:24px;color:#0f172a;margin-bottom:4px}
+.tn-ci-path{font-size:12.5px;color:#475569;line-height:1.55;overflow-wrap:anywhere}.tn-ci-path code{font-size:11.5px}
+.tn-ci-filecard{display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:9px;background:#f8fafc}
+.tn-ci-fileicon{flex:0 0 auto;color:#36547a}.tn-ci-filemeta{flex:1;min-width:0}.tn-ci-filemeta strong{font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.tn-ci-filetext{margin:8px 0 0;max-height:260px;overflow-y:auto;overflow-x:hidden;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;line-height:1.5;padding:10px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;color:#0f172a}
+.tn-ci-pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.tn-ci-tip{margin-top:8px;font-size:12px;color:#64748b;line-height:1.5}
+/* File shown (eye): only step 2 stays, the file text fits the screen, so the popup itself does not scroll. */
+.tn-ci-viewing .tn-ci-step:not([data-step="2"]),.tn-ci-viewing .tn-ci-forknote{display:none}
+.tn-ci-viewing .tn-ci-filetext{max-height:calc(100vh - 400px);min-height:140px}
+.tn-ci-runs{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}.tn-ci-runs .form-select{width:auto;min-width:0}
+/* Scan on push popup: only the inner part scrolls, and only when the screen is really too short (no 1px rounding scrollbar). */
+#ciKeyDialog{overflow:hidden}#ciKeyDialog .tn-reject-body{max-height:calc(100vh - 40px);overflow-y:auto}
+
+/* MCP access (project tab + Administration card) */
+.tn-subhead{font-size:14px;font-weight:600;color:#0f172a;margin:16px 0 8px;padding:0 19px}
+#mcpAdminCard .tn-ci-note{margin:14px 19px 0}
+.tn-subnote{padding:12px 19px 8px}
+#mcpAdminCard .tn-status-switch{margin:16px 19px 0}
+#mcpUsersTable.tn-no-actions th:last-child,#mcpUsersTable.tn-no-actions td:last-child{display:none}

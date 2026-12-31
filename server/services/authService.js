@@ -2,13 +2,15 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const db = require('../db');
 
-const ROLES = new Set(['DEV','QA','MANAGER']);
+// Sign-in roles. ADMIN runs the whole portal (users, projects, Administration, MCP). MANAGER is a project manager:
+// full rights only inside the projects they are a member of. QA and DEV work inside their projects.
+const ROLES = new Set(['DEV','QA','MANAGER','ADMIN']);
 const JWT_SECRET = process.env.JWT_SECRET || 'change-me-in-production';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '8h';
 
 function normalizeRole(role) {
   const value = String(role || '').toUpperCase();
-  if (!ROLES.has(value)) throw new Error('Role must be DEV, QA, or MANAGER.');
+  if (!ROLES.has(value)) throw new Error('Role must be DEV, QA, MANAGER or ADMIN.');
   return value;
 }
 
@@ -55,16 +57,17 @@ function optionalAuth(req, _res, next) {
   next();
 }
 
-// Deactivated accounts (Users page) stop working on their next request, not only at their next sign-in.
+// Deactivated accounts and role changes (Users page) work on the next request, not only at the next sign-in:
+// the sign-in token keeps the role it was made with, so the current role is read from the users table.
 const activeCache = new Map();
 function forgetUserStatus(userId) { activeCache.delete(String(userId)); }
-async function stillActive(userId) {
+async function currentStatus(userId) {
   const key = String(userId || ''), hit = activeCache.get(key);
-  if (hit && Date.now() - hit.at < 60000) return hit.active;
-  const r = await db.query('select is_active from users where id=$1', [key]);
-  const active = !r.rowCount || r.rows[0].is_active !== false;
-  activeCache.set(key, { active, at: Date.now() });
-  return active;
+  if (hit && Date.now() - hit.at < 60000) return hit;
+  const r = await db.query('select is_active,role::text as role from users where id=$1', [key]);
+  const status = { active: !r.rowCount || r.rows[0].is_active !== false, role: r.rows[0]?.role || null, at: Date.now() };
+  activeCache.set(key, status);
+  return status;
 }
 function requireAuth(req, res, next) {
   const auth = String(req.headers.authorization || '');
@@ -75,16 +78,22 @@ function requireAuth(req, res, next) {
     return res.status(401).json({ reply: 'Invalid or expired authentication token.' });
   }
   if (!db.isConfigured()) return next();
-  stillActive(req.user.sub)
-    .then((active) => (active ? next() : res.status(401).json({ reply: 'This account has been deactivated.' })))
+  currentStatus(req.user.sub)
+    .then((status) => {
+      if (!status.active) return res.status(401).json({ reply: 'This account has been deactivated.' });
+      if (status.role) req.user.role = status.role;
+      next();
+    })
     .catch(() => next()); // a status lookup problem never blocks a valid sign-in
 }
 
+// An Admin passes every role check (the Admin has full control of the portal).
 function requireRole(...roles) {
   const allowed = new Set(roles.map((r) => String(r).toUpperCase()));
   return (req, res, next) => {
     if (!req.user) return res.status(401).json({ reply: 'Authentication required.' });
-    if (!allowed.has(String(req.user.role || '').toUpperCase())) return res.status(403).json({ reply: 'Insufficient role permission.' });
+    const role = String(req.user.role || '').toUpperCase();
+    if (role !== 'ADMIN' && !allowed.has(role)) return res.status(403).json({ reply: 'Insufficient role permission.' });
     next();
   };
 }

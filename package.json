@@ -56,6 +56,7 @@
     "db:seed:repair-memory": "node server/db/seedRepairMemory.js"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "bcryptjs": "^2.4.3",
     "cheerio": "^1.0.0",
     "cors": "^2.8.5",

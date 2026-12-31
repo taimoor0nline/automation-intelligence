@@ -1,4 +1,4 @@
-# TestNexus code rules for C++ files (.cpp .cc .cxx .hpp .hh .hxx) (sir 2.2: C and C++).
+# TestNexus code rules for C++ files (.cpp .cc .cxx .hpp .hh .hxx) (requirement 2.2: C and C++).
 # The installed C rules only read .c / .h files, so C++ files were not checked. These cover the
 # classic dangerous functions and patterns in C / C++ code.
 rules:

@@ -1,4 +1,4 @@
-# TestNexus duplicate code finder (sir 2.6 "Duplicate code"). Runs on the scanner host with python3.
+# TestNexus duplicate code finder (requirement 2.6 "Duplicate code"). Runs on the scanner host with python3.
 #   python3 duplicates.py <source folder> [minimum lines]
 # Finds blocks of at least <minimum lines> identical lines (spaces ignored; blank lines, lines with only brackets and
 # import lines skipped) that appear in two or more places. Prints JSON:

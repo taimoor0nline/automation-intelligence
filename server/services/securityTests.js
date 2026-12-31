@@ -1,8 +1,8 @@
 'use strict';
-// Active security tests (sir section 3) — scenarios from the library (section 4), run only through the security
+// Active security tests (requirement section 3) — scenarios from the library (section 4), run only through the security
 // execution controls (section 6: Active mode with recorded permission, approved addresses, limits, emergency stop).
-// First scenario: AUTH-001 "Protected pages are refused without login" (sir 3.2), read-only.
-// Results are evidence-based (sir 3.4: an HTTP 200 alone is not proof): a page counts as vulnerable only when it is
+// First scenario: AUTH-001 "Protected pages are refused without login" (requirement 3.2), read-only.
+// Results are evidence-based (requirement 3.4: an HTTP 200 alone is not proof): a page counts as vulnerable only when it is
 // listed as needing a login AND its real content comes back (not a refusal, a redirect or a login form).
 const db = require('../db');
 const policy = require('./securityPolicy');
@@ -21,7 +21,7 @@ async function listScenarios(projectId, userId = null) {
       s.evidence,s.cleanup,s.refs,s.remediation,s.base_check,s.default_targets,s.notes,(s.project_id is not null or s.created_by is not null) custom,s.rule_role,case when s.project_id is null then 'ALL' else 'PROJECT' end scope,(s.created_by is not null and s.created_by::text=$2) mine,s.created_at,u.display_name created_by_name
     from security_scenarios s left join users u on u.id=s.created_by where s.enabled and (s.project_id is null or s.project_id=$1) order by s.id,s.version desc`, [projectId, userId ? String(userId) : null])).rows;
 }
-// ---- Custom scenarios (sir section 4): always based on a built-in check, so they run for real ----
+// ---- Custom scenarios (requirement section 4): always based on a built-in check, so they run for real ----
 const BUILT_IN = ['AUTH-001', 'AUTH-002', 'TLS-001'];
 const cleanTargets = (v) => [...new Set((Array.isArray(v) ? v : String(v || '').split(/[\n,]+/)).map((x) => String(x).trim()).filter(Boolean))].slice(0, 50).map((x) => x.slice(0, 300));
 async function saveCustom({ projectId, userId, id = null, title, baseCheck, targets, notes }) {
@@ -54,7 +54,7 @@ async function removeCustom({ projectId, userId, id }) {
   await db.query("insert into project_audit_events(project_id,actor_id,event_type,metadata) values($1,$2,'SECURITY_SCENARIO_REMOVED',$3::jsonb)", [projectId, userId, JSON.stringify({ scenario: id })]);
 }
 
-// ---- Custom business rules (sir 3.9 + 4): the team writes the client's own rule as steps with an expected result. ----
+// ---- Custom business rules (requirement 3.9 + 4): the team writes the client's own rule as steps with an expected result. ----
 // Line: [as <Role>:] [create: | cleanup: | must be refused: | must work: | must not change: | must show <field>=<value>:] METHOD /path {json}
 const RULE_LINE = /^((?:as\s+[^:]+?\s*:\s*)?(?:(?:create|cleanup|must be refused|must work|must not change|must show\s+[^:=]+?\s*=\s*[^:]*?)\s*:\s*)?)(GET|POST|PUT|PATCH|DELETE)\s+(\S+)\s*(.*)$/i;
 // A generic rule writes a NAME instead of the address: "must be refused: [approve request]". Each story that uses the
@@ -199,7 +199,7 @@ async function checkOldApiVersion(url) {
   if (res.status === 401 || res.status === 403) return { verdict: 'VULNERABLE', message: 'The old version is still deployed (it answers HTTP ' + res.status + '); switch it off.', ev };
   return { verdict: 'INCONCLUSIVE', message: 'Unexpected answer (HTTP ' + res.status + ').', ev };
 }
-// ---- M6 (sir 3.4): injection checks on the ?parameters of an address. Read-only GETs, harmless test values, and a
+// ---- M6 (requirement 3.4): injection checks on the ?parameters of an address. Read-only GETs, harmless test values, and a
 // finding only with real proof (never a plain 200, a generic error or reflected text alone). ----
 async function getPlain(url, tag) {
   const res = await fetch(url, { redirect: 'manual', headers: { 'User-Agent': 'TestNexus-SecurityTest/1 (' + tag + ')', Accept: 'text/html,application/json,*/*;q=0.8' }, signal: AbortSignal.timeout(15000) });
@@ -265,7 +265,7 @@ async function checkRateLimit(url, ctx = {}) {
   const secs = Math.round((Date.now() - started) / 1000);
   return { verdict: 'VULNERABLE', message: 'No rate limit seen: ' + n + ' requests in ' + secs + ' s were all answered (' + Object.entries(seen).map(([k, v]) => v + '× HTTP ' + k).join(', ') + '). A limit higher than ' + n + ' requests cannot be seen by this test.', ev: { status: Number(Object.keys(seen)[0]) || null, requests: n } };
 }
-// TOKEN-001 (sir 3.8 "expired tokens"): the API must refuse an EXPIRED token. The token comes from the chosen role's test
+// TOKEN-001 (requirement 3.8 "expired tokens"): the API must refuse an EXPIRED token. The token comes from the chosen role's test
 // user (Environments → test users → API token, saved encrypted); for a JWT its "exp" date is read first, so a token
 // that is not expired yet is reported instead of giving a wrong result. One GET per address.
 const jwtExp = (t) => { try { const p = JSON.parse(Buffer.from(String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8')); return Number(p.exp) || null; } catch { return null; } };
@@ -280,7 +280,7 @@ async function checkExpiredToken(url, ctx = {}) {
     : { verdict: 'VULNERABLE', message: 'The API returned data (HTTP ' + res.status + ', ' + body.length + ' bytes) for an EXPIRED token.', ev };
   return { verdict: 'INCONCLUSIVE', message: 'Unexpected answer (HTTP ' + res.status + ').', ev };
 }
-// ---- M6 completion (sir 3.4 / 3.7): more injection checks on ?parameters, plus CORS and XXE. Harmless test values and
+// ---- M6 completion (requirement 3.4 / 3.7): more injection checks on ?parameters, plus CORS and XXE. Harmless test values and
 // real proof only: a computed number that cannot come from the text itself, a known system-file line, an internal-only
 // answer, or an echoed outside origin. ----
 const NO_PARAM2 = (example) => ({ verdict: 'INCONCLUSIVE', message: 'The address has no ?parameter to test. Enter it with one, e.g. ' + example + '.', ev: { status: null } });
@@ -353,16 +353,16 @@ async function checkXxe(url) {
 // Which check each library scenario runs.
 const CHECKS = { 'AUTH-001': checkWithoutLogin, 'AUTH-002': checkInvalidToken, 'TLS-001': checkHttpsRedirect, 'API-002': checkOldApiVersion, 'SQLI-001': checkSqlInjection, 'REDIR-001': checkOpenRedirect, 'PATH-001': checkPathTraversal, 'RATE-001': checkRateLimit, 'TOKEN-001': checkExpiredToken, 'CMDI-001': checkCommandInjection, 'SSTI-001': checkTemplateInjection, 'NOSQL-001': checkNoSqlInjection, 'SSRF-001': checkSsrf, 'CORS-001': checkCors, 'XXE-001': checkXxe };
 
-// ---- A security scenario as a normal test case (sir 3.1 / 7): run by "Run Approved Tests" ----
+// ---- A security scenario as a normal test case (requirement 3.1 / 7): run by "Run Approved Tests" ----
 // Same scenario, safety checks (section 6) and evidence as above; the result is returned for the test run (Runs &
 // reports). PASS = nothing vulnerable; FAIL = a vulnerability is proven, or the safety controls blocked the test.
-// ---- Access control (sir 3.3, M5): AUTHZ-001 role check, AUTHZ-002 another user's records (IDOR) ----
+// ---- Access control (requirement 3.3, M5): AUTHZ-001 role check, AUTHZ-002 another user's records (IDOR) ----
 // These need a real login, so they run in the browser: TestNexus writes a small spec that logs in through the login page
 // as the environment's test user of the chosen role (password passed as a hidden runtime value, never written in the
 // spec), then opens every address with that login (read-only GET, redirects not followed) and records the answer.
 const AUTHZ = new Set(['AUTHZ-001', 'AUTHZ-002', 'API-001', 'XSS-001', 'CSRF-001', 'METHOD-001', 'MASS-001', 'UPLOAD-001', 'SESS-001', 'VALID-001', 'PAGE-001', 'PARAM-001', 'SCHEMA-001', 'XSS-002', 'XSS-003', 'CSRF-002', 'SESS-002', 'SESS-003', 'BIZ-001', 'BIZ-002', 'BIZ-003', 'BIZ-004', 'RULE', 'AUTH-003', 'AUTH-004', 'AUTH-005', 'AUTH-006']);
 const ROLE_OPTIONAL = new Set(['API-001', 'XSS-001', 'CSRF-001', 'METHOD-001', 'UPLOAD-001', 'VALID-001', 'PAGE-001', 'PARAM-001', 'SCHEMA-001', 'XSS-002', 'XSS-003']);
-// Sir 6: these change data or send many requests — only with "Allow tests that change or delete data" on the environment.
+// Requirement 6: these change data or send many requests — only with "Allow tests that change or delete data" on the environment.
 const DESTRUCTIVE = new Set(['METHOD-001', 'MASS-001', 'UPLOAD-001', 'RATE-001', 'VALID-001', 'XXE-001', 'XSS-003', 'CSRF-002', 'BIZ-001', 'BIZ-002', 'BIZ-003', 'BIZ-004', 'RULE', 'AUTH-003', 'AUTH-004', 'AUTH-005']);
 const SUMMARY = { 'XSS-001': 'a test script that really ran (XSS-001)', 'CSRF-001': 'forms without CSRF protection (CSRF-001)', 'METHOD-001': 'changes that should be refused (METHOD-001)', 'MASS-001': 'protected fields that were saved (MASS-001)', 'UPLOAD-001': 'dangerous files that were accepted (UPLOAD-001)', 'SESS-001': 'pages still open with the old session after logout (SESS-001)', 'VALID-001': 'invalid input that crashed the server or was accepted (VALID-001)', 'PAGE-001': 'paging without a limit (PAGE-001)', 'PARAM-001': 'hidden parameters that unlock more data (PARAM-001)', 'SCHEMA-001': 'answers that do not match the OpenAPI schema (SCHEMA-001)', 'XSS-002': 'a test script from # that really ran (XSS-002)', 'XSS-003': 'a saved test script that really ran (XSS-003)', 'CSRF-002': 'forms accepted without a valid CSRF token (CSRF-002)', 'SESS-002': 'a session kept from before the login (SESS-002)', 'SESS-003': 'long-lived login cookies (SESS-003)', 'BIZ-001': 'amounts changed by the browser that were accepted (BIZ-001)', 'BIZ-002': 'requests that were done twice (BIZ-002)', 'BIZ-003': 'workflow steps that should have been refused (BIZ-003)', 'BIZ-004': 'changes to a record of another user (BIZ-004)', 'RULE': 'steps where the business rule was broken', 'AUTH-003': 'logins without lockout or slow-down (AUTH-003)', 'AUTH-004': 'password reset problems (AUTH-004)', 'AUTH-005': 'weak passwords that were accepted (AUTH-005)', 'AUTH-006': 'pages that open without the verification code (AUTH-006)' };
 function authzScript({ title, kind, role, loginPath, targets, logoutPath = '/logout', schemaUrl = '' }) {
@@ -492,7 +492,7 @@ describe('TestNexus security', () => {
         });
       });
     };
-    // ---- M5 API checks (sir 3.8): request body validation, paging abuse, hidden parameters, response schema ----
+    // ---- M5 API checks (requirement 3.8): request body validation, paging abuse, hidden parameters, response schema ----
     const jsonOf = (r) => { let d = r.body; if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { d = null; } } return d; };
     const countOf = (d) => (Array.isArray(d) ? d.length : d && typeof d === 'object' ? (Object.values(d).find((v) => Array.isArray(v)) || { length: -1 }).length : -1);
     // VALID-001: broken / empty / wrongly typed / oversized bodies must get a clear 4xx, never a crash (5xx) or "saved" (2xx).
@@ -564,7 +564,7 @@ describe('TestNexus security', () => {
         results.push({ target, verdict: errs.length ? 'VULNERABLE' : 'SECURE', evidence: ev, message: errs.length ? 'The answer does not match the OpenAPI schema: ' + errs.slice(0, 5).join('; ') + '.' : 'The answer matches the OpenAPI schema (HTTP ' + r.status + ').' });
       });
     };
-    // ---- M6 completion (sir 3.4 / 3.6 / 3.7): DOM XSS, stored XSS, CSRF token really checked, session fixation / lifetime ----
+    // ---- M6 completion (requirement 3.4 / 3.6 / 3.7): DOM XSS, stored XSS, CSRF token really checked, session fixation / lifetime ----
     let preLogin = null;
     // XSS-002: text after # in the address must not run when the page's own JavaScript puts it into the page.
     const domCheck = (target) => {
@@ -642,7 +642,7 @@ describe('TestNexus security', () => {
           message: longLived.length ? 'Long-lived login cookie(s): ' + longLived.map((c) => c.name + ' (' + days(c) + ' days)').join(', ') + '. More than 30 days.' : after.length ? 'Login cookies end with the browser session or within 30 days.' : 'No cookies after the login (the app may use a token instead).' });
       });
     };
-    // ---- M7 business logic (sir 3.9). Lines: "METHOD /path {json}", setup steps "create: …", tidy-up "cleanup: DELETE /path/{id}". ----
+    // ---- M7 business logic (requirement 3.9). Lines: "METHOD /path {json}", setup steps "create: …", tidy-up "cleanup: DELETE /path/{id}". ----
     const parseLine = (line) => {
       const m = String(line).trim().match(/^(?:(create|cleanup):\\s*)?(GET|POST|PUT|PATCH|DELETE)\\s+(\\S+)\\s*(.*)$/i);
       if (!m) return null;
@@ -753,13 +753,13 @@ describe('TestNexus security', () => {
       else if (kind === 'BIZ-003') stepCheck(p);
       else otherCheck(p);
     };
-    // After the checks: delete the test records when the story has a "cleanup:" line (sir 4: cleanup and rollback).
+    // After the checks: delete the test records when the story has a "cleanup:" line (requirement 4: cleanup and rollback).
     const bizCleanup = () => cy.then(() => {
       if (!cleanupLine || !created.length) return;
       cy.window().then((w) => created.reduce((q, id) => q.then(() => send(w, cleanupLine.method, withId(cleanupLine.url, id))), Promise.resolve()));
     });
 
-    // ---- Custom business rules (sir 3.9 + 4): steps written by the team, each with an expected result. ----
+    // ---- Custom business rules (requirement 3.9 + 4): steps written by the team, each with an expected result. ----
     // "as <Role>:" switches to that test user (passwords come from the environment, never from the spec).
     let ruleUser = role;
     const actors = (() => { try { const a = Cypress.env('TEST_ACTORS_JSON'); return a && typeof a === 'object' ? a : JSON.parse(String(a || '{}')); } catch (e) { return {}; } })();
@@ -830,7 +830,7 @@ describe('TestNexus security', () => {
       });
     };
 
-    // ---- Login security (sir 3.2): lockout, password reset, password policy, MFA. Lines: "METHOD /path {json}" with
+    // ---- Login security (requirement 3.2): lockout, password reset, password policy, MFA. Lines: "METHOD /path {json}" with
     // {user} / {password} (the test user's saved login, never written in the test), "login:" and "token:" lines.
     const AUTH_RE = /^(?:(login|token):\\s*)?(?:(GET|POST|PUT|PATCH|DELETE)\\s+)?(\\S+)\\s*(.*)$/i;
     const fill = (text, vals) => String(text || '').replace(/\\{(user|password|current|rand)\\}/g, (m, k) => JSON.stringify(String(vals[k] ?? '')).slice(1, -1));
@@ -922,7 +922,7 @@ describe('TestNexus security', () => {
       });
     };
 
-    // API token (sir 3.8 "authentication configurations"): the test user's saved token, or else one the app itself keeps
+    // API token (requirement 3.8 "authentication configurations"): the test user's saved token, or else one the app itself keeps
     // in the browser after the login (a JWT in localStorage / sessionStorage). Sent as Authorization: Bearer.
     let bearer = Cypress.env('TEST_API_TOKEN') || '';
     const authH = () => (bearer ? { Authorization: 'Bearer ' + bearer } : {});
@@ -1182,7 +1182,7 @@ async function runForTestCase({ projectId, environmentName, testCase, executionO
     : 'No vulnerability found: ' + results.length + ' address(es) behaved as expected (' + sc.id + ').';
   return out(!vulnerable.length, message, results, { environment: env.name, requests: budget.used(), remediation: sc.remediation, title: sc.title });
 }
-// ---- Security findings of the project (sir 3.11 / 7) ----
+// ---- Security findings of the project (requirement 3.11 / 7) ----
 // Failed security TEST CASES are tracked like functional tests: Runs & reports, and the task the failed run creates.
 // The Security tab lists what does not fail a test: the passive warnings seen while normal website tests ran.
 async function findings(projectId) {

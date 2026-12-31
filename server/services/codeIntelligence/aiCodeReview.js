@@ -1,5 +1,5 @@
 'use strict';
-// AI code review check (sir 2.1 "Qwen: contextual code review and remediation recommendations").
+// AI code review check (requirement 2.1 "Qwen: contextual code review and remediation recommendations").
 // The AI (the configured model, e.g. self-hosted or cloud Qwen) reads the most security-relevant source files of the
 // scanned commit and reports SECURITY problems with an exact line, a CWE and a fix. Results are suggestions
 // ("AI · unverified", confidence LOW): they never close or change other findings.

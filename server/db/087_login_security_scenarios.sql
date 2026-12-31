@@ -1,4 +1,4 @@
--- Login security (sir 3.2): account lockout, password reset, password policy and MFA. Each logs in with the role's
+-- Login security (requirement 3.2): account lockout, password reset, password policy and MFA. Each logs in with the role's
 -- saved test user ({user} / {password} in the request lines; never written in a test). Lockout, reset and policy can
 -- change data (lock the test user, send reset mails, create accounts), so they need "Allow tests that change or
 -- delete data". MFA only reads.

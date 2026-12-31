@@ -30,7 +30,7 @@ async function executeIsolatedSuite({ testCases = [], executionContext = {}, val
   emit('RUN_STARTED',{status:'RUNNING',currentIndex:0,currentTestCaseId:null});
 
   for(let index=0;index<testCases.length;index+=1){
-    // Security scenario test cases (sir 3.1 / 7) run through the TestNexus security engine and its safety controls,
+    // Security scenario test cases (requirement 3.1 / 7) run through the TestNexus security engine and its safety controls,
     // not through Cypress: the result (with the proof per address) is a normal test result of this run.
     if(testCases[index]?.securityScenario?.id){
       const testCase=testCases[index],classification=classificationOf(testCase);
